@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { CFG } from '../config';
-import { generateAllArt } from '../assets/generateArt';
+import { generateAllArt, registerAnimations } from '../assets/generateArt';
 import { CANNON_PIVOT_Y } from '../assets/art/cannon';
 import towerBaseImg from '../assets/sprites/tower_base.png';
 import arrowBase1Img from '../assets/sprites/arrow_base_1.png';
@@ -192,6 +192,7 @@ export class DebugGalleryScene extends Phaser.Scene {
   create() {
     this.resizeDebugCanvas();
     generateAllArt(this);
+    registerAnimations(this);
     applySpriteOverrides(this);
     reregisterSpriteOverrideAnimations(this);
 
