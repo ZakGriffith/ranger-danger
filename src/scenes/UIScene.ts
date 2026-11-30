@@ -301,18 +301,17 @@ export class UIScene extends Phaser.Scene {
     this.hpBarH = this.p(14);
     this.hpBarGfx = this.add.graphics();
 
-    // Top-right gold badge (WoW-style, rounded). On portrait mobile, shift
-    // right so the rightmost element (the coin circle, which extends to
-    // coinX+p(25)) aligns with the right edge of the centered wave bar at
-    // W-p(20).
+    // Top-right purse: a glass pane with the coin at its left and the sum
+    // right-aligned. On portrait mobile, shift right so the pane's right
+    // edge (coinX+p(26)) aligns with the right edge of the centered wave
+    // bar at W-p(20).
     const coinX = isPortraitMobile ? W - this.p(45) : W - this.p(60);
     const coinY = T + this.p(14);
-    // Glass purse behind the number
-    const gbW = this.p(80), gbH = this.p(26);
-    const gbX = coinX + this.p(6) - gbW, gbY = coinY - gbH / 2;
-    this.add.image(gbX + gbW / 2, gbY + gbH / 2, this.canvasTexture('hud_gold_pane', () => drawGlassPaneCanvas(80, 26, this.sf, GLASS.blue))).setDisplaySize(gbW + this.p(4), gbH + this.p(4));
-    this.add.image(coinX + this.p(12), coinY, this.canvasTexture('hud_coin', () => drawGoldCoinCanvas(12, this.sf))).setDisplaySize(this.p(28), this.p(28));
-    this.moneyText = this.add.text(coinX - this.p(2), coinY, '0', this.hudText(14, GLASS.gold)).setOrigin(1, 0.5);
+    const gbW = this.p(84), gbH = this.p(26);
+    const gbX = coinX + this.p(26) - gbW, gbY = coinY - gbH / 2;
+    this.add.image(gbX + gbW / 2, gbY + gbH / 2, this.canvasTexture('hud_gold_pane', () => drawGlassPaneCanvas(84, 26, this.sf, GLASS.blue))).setDisplaySize(gbW + this.p(4), gbH + this.p(4));
+    this.add.image(gbX + this.p(15), coinY, this.canvasTexture('hud_coin', () => drawGoldCoinCanvas(10, this.sf))).setDisplaySize(this.p(24), this.p(24));
+    this.moneyText = this.add.text(gbX + gbW - this.p(8), coinY, '0', this.hudText(14, GLASS.gold)).setOrigin(1, 0.5);
 
     // Upgrades button — sits directly to the left of the money badge.
     const upgW = this.p(96), upgH = this.p(26);
