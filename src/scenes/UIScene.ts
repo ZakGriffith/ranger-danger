@@ -13,7 +13,8 @@ import type { GameScene } from './GameScene';
 import type { GameEndState } from '../core/registry';
 import type { Biome, Difficulty } from '../levels';
 import type { BossHpPayload, BossSpawnPayload, HudState, LevelUpPayload, XpBreakdown } from '../core/events';
-import { GLASS, GLASS_INT, HUD_FONT, drawGlassPaneCanvas, drawGlassGemCanvas, drawGoldCoinCanvas, drawHotbarIconCanvas, type HotbarIcon } from '../assets/art/glassChrome';
+import { GLASS, GLASS_INT, HUD_FONT, drawGlassPaneCanvas, drawGoldCoinCanvas, drawHotbarIconCanvas, type HotbarIcon } from '../assets/art/glassChrome';
+import { menuTexture, menuTextStyle, menuLabelOffset, drawMenuPanelCanvas, drawMenuButtonCanvas, drawMenuRuleCanvas, type MenuMood, type MenuTextKind, type MenuButtonState } from '../assets/art/menuChrome';
 
 /** The game's countdown colours were picked for the old navy HUD; these are their glass equivalents. */
 const COUNTDOWN_TINT: Record<string, string> = { '#7cc4ff': GLASS.cream, '#ffd84a': GLASS.gold, '#ff6a6a': '#ff9a8a', '#7cf29a': '#9fe3ad' };
@@ -150,6 +151,7 @@ export class UIScene extends Phaser.Scene {
   private sf = 1;
   /** Scale a base-resolution value to native */
   p(v: number) { return v * this.sf; }
+  get uiScale() { return this.sf; }
   /** Convert a 1-indexed cumulative wave number into the display number
    *  shown to the player. In endless mode, every 4th wave is a boss
    *  event that doesn't get a number — so the visible sequence reads
@@ -734,39 +736,40 @@ export class UIScene extends Phaser.Scene {
     return c;
   }
 
-  private makePauseMenuButton(
-    cx: number,
-    cy: number,
-    w: number,
-    h: number,
-    label: string,
-    accent: number,
-    color: string,
-    onClick: () => void,
-  ) {
-    const g = this.add.graphics();
-    let hover = false;
-    const x = cx - w / 2;
-    const y = cy - h / 2;
-    const draw = () => {
-      g.clear();
-      g.fillStyle(hover ? 0x1a2238 : 0x0b0f1a, 0.95);
-      g.fillRoundedRect(x, y, w, h, this.p(7));
-      g.lineStyle(this.p(1.5), accent, hover ? 1 : 0.85);
-      g.strokeRoundedRect(x, y, w, h, this.p(7));
-    };
-    draw();
-    const text = this.add.text(cx, cy, label, {
-      fontFamily: 'monospace', fontSize: this.fs(14), fontStyle: 'bold',
-      color, stroke: '#0b0f1a', strokeThickness: this.p(2),
-    }).setOrigin(0.5);
-    const hit = this.add.rectangle(cx, cy, w, h, 0x000000, 0).setInteractive({ useHandCursor: true });
-    hit.on('pointerdown', () => {
-      SFX.play('click');
-      onClick();
-    });
-    hit.on('pointerover', () => { hover = true; draw(); });
-    hit.on('pointerout', () => { hover = false; draw(); });
+  /** A journal page with its drop shadow; x, y, w, h in canvas px. */
+  private menuPanel(x: number, y: number, w: number, h: number, mood: MenuMood = 'neutral'): Phaser.GameObjects.GameObject[] {
+    const shadow = this.add.graphics();
+    shadow.fillStyle(0x000000, 0.45); shadow.fillRect(x + this.p(4), y + this.p(6), w, h);
+    const bw = Math.round(w / this.sf), bh = Math.round(h / this.sf);
+    const key = menuTexture(this, `menu_panel_${mood}_${bw}x${bh}_${this.sf}`, () => drawMenuPanelCanvas(bw, bh, this.sf, mood));
+    return [shadow, this.add.image(x + w / 2, y + h / 2, key).setDisplaySize(w, h)];
+  }
+
+  private menuText(x: number, y: number, s: string, kind: MenuTextKind, size: number, mood: MenuMood = 'neutral', extra: Phaser.Types.GameObjects.Text.TextStyle = {}) {
+    return this.add.text(x, y, s, { ...menuTextStyle(kind, this.fs(size), this.sf, mood), ...extra });
+  }
+
+  private menuRule(cx: number, y: number, w: number, light = false) {
+    const bw = Math.round(w / this.sf);
+    const key = menuTexture(this, `menu_rule_${light ? 'l' : 'h'}_${bw}_${this.sf}`, () => drawMenuRuleCanvas(bw, this.sf, light));
+    return this.add.image(cx, y, key).setDisplaySize(w, this.p(4));
+  }
+
+  /** An ink-ruled button, its label and a hit area. */
+  private menuBtn(cx: number, cy: number, w: number, h: number, label: string, onClick: () => void, opts: { primary?: boolean; disabled?: boolean; size?: number } = {}) {
+    const bw = Math.round(w / this.sf), bh = Math.round(h / this.sf);
+    const tex = (state: MenuButtonState) => menuTexture(this, `menu_btn_${state}_${bw}x${bh}_${this.sf}`, () => drawMenuButtonCanvas(bw, bh, this.sf, state));
+    const idle: MenuButtonState = opts.disabled ? 'disabled' : opts.primary ? 'primary' : 'idle';
+    const hot: MenuButtonState = opts.disabled ? 'disabled' : opts.primary ? 'primaryHover' : 'hover';
+    const g = this.add.image(cx, cy, tex(idle)).setDisplaySize(w, h);
+    const text = this.menuText(cx + this.p(menuLabelOffset(idle)), cy + this.p(0.5), label, opts.disabled ? 'onButtonDisabled' : 'onButton', opts.size ?? 13).setOrigin(0.5);
+    const hit = this.add.rectangle(cx, cy, w, h, 0x000000, 0);
+    if (!opts.disabled) {
+      hit.setInteractive({ useHandCursor: true });
+      hit.on('pointerdown', () => { SFX.play('click'); onClick(); });
+      hit.on('pointerover', () => g.setTexture(tex(hot)).setDisplaySize(w, h));
+      hit.on('pointerout', () => g.setTexture(tex(idle)).setDisplaySize(w, h));
+    }
     return [g, text, hit];
   }
 
@@ -779,38 +782,23 @@ export class UIScene extends Phaser.Scene {
   private renderPauseMenuMain() {
     const W = this.scale.width;
     const H = this.scale.height;
-    const accent = 0xc4a030;
-    const titleHex = '#ffd84a';
-    const bg = this.add.rectangle(0, 0, W, H, 0x000000, 0.62).setOrigin(0);
-
+    const bg = this.add.rectangle(0, 0, W, H, 0x000000, 0.55).setOrigin(0);
     const boxW = Math.min(this.p(360), W - this.p(32));
     const boxH = this.p(282);
     const boxX = W / 2 - boxW / 2;
     const boxY = H / 2 - boxH / 2;
-    const panel = this.add.graphics();
-    panel.fillStyle(0x11172a, 0.97);
-    panel.fillRoundedRect(boxX, boxY, boxW, boxH, this.p(10));
-    panel.lineStyle(this.p(1), 0x2a3760, 0.7);
-    panel.strokeRoundedRect(boxX + this.p(3), boxY + this.p(3), boxW - this.p(6), boxH - this.p(6), this.p(8));
-    panel.lineStyle(this.p(2), accent, 0.9);
-    panel.strokeRoundedRect(boxX, boxY, boxW, boxH, this.p(10));
-
-    const title = this.add.text(W / 2, boxY + this.p(42), 'PAUSED', {
-      fontFamily: 'monospace', fontSize: this.fs(30), fontStyle: 'bold',
-      color: titleHex, stroke: '#0b0f1a', strokeThickness: this.p(4),
-    }).setOrigin(0.5);
-
+    const items: Phaser.GameObjects.GameObject[] = [bg, ...this.menuPanel(boxX, boxY, boxW, boxH)];
+    items.push(this.menuText(W / 2, boxY + this.p(44), 'PAUSED', 'title', 26).setOrigin(0.5));
     const btnW = Math.min(this.p(190), boxW - this.p(52));
     const btnH = this.p(40);
-    const resumeItems = this.makePauseMenuButton(W / 2, boxY + this.p(105), btnW, btnH, 'RESUME', 0x4ad96a, '#7cf29a', () => this.hidePauseMenu());
-    const controlsItems = this.makePauseMenuButton(W / 2, boxY + this.p(158), btnW, btnH, 'CONTROLS', 0x7cc4ff, '#a8d1ff', () => this.showControlsMenu());
-    const mapItems = this.makePauseMenuButton(W / 2, boxY + this.p(211), btnW, btnH, 'RETURN TO MAP', 0xc4a030, titleHex, () => {
+    items.push(...this.menuBtn(W / 2, boxY + this.p(105), btnW, btnH, 'RESUME', () => this.hidePauseMenu(), { primary: true }));
+    items.push(...this.menuBtn(W / 2, boxY + this.p(158), btnW, btnH, 'CONTROLS', () => this.showControlsMenu()));
+    items.push(...this.menuBtn(W / 2, boxY + this.p(211), btnW, btnH, 'RETURN TO MAP', () => {
       this.scene.stop('Game');
       this.scene.stop('UI');
       this.scene.start('LevelSelect');
-    });
-
-    this.pauseMenu = this.add.container(0, 0, [bg, panel, title, ...resumeItems, ...controlsItems, ...mapItems]).setDepth(1200);
+    }));
+    this.pauseMenu = this.add.container(0, 0, items).setDepth(1200);
   }
 
   private showControlsMenu() {
@@ -819,25 +807,13 @@ export class UIScene extends Phaser.Scene {
 
     const W = this.scale.width;
     const H = this.scale.height;
-    const accent = 0x7cc4ff;
-    const titleHex = '#a8d1ff';
-    const bg = this.add.rectangle(0, 0, W, H, 0x000000, 0.62).setOrigin(0);
+    const bg = this.add.rectangle(0, 0, W, H, 0x000000, 0.55).setOrigin(0);
     const boxW = Math.min(this.p(this.isMobile ? 500 : 560), W - this.p(32));
     const boxH = Math.min(this.p(this.isMobile ? 340 : 370), H - this.p(36));
     const boxX = W / 2 - boxW / 2;
     const boxY = H / 2 - boxH / 2;
-    const panel = this.add.graphics();
-    panel.fillStyle(0x11172a, 0.97);
-    panel.fillRoundedRect(boxX, boxY, boxW, boxH, this.p(10));
-    panel.lineStyle(this.p(1), 0x2a3760, 0.7);
-    panel.strokeRoundedRect(boxX + this.p(3), boxY + this.p(3), boxW - this.p(6), boxH - this.p(6), this.p(8));
-    panel.lineStyle(this.p(2), accent, 0.9);
-    panel.strokeRoundedRect(boxX, boxY, boxW, boxH, this.p(10));
-
-    const title = this.add.text(W / 2, boxY + this.p(38), 'CONTROLS', {
-      fontFamily: 'monospace', fontSize: this.fs(26), fontStyle: 'bold',
-      color: titleHex, stroke: '#0b0f1a', strokeThickness: this.p(4),
-    }).setOrigin(0.5);
+    const items: Phaser.GameObjects.GameObject[] = [bg, ...this.menuPanel(boxX, boxY, boxW, boxH)];
+    items.push(this.menuText(W / 2, boxY + this.p(38), 'CONTROLS', 'title', 22).setOrigin(0.5));
     const controls = this.isMobile
       ? [
           ['Move ranger', 'On-screen joystick'],
@@ -857,28 +833,23 @@ export class UIScene extends Phaser.Scene {
         ];
     const lineTop = boxY + this.p(80);
     const lineGap = this.p(this.isMobile ? 38 : 34);
-    const labelX = boxX + this.p(34);
-    const valueX = boxX + this.p(this.isMobile ? 176 : 188);
-    const items: Phaser.GameObjects.GameObject[] = [bg, panel, title];
+    const labelX = boxX + this.p(40);
+    const valueX = boxX + this.p(this.isMobile ? 182 : 194);
+    items.push(this.menuRule(W / 2, lineTop - lineGap / 2 - this.p(4), boxW - this.p(80)));
     controls.forEach(([label, value], i) => {
       const y = lineTop + i * lineGap;
-      items.push(this.add.text(labelX, y, label, {
-        fontFamily: 'monospace', fontSize: this.fs(12), fontStyle: 'bold',
-        color: '#ffd84a', stroke: '#0b0f1a', strokeThickness: this.p(2),
+      items.push(this.menuText(labelX, y, label, 'label', 12).setOrigin(0, 0.5));
+      items.push(this.menuText(valueX, y, value, 'value', this.isMobile ? 11 : 12, 'neutral', {
+        wordWrap: { width: boxX + boxW - valueX - this.p(34), useAdvancedWrap: true },
       }).setOrigin(0, 0.5));
-      items.push(this.add.text(valueX, y, value, {
-        fontFamily: 'monospace', fontSize: this.fs(this.isMobile ? 11 : 12),
-        color: '#e8edf8', stroke: '#0b0f1a', strokeThickness: this.p(2),
-        wordWrap: { width: boxX + boxW - valueX - this.p(28), useAdvancedWrap: true },
-      }).setOrigin(0, 0.5));
+      items.push(this.menuRule(W / 2, y + lineGap / 2, boxW - this.p(80), true));
     });
     const btnW = Math.min(this.p(170), boxW - this.p(52));
     const btnH = this.p(40);
-    const backItems = this.makePauseMenuButton(W / 2, boxY + boxH - this.p(44), btnW, btnH, 'BACK', 0xc4a030, '#ffd84a', () => {
+    items.push(...this.menuBtn(W / 2, boxY + boxH - this.p(44), btnW, btnH, 'BACK', () => {
       this.pauseMenu?.destroy();
       this.renderPauseMenuMain();
-    });
-    items.push(...backItems);
+    }, { primary: true }));
     this.pauseMenu = this.add.container(0, 0, items).setDepth(1200);
   }
 
@@ -1397,85 +1368,32 @@ export class UIScene extends Phaser.Scene {
       return;
     }
     const W = this.scale.width, H = this.scale.height;
-
-    // Themed colors — green for VICTORY, red for DEFEAT. Hex strings used
-    // for text, packed ints for Graphics fills/strokes.
-    const accent = s.win ? 0x4ad96a : 0xd94a4a;
-    const titleHex = s.win ? '#7cf29a' : '#ff6a6a';
-
-    // Fullscreen dim
+    const mood: MenuMood = s.win ? 'win' : 'lose';
     const bg = this.add.rectangle(0, 0, W, H, 0x000000, 0.7).setOrigin(0);
 
-    // XP block is only shown when this run actually granted XP — campaign
-    // defeats currently grant none, so the panel collapses back to its
-    // previous compact size in that case.
+    // The XP block only appears when the run granted XP; campaign defeats
+    // grant none, so the panel stays compact then.
     const hasXp = !!s.xpBreakdown && s.xpBreakdown.total > 0;
     const xpRowCount = hasXp ? this.countXpRows(s.xpBreakdown!) : 0;
-    const xpBlockH = hasXp ? this.p(60) + xpRowCount * this.p(15) + (s.levelUp ? this.p(40) : 0) : 0;
+    const xpBlockH = hasXp ? this.p(72) + xpRowCount * this.p(15) + (s.levelUp ? this.p(40) : 0) : 0;
 
-    // Modal panel — matches the HUD's rounded-rect language: dark navy fill,
-    // subtle inner stroke, themed outer stroke. Same colour family as the
-    // HP / wave / boss bars.
     const boxW = this.p(380);
     const boxH = this.p(200) + xpBlockH;
     const boxX = W / 2 - boxW / 2, boxY = H / 2 - boxH / 2;
-    const boxR = this.p(10);
-    const panel = this.add.graphics();
-    panel.fillStyle(0x11172a, 0.97);
-    panel.fillRoundedRect(boxX, boxY, boxW, boxH, boxR);
-    panel.lineStyle(this.p(1), 0x2a3760, 0.7);
-    panel.strokeRoundedRect(boxX + this.p(3), boxY + this.p(3), boxW - this.p(6), boxH - this.p(6), boxR - this.p(2));
-    panel.lineStyle(this.p(2), accent, 0.9);
-    panel.strokeRoundedRect(boxX, boxY, boxW, boxH, boxR);
+    const items: Phaser.GameObjects.GameObject[] = [bg, ...this.menuPanel(boxX, boxY, boxW, boxH, mood)];
+    items.push(this.menuText(W / 2, boxY + this.p(44), s.win ? 'VICTORY' : 'DEFEAT', 'title', 30, mood).setOrigin(0.5));
+    items.push(this.menuText(boxX + this.p(60), boxY + this.p(84), s.name, 'label', 13).setOrigin(0, 0.5));
+    items.push(this.menuText(W / 2, boxY + this.p(84), `Kills: ${s.kills}`, 'label', 13).setOrigin(0.5));
+    items.push(this.menuText(boxX + boxW - this.p(60), boxY + this.p(84), `$ ${s.money}`, 'value', 13).setOrigin(1, 0.5));
 
-    // Title
-    const title = this.add.text(W / 2, boxY + this.p(40), s.win ? 'VICTORY' : 'DEFEAT', {
-      fontFamily: 'monospace', fontSize: this.fs(32), fontStyle: 'bold',
-      color: titleHex, stroke: '#0b0f1a', strokeThickness: this.p(4)
-    }).setOrigin(0.5);
+    if (hasXp) items.push(...this.drawXpSummary(s, boxX, boxW, boxY + this.p(110)));
 
-    // Stats line
-    const sub = this.add.text(W / 2, boxY + this.p(82), `${s.name}   Kills: ${s.kills}   $ ${s.money}`, {
-      fontFamily: 'monospace', fontSize: this.fs(14), color: '#ccd',
-      stroke: '#0b0f1a', strokeThickness: this.p(2)
-    }).setOrigin(0.5);
-
-    const items: Phaser.GameObjects.GameObject[] = [bg, panel, title, sub];
-
-    if (hasXp) {
-      const xpTop = boxY + this.p(108);
-      items.push(...this.drawXpSummary(s, boxX, boxW, xpTop));
-    }
-
-    // RETURN TO MAP button — rounded, themed border, text in accent colour.
-    const btnW = this.p(160), btnH = this.p(36);
-    const btnCX = W / 2, btnCY = boxY + boxH - this.p(38);
-    const btnX = btnCX - btnW / 2, btnY = btnCY - btnH / 2;
-    const btnR = this.p(7);
-    const btnG = this.add.graphics();
-    const drawBtn = (hover: boolean) => {
-      btnG.clear();
-      btnG.fillStyle(hover ? 0x1a2238 : 0x0b0f1a, 0.95);
-      btnG.fillRoundedRect(btnX, btnY, btnW, btnH, btnR);
-      btnG.lineStyle(this.p(1.5), accent, hover ? 1 : 0.85);
-      btnG.strokeRoundedRect(btnX, btnY, btnW, btnH, btnR);
-    };
-    drawBtn(false);
-    const btnText = this.add.text(btnCX, btnCY, 'RETURN TO MAP', {
-      fontFamily: 'monospace', fontSize: this.fs(13), fontStyle: 'bold',
-      color: titleHex, stroke: '#0b0f1a', strokeThickness: this.p(2)
-    }).setOrigin(0.5);
-    const btnHit = this.add.rectangle(btnCX, btnCY, btnW, btnH, 0x000000, 0).setInteractive({ useHandCursor: true });
-    btnHit.on('pointerdown', () => {
-      SFX.play('click');
+    const btnW = this.p(170), btnH = this.p(38);
+    items.push(...this.menuBtn(W / 2, boxY + boxH - this.p(38), btnW, btnH, 'RETURN TO MAP', () => {
       this.scene.stop('Game');
       this.scene.stop('UI');
       this.scene.start('LevelSelect');
-    });
-    btnHit.on('pointerover', () => drawBtn(true));
-    btnHit.on('pointerout', () => drawBtn(false));
-
-    items.push(btnG, btnText, btnHit);
+    }, { primary: s.win }));
     this.endPanel = this.add.container(0, 0, items).setDepth(1000);
   }
 
@@ -1498,11 +1416,8 @@ export class UIScene extends Phaser.Scene {
   private drawXpSummary(s: GameEndState, boxX: number, boxW: number, topY: number): Phaser.GameObjects.GameObject[] {
     const b = s.xpBreakdown!;
     const items: Phaser.GameObjects.GameObject[] = [];
-    const header = this.add.text(boxX + boxW / 2, topY, 'XP THIS RUN', {
-      fontFamily: 'monospace', fontSize: this.fs(12), fontStyle: 'bold', color: '#b4a8ff',
-      stroke: '#0b0f1a', strokeThickness: this.p(2),
-    }).setOrigin(0.5);
-    items.push(header);
+    const cx = boxX + boxW / 2;
+    items.push(this.menuText(cx, topY, 'XP THIS RUN', 'muted', 10).setOrigin(0.5));
 
     const labelCol: { label: string; value: number }[] = [];
     if (b.base > 0)          labelCol.push({ label: 'Level cleared',      value: b.base });
@@ -1513,46 +1428,31 @@ export class UIScene extends Phaser.Scene {
     if (b.lessHits > 0)      labelCol.push({ label: 'Less hits taken',    value: b.lessHits });
     if (b.coinConversion > 0) labelCol.push({ label: 'Leftover coins',    value: b.coinConversion });
 
-    const rowYStart = topY + this.p(22);
+    const leftX = boxX + this.p(44);
+    const rightX = boxX + boxW - this.p(44);
+    const ruleW = boxW - this.p(80);
+    items.push(this.menuRule(cx, topY + this.p(13), ruleW));
+    const rowYStart = topY + this.p(28);
     const rowH = this.p(15);
-    const leftX = boxX + this.p(38);
-    const rightX = boxX + boxW - this.p(38);
     labelCol.forEach((row, i) => {
       const y = rowYStart + i * rowH;
-      items.push(this.add.text(leftX, y, row.label, {
-        fontFamily: 'monospace', fontSize: this.fs(11), color: '#9ab0d0',
-      }).setOrigin(0, 0.5));
-      items.push(this.add.text(rightX, y, `+${row.value}`, {
-        fontFamily: 'monospace', fontSize: this.fs(11), color: '#dfe8ff',
-      }).setOrigin(1, 0.5));
+      items.push(this.menuText(leftX, y, row.label, 'muted', 11).setOrigin(0, 0.5));
+      items.push(this.menuText(rightX, y, `+${row.value}`, 'value', 11).setOrigin(1, 0.5));
     });
+    items.push(this.menuRule(cx, rowYStart + labelCol.length * rowH - this.p(2), ruleW));
 
-    const totalY = rowYStart + labelCol.length * rowH + this.p(6);
-    items.push(this.add.text(leftX, totalY, 'TOTAL', {
-      fontFamily: 'monospace', fontSize: this.fs(12), fontStyle: 'bold', color: '#b4a8ff',
-    }).setOrigin(0, 0.5));
-    items.push(this.add.text(rightX, totalY, `+${b.total} XP`, {
-      fontFamily: 'monospace', fontSize: this.fs(12), fontStyle: 'bold', color: '#b4a8ff',
-    }).setOrigin(1, 0.5));
+    const totalY = rowYStart + labelCol.length * rowH + this.p(10);
+    items.push(this.menuText(leftX, totalY, 'TOTAL', 'label', 12).setOrigin(0, 0.5));
+    items.push(this.menuText(rightX, totalY, `+${b.total} XP`, 'value', 12).setOrigin(1, 0.5));
 
     if (s.levelUp) {
       const lu = s.levelUp;
-      const noticeY = totalY + this.p(22);
+      const noticeY = totalY + this.p(24);
       const txt = lu.unlocked.length > 0
-        ? `LEVEL UP!  LVL ${lu.oldLevel} → ${lu.newLevel}  •  ${lu.unlocked.map((u) => u.label).join(', ')}`
+        ? `LEVEL UP!  LVL ${lu.oldLevel} → ${lu.newLevel}  ·  ${lu.unlocked.map((u) => u.label).join(', ')}`
         : `LEVEL UP!  LVL ${lu.oldLevel} → ${lu.newLevel}`;
-      const popText = this.add.text(boxX + boxW / 2, noticeY, txt, {
-        fontFamily: 'monospace', fontSize: this.fs(11), fontStyle: 'bold', color: '#ffd84a',
-        stroke: '#0b0f1a', strokeThickness: this.p(2),
-      }).setOrigin(0.5).setScale(0.6).setAlpha(0);
-      this.tweens.add({
-        targets: popText,
-        scale: 1,
-        alpha: 1,
-        duration: 320,
-        ease: 'Back.Out',
-        delay: 250,
-      });
+      const popText = this.menuText(cx, noticeY, txt, 'value', 11).setOrigin(0.5).setScale(0.6).setAlpha(0);
+      this.tweens.add({ targets: popText, scale: 1, alpha: 1, duration: 320, ease: 'Back.Out', delay: 250 });
       items.push(popText);
     }
 
@@ -1582,46 +1482,16 @@ export class UIScene extends Phaser.Scene {
       timeSurvived: runStats.timeSurvived,
     };
     const newRecords = saveEndlessBest(this.levelId, stats);
-
-    const accent = 0xc040c0; // endless-mode purple
-    const titleHex = '#e090e0';
-
     const bg = this.add.rectangle(0, 0, W, H, 0x000000, 0.78).setOrigin(0);
 
-    // Endless panel grows to fit the XP summary when this run earned XP.
     const hasXp = !!s.xpBreakdown && s.xpBreakdown.total > 0;
     const xpRowCount = hasXp ? this.countXpRows(s.xpBreakdown!) : 0;
-    const xpBlockH = hasXp ? this.p(60) + xpRowCount * this.p(15) + (s.levelUp ? this.p(40) : 0) : 0;
+    const xpBlockH = hasXp ? this.p(72) + xpRowCount * this.p(15) + (s.levelUp ? this.p(40) : 0) : 0;
 
     const boxW = this.p(440), boxH = this.p(420) + xpBlockH;
     const boxX = W / 2 - boxW / 2, boxY = H / 2 - boxH / 2;
-    const boxR = this.p(10);
-    const panel = this.add.graphics();
-    panel.fillStyle(0x11172a, 0.97);
-    panel.fillRoundedRect(boxX, boxY, boxW, boxH, boxR);
-    panel.lineStyle(this.p(1), 0x2a3760, 0.7);
-    panel.strokeRoundedRect(boxX + this.p(3), boxY + this.p(3), boxW - this.p(6), boxH - this.p(6), boxR - this.p(2));
-    panel.lineStyle(this.p(2), accent, 0.9);
-    panel.strokeRoundedRect(boxX, boxY, boxW, boxH, boxR);
-
-    const title = this.add.text(W / 2, boxY + this.p(28), 'RUN ENDED', {
-      fontFamily: 'monospace', fontSize: this.fs(26), fontStyle: 'bold',
-      color: titleHex, stroke: '#0b0f1a', strokeThickness: this.p(4),
-    }).setOrigin(0.5);
-
-    // Stats rows. Two columns: label (left), value (right). ★ if record.
-    const row = (label: string, value: string, isRecord: boolean, idx: number) => {
-      const y = boxY + this.p(70) + idx * this.p(18);
-      const star = isRecord ? '★ ' : '   ';
-      const labelText = this.add.text(boxX + this.p(28), y, label, {
-        fontFamily: 'monospace', fontSize: this.fs(12), color: '#a0b0d0',
-      }).setOrigin(0, 0.5);
-      const valueText = this.add.text(boxX + boxW - this.p(28), y, `${star}${value}`, {
-        fontFamily: 'monospace', fontSize: this.fs(12), fontStyle: isRecord ? 'bold' : 'normal',
-        color: isRecord ? '#ffd84a' : '#ccd',
-      }).setOrigin(1, 0.5);
-      return [labelText, valueText];
-    };
+    const items: Phaser.GameObjects.GameObject[] = [bg, ...this.menuPanel(boxX, boxY, boxW, boxH, 'lose')];
+    items.push(this.menuText(W / 2, boxY + this.p(32), 'RUN ENDED', 'title', 24, 'lose').setOrigin(0.5));
 
     const formatTime = (ms: number) => {
       const total = Math.floor(ms / 1000);
@@ -1629,7 +1499,6 @@ export class UIScene extends Phaser.Scene {
       const sec = total % 60;
       return `${m}m ${sec.toString().padStart(2, '0')}s`;
     };
-
     const rows: { label: string; value: string; key: keyof RunStatsSnapshot | null }[] = [
       { label: 'Waves cleared',     value: `${stats.wavesCleared}`,           key: 'wavesCleared' },
       { label: 'Bosses defeated',   value: `${stats.bossesKilled}`,           key: 'bossesKilled' },
@@ -1645,57 +1514,27 @@ export class UIScene extends Phaser.Scene {
       { label: 'Walls built',       value: `${stats.wallsBuilt}`,             key: 'wallsBuilt' },
       { label: 'Walls destroyed',   value: `${stats.wallsDestroyed}`,         key: 'wallsDestroyed' },
     ];
-
-    const items: Phaser.GameObjects.GameObject[] = [bg, panel, title];
+    const leftX = boxX + this.p(44), rightX = boxX + boxW - this.p(44);
+    items.push(this.menuRule(W / 2, boxY + this.p(56), boxW - this.p(80)));
     rows.forEach((r, i) => {
+      const y = boxY + this.p(72) + i * this.p(18);
       const isRecord = r.key !== null && newRecords.has(r.key);
-      const [a, b] = row(r.label, r.value, isRecord, i);
-      items.push(a, b);
+      items.push(this.menuText(leftX, y, r.label, 'muted', 12).setOrigin(0, 0.5));
+      items.push(this.menuText(rightX, y, `${isRecord ? '★ ' : ''}${r.value}`, isRecord ? 'value' : 'label', 12).setOrigin(1, 0.5));
     });
 
-    if (hasXp) {
-      const xpTop = boxY + this.p(70) + rows.length * this.p(18) + this.p(10);
-      items.push(...this.drawXpSummary(s, boxX, boxW, xpTop));
-    }
+    if (hasXp) items.push(...this.drawXpSummary(s, boxX, boxW, boxY + this.p(72) + rows.length * this.p(18) + this.p(10)));
 
-    // Footer hint about new records
     const recordCount = Array.from(newRecords).length;
     if (recordCount > 0) {
-      const hint = this.add.text(W / 2, boxY + boxH - this.p(75), `★  ${recordCount} new personal best${recordCount === 1 ? '' : 's'}`, {
-        fontFamily: 'monospace', fontSize: this.fs(12), color: '#ffd84a',
-        fontStyle: 'bold',
-      }).setOrigin(0.5);
-      items.push(hint);
+      items.push(this.menuText(W / 2, boxY + boxH - this.p(75), `★  ${recordCount} new personal best${recordCount === 1 ? '' : 's'}`, 'value', 12).setOrigin(0.5));
     }
 
-    // RETURN button
-    const btnW = this.p(180), btnH = this.p(40);
-    const btnCX = W / 2, btnCY = boxY + boxH - this.p(35);
-    const btnX = btnCX - btnW / 2, btnY = btnCY - btnH / 2;
-    const btnR = this.p(7);
-    const btnG = this.add.graphics();
-    const drawBtn = (hover: boolean) => {
-      btnG.clear();
-      btnG.fillStyle(hover ? 0x1a2238 : 0x0b0f1a, 0.95);
-      btnG.fillRoundedRect(btnX, btnY, btnW, btnH, btnR);
-      btnG.lineStyle(this.p(1.5), accent, hover ? 1 : 0.85);
-      btnG.strokeRoundedRect(btnX, btnY, btnW, btnH, btnR);
-    };
-    drawBtn(false);
-    const btnText = this.add.text(btnCX, btnCY, 'RETURN TO MAP', {
-      fontFamily: 'monospace', fontSize: this.fs(13), fontStyle: 'bold',
-      color: titleHex, stroke: '#0b0f1a', strokeThickness: this.p(2),
-    }).setOrigin(0.5);
-    const btnHit = this.add.rectangle(btnCX, btnCY, btnW, btnH, 0x000000, 0).setInteractive({ useHandCursor: true });
-    btnHit.on('pointerdown', () => {
-      SFX.play('click');
+    items.push(...this.menuBtn(W / 2, boxY + boxH - this.p(35), this.p(180), this.p(40), 'RETURN TO MAP', () => {
       this.scene.stop('Game');
       this.scene.stop('UI');
       this.scene.start('LevelSelect');
-    });
-    btnHit.on('pointerover', () => drawBtn(true));
-    btnHit.on('pointerout', () => drawBtn(false));
-    items.push(btnG, btnText, btnHit);
+    }, { primary: true }));
 
     this.endPanel = this.add.container(0, 0, items).setDepth(1000);
   }

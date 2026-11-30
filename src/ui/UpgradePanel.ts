@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import type { UIScene } from '../scenes/UIScene';
 import type { GameScene } from '../scenes/GameScene';
 import { UPGRADABLE_STATS, STAT_LABEL, type UpgradableStat } from '../state/PlayerUpgradeState';
+import { menuTexture, menuTextStyle, menuLabelOffset, MENU_INSET, drawMenuPanelCanvas, drawMenuButtonCanvas, drawMenuCloseCanvas, drawMenuRuleCanvas, type MenuButtonState } from '../assets/art/menuChrome';
 
 /**
  * Player-upgrade panel — drops down below the UPGRADES HUD button,
@@ -12,9 +13,11 @@ import { UPGRADABLE_STATS, STAT_LABEL, type UpgradableStat } from '../state/Play
 export class UpgradePanel {
   private root: Phaser.GameObjects.Container;
   private detailTexts: Phaser.GameObjects.Text[] = [];
-  private buyBgs: Phaser.GameObjects.Graphics[] = [];
+  private buyBgs: Phaser.GameObjects.Image[] = [];
   private buyTexts: Phaser.GameObjects.Text[] = [];
-  private buyRects: { x: number; y: number; w: number; h: number }[] = [];
+  private buyHover: boolean[] = [];
+  private buyTex!: (state: MenuButtonState) => string;
+  private buySize = { w: 0, h: 0 };
   private uiScene: UIScene;
   private gameScene: GameScene;
   private onClose: () => void;
@@ -52,69 +55,65 @@ export class UpgradePanel {
       .setInteractive();
     backdrop.on('pointerdown', () => this.close());
 
-    const panelBg = uiScene.add.graphics();
-    panelBg.fillStyle(0x0b0f1a, 0.96);
-    panelBg.fillRoundedRect(panelX, panelY, panelW, panelH, r);
-    panelBg.lineStyle(p(2), 0xffd84a, 0.85);
-    panelBg.strokeRoundedRect(panelX, panelY, panelW, panelH, r);
+    const sf = uiScene.uiScale, inset = MENU_INSET;
+    const bw = Math.round(panelW / sf), bh = Math.round(panelH / sf);
+    const shadow = uiScene.add.graphics();
+    shadow.fillStyle(0x000000, 0.45); shadow.fillRect(panelX + p(4), panelY + p(6), panelW, panelH);
+    const panelBg = uiScene.add.image(panelX + panelW / 2, panelY + panelH / 2,
+      menuTexture(uiScene, `menu_panel_neutral_${bw}x${bh}_${sf}`, () => drawMenuPanelCanvas(bw, bh, sf))).setDisplaySize(panelW, panelH);
     // Eat clicks anywhere on the panel body so empty space inside it
     // doesn't fall through to the backdrop's close handler.
     const panelHit = uiScene.add.rectangle(panelX, panelY, panelW, panelH, 0x000000, 0)
       .setOrigin(0, 0)
       .setInteractive();
 
-    const title = uiScene.add.text(panelX + p(14), panelY + p(18), 'PLAYER UPGRADES', {
-      fontFamily: 'monospace', fontSize: fs(14), fontStyle: 'bold', color: '#ffd84a',
-    }).setOrigin(0, 0.5);
+    const left = panelX + p(inset.l), right = panelX + panelW - p(inset.r);
+    const title = uiScene.add.text(left, panelY + p(26), 'PLAYER UPGRADES', menuTextStyle('title', fs(13), sf)).setOrigin(0, 0.5);
 
-    const closeHitW = p(36), closeHitH = p(28);
-    const closeCx = panelX + panelW - p(18), closeCy = panelY + p(18);
-    const closeText = uiScene.add.text(closeCx, closeCy, '×', {
-      fontFamily: 'monospace', fontSize: fs(22), fontStyle: 'bold', color: '#ff8a8a',
-    }).setOrigin(0.5);
-    const closeHit = uiScene.add.rectangle(closeCx, closeCy, closeHitW, closeHitH, 0x000000, 0)
+    const closeCx = panelX + panelW - p(inset.r) - p(6), closeCy = panelY + p(26);
+    const closeIdle = menuTexture(uiScene, `menu_close_idle_${sf}`, () => drawMenuCloseCanvas(sf, false));
+    const closeHot = menuTexture(uiScene, `menu_close_hover_${sf}`, () => drawMenuCloseCanvas(sf, true));
+    const closeImg = uiScene.add.image(closeCx, closeCy, closeIdle).setDisplaySize(p(24), p(24));
+    const closeHit = uiScene.add.rectangle(closeCx, closeCy, p(36), p(28), 0x000000, 0)
       .setInteractive({ useHandCursor: true });
     closeHit.on('pointerdown', () => this.close());
+    closeHit.on('pointerover', () => closeImg.setTexture(closeHot).setDisplaySize(p(24), p(24)));
+    closeHit.on('pointerout', () => closeImg.setTexture(closeIdle).setDisplaySize(p(24), p(24)));
 
+    const ruleW = right - left, ruleBw = Math.round(ruleW / sf);
+    const rule = (y: number, light: boolean) => uiScene.add.image(left + ruleW / 2, y,
+      menuTexture(uiScene, `menu_rule_${light ? 'l' : 'h'}_${ruleBw}_${sf}`, () => drawMenuRuleCanvas(ruleBw, sf, light))).setDisplaySize(ruleW, p(4));
     const children: Phaser.GameObjects.GameObject[] = [
-      backdrop, panelBg, panelHit, title, closeText, closeHit,
+      backdrop, shadow, panelBg, panelHit, title, closeImg, closeHit, rule(panelY + p(42), false),
     ];
 
-    const rowY0 = panelY + p(44);
+    const rowY0 = panelY + p(50);
     const rowH = p(54);
-    const rowBgX = panelX + p(10);
-    const rowBgW = panelW - p(20);
+    const btnW = p(70), btnH = p(28);
+    this.buySize = { w: btnW, h: btnH };
+    const btnBw = Math.round(btnW / sf), btnBh = Math.round(btnH / sf);
+    this.buyTex = (state) => menuTexture(uiScene, `menu_btn_${state}_${btnBw}x${btnBh}_${sf}`, () => drawMenuButtonCanvas(btnBw, btnBh, sf, state));
 
     UPGRADABLE_STATS.forEach((stat, i) => {
       const rowY = rowY0 + i * rowH;
-      const rowBg = uiScene.add.graphics();
-      rowBg.fillStyle(0x141a28, 0.85);
-      rowBg.fillRoundedRect(rowBgX, rowY, rowBgW, rowH - p(6), p(6));
-
-      const label = uiScene.add.text(rowBgX + p(10), rowY + p(8), STAT_LABEL[stat], {
-        fontFamily: 'monospace', fontSize: fs(12), fontStyle: 'bold', color: '#dfe8ff',
-      });
-      const detail = uiScene.add.text(rowBgX + p(10), rowY + p(24), '', {
-        fontFamily: 'monospace', fontSize: fs(10), color: '#9ab0d0',
-      });
+      const label = uiScene.add.text(left, rowY + p(12), STAT_LABEL[stat], menuTextStyle('label', fs(12), sf)).setOrigin(0, 0.5);
+      const detail = uiScene.add.text(left, rowY + p(30), '', menuTextStyle('muted', fs(10), sf)).setOrigin(0, 0.5);
       this.detailTexts.push(detail);
 
-      const btnW = p(70), btnH = p(28);
-      const btnCx = rowBgX + rowBgW - btnW / 2 - p(6);
+      const btnCx = right - btnW / 2;
       const btnCy = rowY + (rowH - p(6)) / 2;
-      const btnX = btnCx - btnW / 2, btnY = btnCy - btnH / 2;
-      const btnBg = uiScene.add.graphics();
-      const btnText = uiScene.add.text(btnCx, btnCy, 'BUY', {
-        fontFamily: 'monospace', fontSize: fs(12), fontStyle: 'bold', color: '#dfffe8',
-      }).setOrigin(0.5);
+      const btnBg = uiScene.add.image(btnCx, btnCy, this.buyTex('disabled')).setDisplaySize(btnW, btnH);
+      const btnText = uiScene.add.text(btnCx, btnCy + p(0.5), 'BUY', menuTextStyle('onButton', fs(12), sf)).setOrigin(0.5);
       const btnHit = uiScene.add.rectangle(btnCx, btnCy, btnW, btnH, 0x000000, 0)
         .setInteractive({ useHandCursor: true });
       btnHit.on('pointerdown', () => this.tryBuy(stat));
+      btnHit.on('pointerover', () => { this.buyHover[i] = true; this.refresh(); });
+      btnHit.on('pointerout', () => { this.buyHover[i] = false; this.refresh(); });
       this.buyBgs.push(btnBg);
       this.buyTexts.push(btnText);
-      this.buyRects.push({ x: btnX, y: btnY, w: btnW, h: btnH });
+      this.buyHover.push(false);
 
-      children.push(rowBg, label, detail, btnBg, btnText, btnHit);
+      children.push(label, detail, btnBg, btnText, btnHit, rule(rowY + rowH - p(5), true));
     });
 
     this.root = uiScene.add.container(0, 0, children).setDepth(2000);
@@ -149,16 +148,10 @@ export class UpgradePanel {
       const affordable = !!player && player.money >= cost;
       this.detailTexts[i].setText(`Lv ${lvl}   +${bonus}%   ${cost} coins`);
 
-      const rect = this.buyRects[i];
-      const bg = this.buyBgs[i];
-      bg.clear();
-      const fillColor = affordable ? 0x2a6a3a : 0x2a2a2a;
-      const strokeColor = affordable ? 0x6cd47a : 0x555555;
-      bg.fillStyle(fillColor, 0.95);
-      bg.fillRoundedRect(rect.x, rect.y, rect.w, rect.h, p(5));
-      bg.lineStyle(p(1.5), strokeColor, 0.85);
-      bg.strokeRoundedRect(rect.x, rect.y, rect.w, rect.h, p(5));
-      this.buyTexts[i].setColor(affordable ? '#dfffe8' : '#888888');
+      const state: MenuButtonState = !affordable ? 'disabled' : this.buyHover[i] ? 'primaryHover' : 'primary';
+      this.buyBgs[i].setTexture(this.buyTex(state)).setDisplaySize(this.buySize.w, this.buySize.h);
+      this.buyTexts[i].setStyle(menuTextStyle(affordable ? 'onButton' : 'onButtonDisabled', this.uiScene.fs(12), this.uiScene.uiScale));
+      this.buyTexts[i].setX(this.buyBgs[i].x + p(menuLabelOffset(state)));
     });
   }
 

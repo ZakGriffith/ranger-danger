@@ -7,6 +7,7 @@ import { Enemy } from '../entities/Enemy';
 import type { GameScene } from './GameScene';
 import type { Step, StepContext, TutorialStepName } from '../tutorial/Step';
 import { buildStepRegistry } from '../tutorial/registry';
+import { menuTexture, menuTextStyle, drawMenuPanelCanvas } from '../assets/art/menuChrome';
 
 const STORAGE_KEY = 'td_tutorial_done';
 
@@ -47,6 +48,7 @@ export class TutorialScene extends Phaser.Scene {
 
   overlay!: Phaser.GameObjects.Graphics;
   textBg!: Phaser.GameObjects.Graphics;
+  promptCard?: Phaser.GameObjects.Image;
   promptText!: Phaser.GameObjects.Text;
   arrowGfx!: Phaser.GameObjects.Graphics;
   skipBtn!: Phaser.GameObjects.Text;
@@ -84,9 +86,8 @@ export class TutorialScene extends Phaser.Scene {
 
     // Prompt text
     this.promptText = this.add.text(W / 2, this.p(80), '', {
-      fontFamily: 'monospace', fontSize: this.fs(16), color: '#ffffff',
-      stroke: '#000000', strokeThickness: this.p(3),
-      align: 'center', wordWrap: { width: W - this.p(100) }
+      ...menuTextStyle('label', this.fs(15), this.sf),
+      align: 'center', wordWrap: { width: W - this.p(100) },
     }).setOrigin(0.5).setDepth(102);
 
     // Arrow graphic (pulsing pointer)
@@ -94,12 +95,12 @@ export class TutorialScene extends Phaser.Scene {
 
     // Skip button — position depends on orientation, see repositionSkipBtn().
     this.skipBtn = this.add.text(0, 0, 'Skip Tutorial', {
-      fontFamily: 'monospace', fontSize: this.fs(10), color: '#888',
-      stroke: '#000', strokeThickness: this.p(2)
+      ...menuTextStyle('label', this.fs(10), this.sf), color: '#f6e7bf',
+      stroke: '#1e140a', strokeThickness: this.p(2),
     }).setDepth(103).setInteractive({ useHandCursor: true });
     this.skipBtn.on('pointerdown', () => this.finish());
-    this.skipBtn.on('pointerover', () => this.skipBtn.setColor('#ccc'));
-    this.skipBtn.on('pointerout', () => this.skipBtn.setColor('#888'));
+    this.skipBtn.on('pointerover', () => this.skipBtn.setColor('#ffffff'));
+    this.skipBtn.on('pointerout', () => this.skipBtn.setColor('#f6e7bf'));
     this.repositionSkipBtn();
 
     // Re-render on viewport change. queueMicrotask defers to let
@@ -268,6 +269,7 @@ export class TutorialScene extends Phaser.Scene {
       // Clear the screen during the delay
       this.overlay.clear();
       this.textBg.clear();
+    this.promptCard?.setVisible(false);
       this.arrowGfx.clear();
       this.promptText.setText('');
       this.cleanupHudLabels();
@@ -302,6 +304,7 @@ export class TutorialScene extends Phaser.Scene {
   showStep() {
     this.overlay.clear();
     this.textBg.clear();
+    this.promptCard?.setVisible(false);
     this.arrowGfx.clear();
     this.cleanupContinueZone();
     this.cleanupHudLabels();
@@ -409,13 +412,17 @@ export class TutorialScene extends Phaser.Scene {
       this.promptText.setOrigin(0.5, anchorY).setText(text).setPosition(W / 2, y);
     }
 
-    // Draw text background panel
+    // The prompt sits on a loose journal page with a drop shadow
     const bounds = this.promptText.getBounds();
     const pad = this.p(14);
-    this.textBg.fillStyle(0x0d1220, 0.9);
-    this.textBg.fillRoundedRect(bounds.x - pad, bounds.y - pad, bounds.width + pad * 2, bounds.height + pad * 2, this.p(8));
-    this.textBg.lineStyle(this.p(1), 0x4a8acc, 0.6);
-    this.textBg.strokeRoundedRect(bounds.x - pad, bounds.y - pad, bounds.width + pad * 2, bounds.height + pad * 2, this.p(8));
+    const cw = bounds.width + pad * 2, ch = bounds.height + pad * 2;
+    this.textBg.clear();
+    this.textBg.fillStyle(0x000000, 0.4);
+    this.textBg.fillRect(bounds.x - pad + this.p(3), bounds.y - pad + this.p(4), cw, ch);
+    const bw = Math.round(cw / this.sf), bh = Math.round(ch / this.sf);
+    const key = menuTexture(this, `menu_card_${bw}x${bh}_${this.sf}`, () => drawMenuPanelCanvas(bw, bh, this.sf, 'neutral', 'card'));
+    if (!this.promptCard) this.promptCard = this.add.image(0, 0, key).setDepth(101);
+    this.promptCard.setTexture(key).setDisplaySize(cw, ch).setPosition(bounds.x - pad + cw / 2, bounds.y - pad + ch / 2).setVisible(true);
   }
 
   drawDimWithHole(cx: number, cy: number, r: number) {

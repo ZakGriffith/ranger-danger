@@ -329,4 +329,4 @@ export function drawButtons(ctx: Ctx, x: number, y: number, S: Style) {
   (['idle', 'hover', 'primary', 'disabled'] as ButtonState[]).forEach((state, i) => S.button(ctx, x + 70 + i * 150, y, 130, 36, state.toUpperCase(), state));
 }
 
-export { glass as glassFill, lead as leadStroke, haloText, plainText, coinDisc, skull, S4 as GLASS_BASE, JEWELS, GLASS_BLUE, LEAD, SLOTS, hpColor, padlock };
+export { glass as glassFill, lead as leadStroke, haloText, plainText, coinDisc, skull, S4 as GLASS_BASE, S1 as STONE_BASE, stoneFill, stoneBevel, stoneGroove, JEWELS, GLASS_BLUE, LEAD, SLOTS, hpColor, padlock, font };

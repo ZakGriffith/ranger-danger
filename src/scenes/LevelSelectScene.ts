@@ -10,11 +10,12 @@ import {
 } from '../levels';
 import { isTutorialNeeded, markTutorialDone } from './TutorialScene';
 import { PlayerProfilePanel } from '../ui/PlayerProfilePanel';
+import { menuTexture, menuTextStyle, menuLabelOffset, MENU_INSET, drawMenuPanelCanvas, drawMenuButtonCanvas, drawMenuCloseCanvas, drawMenuMedalCanvas, drawMenuRuleCanvas, type MenuButtonState } from '../assets/art/menuChrome';
 import {
   MAP_FRAME, MAP_CROP, INK, PARCHMENT_LIGHT, SHIELD_R, shieldLayout,
-  drawScrollFrameCanvas, drawMapInsetCanvas, drawRibbonCanvas, drawTagCanvas, drawMedalIconCanvas,
+  drawScrollFrameCanvas, drawMapInsetCanvas, drawMedalIconCanvas,
   drawCompassCanvas, drawShieldCanvas, drawShieldGlowCanvas, drawEmberGlowCanvas,
-  drawPlankBoardCanvas, drawBrassPlateCanvas, drawIronPlateCanvas, drawNailedSheetCanvas, drawWoodTabCanvas, drawIronButtonCanvas, drawMedalCheckCanvas,
+  drawMedalCheckCanvas,
 } from '../assets/art/levelMap';
 
 /** Testing toggle — when on, every map level is treated as unlocked,
@@ -177,24 +178,17 @@ export class LevelSelectScene extends Phaser.Scene {
     this.drawPaths();
     this.drawNodes();
 
-    // Title ribbon
-    const ribbonW = 300, ribbonH = 26;
-    this.add.image(W / 2, this.p(24), this.canvasTexture('level_ribbon', () => drawRibbonCanvas(ribbonW, ribbonH, this.sf)))
-      .setOrigin(0.5, 0.5).setDisplaySize(this.p(ribbonW + 36), this.p(ribbonH + 10)).setDepth(2);
-    this.add.text(W / 2, this.p(25), 'Choose Your Mission', {
-      fontFamily: '"Cinzel Decorative", Georgia, serif', fontSize: this.fs(15), fontStyle: 'bold', color: '#f6e7bf',
-      stroke: '#3c0a08', strokeThickness: this.p(3),
-    }).setOrigin(0.5).setDepth(2);
+    // Title, written on the scroll's margin
+    this.add.text(W / 2, this.p(33), 'CHOOSE YOUR MISSION', menuTextStyle('title', this.fs(15), this.sf)).setOrigin(0.5).setDepth(2);
+    this.add.image(W / 2, this.p(46), menuTexture(this, `menu_rule_h_230_${this.sf}`, () => drawMenuRuleCanvas(230, this.sf))).setDisplaySize(this.p(230), this.p(4)).setDepth(2);
 
-    // Medal counter — a pinned tag, top right
-    const tagW = 122, tagH = 26, tagX = W - this.p(44 + 142), tagY = this.p(12);
-    this.add.image(tagX, tagY, this.canvasTexture('level_tag_s', () => drawTagCanvas(tagW, tagH, this.sf)))
-      .setOrigin(0).setDisplaySize(this.p(tagW + 4), this.p(tagH + 5)).setDepth(2);
-    this.add.image(tagX + this.p(8), tagY + this.p(6), this.canvasTexture('level_medal_icon', () => drawMedalIconCanvas(this.sf)))
+    // Medal counter — an ink-ruled tag, top right
+    const tagW = 122, tagH = 26, tagX = W - this.p(44 + 142), tagY = this.p(16);
+    this.add.image(tagX, tagY, menuTexture(this, `menu_btn_idle_${tagW}x${tagH}_${this.sf}`, () => drawMenuButtonCanvas(tagW, tagH, this.sf, 'idle')))
+      .setOrigin(0).setDisplaySize(this.p(tagW), this.p(tagH)).setDepth(2);
+    this.add.image(tagX + this.p(8), tagY + this.p(5), this.canvasTexture('level_medal_icon', () => drawMedalIconCanvas(this.sf)))
       .setOrigin(0).setDisplaySize(this.p(14), this.p(16)).setDepth(2);
-    this.add.text(tagX + this.p(26), tagY + this.p(14.5), `Medals  ${this.medalCount} / ${LEVELS.length * 4}`, {
-      fontFamily: 'Cinzel, Georgia, serif', fontSize: this.fs(10.5), fontStyle: 'bold', color: INK,
-    }).setOrigin(0, 0.5).setDepth(2);
+    this.add.text(tagX + this.p(26), tagY + this.p(13.5), `Medals  ${this.medalCount} / ${LEVELS.length * 4}`, menuTextStyle('label', this.fs(10.5), this.sf)).setOrigin(0, 0.5).setDepth(2);
 
     this.drawPlayerLevelBanner();
     this.add.image(this.p(MAP_FRAME.x0 + 48), this.p(584), this.canvasTexture('level_compass', () => drawCompassCanvas(26, this.sf)))
@@ -379,32 +373,29 @@ export class LevelSelectScene extends Phaser.Scene {
     const inLvl = progress.xpInCurrentLevel;
     const need = progress.xpToNextLevel;
     const tagW = 128, tagH = 36;
-    const tagX = this.p(44 + 16), tagY = this.p(12);
-    const tag = this.add.image(tagX, tagY, this.canvasTexture('level_tag_l', () => drawTagCanvas(tagW, tagH, this.sf)))
-      .setOrigin(0).setDisplaySize(this.p(tagW + 4), this.p(tagH + 5)).setDepth(2);
-    this.add.text(tagX + this.p(9), tagY + this.p(12), `Ranger  ·  Rank ${lvl}`, {
-      fontFamily: 'Cinzel, Georgia, serif', fontSize: this.fs(10.5), fontStyle: 'bold', color: INK,
-    }).setOrigin(0, 0.5).setDepth(2);
-    // XP bar inside the tag
+    const tagX = this.p(44 + 16), tagY = this.p(14);
+    const tagIdle = menuTexture(this, `menu_btn_idle_${tagW}x${tagH}_${this.sf}`, () => drawMenuButtonCanvas(tagW, tagH, this.sf, 'idle'));
+    const tagHover = menuTexture(this, `menu_btn_hover_${tagW}x${tagH}_${this.sf}`, () => drawMenuButtonCanvas(tagW, tagH, this.sf, 'hover'));
+    const tag = this.add.image(tagX, tagY, tagIdle).setOrigin(0).setDisplaySize(this.p(tagW), this.p(tagH)).setDepth(2);
+    this.add.text(tagX + this.p(9), tagY + this.p(11), `Ranger  ·  Rank ${lvl}`, menuTextStyle('label', this.fs(10.5), this.sf)).setOrigin(0, 0.5).setDepth(2);
+    // XP bar inside the tag, ruled in ink
     const g = this.add.graphics().setDepth(2);
-    const barX = tagX + this.p(9), barY = tagY + this.p(22), barW = this.p(112), barH = this.p(6);
-    g.fillStyle(0x2b1d12, 0.25);
+    const barX = tagX + this.p(9), barY = tagY + this.p(20), barW = this.p(110), barH = this.p(6);
+    g.fillStyle(0x2b1d12, 0.15);
     g.fillRect(barX, barY, barW, barH);
     const pct = Math.max(0, Math.min(1, inLvl / need));
     g.fillStyle(0x5f9a3e, 1);
     g.fillRect(barX, barY, barW * pct, barH);
     g.lineStyle(this.p(0.8), 0x2b1d12, 1);
     g.strokeRect(barX, barY, barW, barH);
-    this.add.text(barX + barW, tagY + this.p(32), `${inLvl} / ${need} XP`, {
-      fontFamily: 'Cinzel, Georgia, serif', fontSize: this.fs(7.5), color: 'rgba(43,29,18,0.8)',
-    }).setOrigin(1, 0.5).setDepth(2);
+    this.add.text(barX + barW, tagY + this.p(30), `${inLvl} / ${need} XP`, menuTextStyle('muted', this.fs(7.5), this.sf)).setOrigin(1, 0.5).setDepth(2);
     // Click tag → open player profile modal. Hover lifts the tag a touch.
-    const hit = this.add.rectangle(tagX, tagY, this.p(tagW + 4), this.p(tagH + 5), 0x000000, 0)
+    const hit = this.add.rectangle(tagX, tagY, this.p(tagW), this.p(tagH), 0x000000, 0)
       .setOrigin(0, 0)
       .setDepth(3)
       .setInteractive({ useHandCursor: true });
-    hit.on('pointerover', () => tag.setTint(0xfff3d6));
-    hit.on('pointerout', () => tag.clearTint());
+    hit.on('pointerover', () => tag.setTexture(tagHover).setDisplaySize(this.p(tagW), this.p(tagH)));
+    hit.on('pointerout', () => tag.setTexture(tagIdle).setDisplaySize(this.p(tagW), this.p(tagH)));
     hit.on('pointerdown', () => this.openPlayerProfile());
   }
 
@@ -423,8 +414,8 @@ export class LevelSelectScene extends Phaser.Scene {
     const y = this.scale.height - this.p(20);
     const checkSize = this.p(14);
     const tab = this.devTab('dev_unlock', x, y, 'Unlock all (test)', checkSize + this.p(4), this.testUnlockAll);
-    this.add.image(x + this.p(16) + checkSize / 2, y,
-      this.canvasTexture(`dev_check_${this.testUnlockAll ? 'on' : 'off'}`, () => drawMedalCheckCanvas(this.testUnlockAll ? '#e6c06a' : null, this.sf)))
+    this.add.image(x + this.p(10) + checkSize / 2, y,
+      this.canvasTexture(`dev_check_${this.testUnlockAll ? 'on' : 'off'}`, () => drawMedalCheckCanvas(this.testUnlockAll ? '#8a6a1e' : null, this.sf)))
       .setDisplaySize(checkSize, checkSize).setDepth(3);
     tab.hit.on('pointerdown', () => {
       this.testUnlockAll = !this.testUnlockAll;
@@ -456,21 +447,18 @@ export class LevelSelectScene extends Phaser.Scene {
     });
   }
 
-  /** A small wooden tab in the mission panel's style, anchored at its left
-   *  edge and vertical centre. `lead` reserves room after the nail for an icon. */
+  /** A small ink-ruled tab, anchored at its left edge and vertical centre.
+   *  `lead` reserves room after the margin for an icon. */
   private devTab(key: string, x: number, y: number, label: string, lead: number, selected: boolean) {
     const h = this.p(20);
-    const textX = x + this.p(16) + lead;
-    const text = this.add.text(textX, y, label, {
-      fontFamily: 'Cinzel, Georgia, serif', fontSize: this.fs(10), fontStyle: 'bold',
-      color: selected ? '#fff0c8' : '#f0dfb8', stroke: '#28140a', strokeThickness: this.p(2),
-    }).setOrigin(0, 0.5).setDepth(3);
+    const textX = x + this.p(10) + lead;
+    const text = this.add.text(textX, y, label, menuTextStyle(selected ? 'label' : 'muted', this.fs(10), this.sf)).setOrigin(0, 0.5).setDepth(3);
     const w = textX - x + text.width + this.p(8);
-    const bw = w / this.sf, bh = h / this.sf;
+    const bw = Math.round(w / this.sf), bh = Math.round(h / this.sf);
     const keys = {
-      idle: this.canvasTexture(`${key}_idle`, () => drawWoodTabCanvas(bw, bh, this.sf, 'idle')),
-      hover: this.canvasTexture(`${key}_hover`, () => drawWoodTabCanvas(bw, bh, this.sf, 'hover')),
-      selected: this.canvasTexture(`${key}_selected`, () => drawWoodTabCanvas(bw, bh, this.sf, 'selected')),
+      idle: menuTexture(this, `menu_btn_idle_${bw}x${bh}_${this.sf}`, () => drawMenuButtonCanvas(bw, bh, this.sf, 'idle')),
+      hover: menuTexture(this, `menu_btn_hover_${bw}x${bh}_${this.sf}`, () => drawMenuButtonCanvas(bw, bh, this.sf, 'hover')),
+      selected: menuTexture(this, `menu_btn_selected_${bw}x${bh}_${this.sf}`, () => drawMenuButtonCanvas(bw, bh, this.sf, 'selected')),
     };
     const bg = this.add.image(x, y, selected ? keys.selected : keys.idle).setOrigin(0, 0.5).setDisplaySize(w, h).setDepth(2);
     const hit = this.add.rectangle(x, y, w, h, 0x000000, 0).setOrigin(0, 0.5).setInteractive({ useHandCursor: true }).setDepth(4);
@@ -658,25 +646,20 @@ export class LevelSelectScene extends Phaser.Scene {
     const panelBlocker = this.add.rectangle(0, 0, pw + this.p(6), ph + this.p(6), 0x000000, 0)
       .setInteractive();
 
-    // The board: planks with riveted iron corners, a brass title plate and
-    // the level's sheet nailed on. Every piece is a generated canvas drawn
-    // in base units, so it scales with the screen like the scroll does.
+    // The panel, title and difficulty rows come from the menu chrome kit,
+    // drawn in base units so they scale with the screen like the scroll does.
     const bs = this.sf;
+    const inset = MENU_INSET;
+    const bw = Math.round(pw / bs), bh = Math.round(ph / bs);
     const shadow = this.add.graphics();
-    shadow.fillStyle(0x000000, 0.4);
-    shadow.fillRect(-pw / 2 + this.p(5), -ph / 2 + this.p(7), pw, ph);
-    const board = this.add.image(0, 0, this.canvasTexture('panel_board', () => drawPlankBoardCanvas(pw / bs, ph / bs, bs))).setDisplaySize(pw, ph);
+    shadow.fillStyle(0x000000, 0.45);
+    shadow.fillRect(-pw / 2 + this.p(4), -ph / 2 + this.p(6), pw, ph);
+    const board = this.add.image(0, 0, menuTexture(this, `menu_panel_neutral_${bw}x${bh}_${bs}`, () => drawMenuPanelCanvas(bw, bh, bs))).setDisplaySize(pw, ph);
 
     const biome = BIOME_COLORS[level.biome];
-    const plateW = Math.min(pw - this.p(100), this.p(isMobile ? 320 : 200)), plateH = this.p(isMobile ? 44 : 30);
-    const plateY = -ph / 2 + this.p(isMobile ? 20 : 14) + plateH / 2;
-    const plateBack = this.add.image(0, plateY, this.canvasTexture('panel_plate_back', () => drawIronPlateCanvas(plateW / bs, plateH / bs, bs))).setDisplaySize(plateW, plateH);
-    const plateInset = this.p(4);
-    const plate = this.add.image(0, plateY, this.canvasTexture('panel_plate', () => drawBrassPlateCanvas((plateW - plateInset * 2) / bs, (plateH - plateInset * 2) / bs, bs, 'lit')))
-      .setDisplaySize(plateW - plateInset * 2, plateH - plateInset * 2);
-    const title = this.add.text(0, plateY + this.p(1), level.name, {
-      fontFamily: '"Cinzel Decorative", Georgia, serif', fontSize: this.fs(isMobile ? 22 : 15), fontStyle: 'bold', color: INK,
-    }).setOrigin(0.5);
+    const contentCx = this.p((inset.l - inset.r) / 2);
+    const title = this.add.text(contentCx, -ph / 2 + this.p(isMobile ? 40 : 30), level.name, menuTextStyle('title', this.fs(isMobile ? 24 : 18), bs)).setOrigin(0.5);
+    const tag = this.add.text(contentCx, -ph / 2 + this.p(isMobile ? 66 : 50), biome.label.toUpperCase(), menuTextStyle('muted', this.fs(isMobile ? 12 : 8.5), bs)).setOrigin(0.5);
 
     const dividerY = -ph / 2 + this.p(isMobile ? 92 : 68);
 
@@ -687,52 +670,33 @@ export class LevelSelectScene extends Phaser.Scene {
     const btnGap = isMobile ? this.p(10) : this.p(6);
     const btnW = isMobile ? Math.min(this.p(460), pw - this.p(40)) : this.p(230);
     // Anchor the button block just below the divider with a consistent
-    // gap. (Centering left a big void above the buttons when the count
-    // grew from 4 to 5, and the bottom of the block could overlap the
-    // START button.) First-button center is placed at a fixed offset
-    // below the divider regardless of how many buttons there are.
+    // gap, so the block never crowds the START button however many
+    // difficulties there are.
     const btnCount = DIFFICULTY_ORDER.length;
-    const btnBlockH = btnCount * btnH + (btnCount - 1) * btnGap;
     const blockTopGap = isMobile ? this.p(20) : this.p(14);
     const btnStartY = dividerY + blockTopGap + btnH / 2;
     this.diffBtnW = btnW;
     this.diffBtnH = btnH;
-    // The sheet carries the biome name and the difficulty tabs.
-    const sheetW = btnW + this.p(28);
-    const sheetTop = dividerY - this.p(isMobile ? 16 : 12);
     const lastBtnBottom = btnStartY + (btnCount - 1) * (btnH + btnGap) + btnH / 2;
-    const sheetH = lastBtnBottom + this.p(12) - sheetTop;
-    const sheetShadow = this.add.graphics();
-    sheetShadow.fillStyle(0x000000, 0.35);
-    sheetShadow.fillRect(-sheetW / 2 + this.p(2), sheetTop + this.p(3), sheetW, sheetH);
-    const sheet = this.add.image(0, sheetTop + sheetH / 2, this.canvasTexture('panel_sheet', () => drawNailedSheetCanvas(sheetW / bs, sheetH / bs, bs))).setDisplaySize(sheetW, sheetH);
-    const tag = this.add.text(0, sheetTop + this.p(isMobile ? 18 : 13), biome.label.toUpperCase(), {
-      fontFamily: 'Cinzel, Georgia, serif', fontSize: this.fs(isMobile ? 12 : 8.5), fontStyle: 'bold', color: '#8c2a22',
-    }).setOrigin(0.5);
-    const items: Phaser.GameObjects.GameObject[] = [backdrop, panelBlocker, shadow, board, plateBack, plate, title, sheetShadow, sheet, tag];
+    const ruleBw = Math.round(btnW / bs);
+    const divider = this.add.image(contentCx, dividerY, menuTexture(this, `menu_rule_h_${ruleBw}_${bs}`, () => drawMenuRuleCanvas(ruleBw, bs))).setDisplaySize(btnW, this.p(4));
+    const items: Phaser.GameObjects.GameObject[] = [backdrop, panelBlocker, shadow, board, title, tag, divider];
 
-    const tabKeys = {
-      idle: this.canvasTexture('panel_tab_idle', () => drawWoodTabCanvas(btnW / bs, btnH / bs, bs, 'idle')),
-      hover: this.canvasTexture('panel_tab_hover', () => drawWoodTabCanvas(btnW / bs, btnH / bs, bs, 'hover')),
-      selected: this.canvasTexture('panel_tab_selected', () => drawWoodTabCanvas(btnW / bs, btnH / bs, bs, 'selected')),
-    };
-    const setTab = (btn: { bg: Phaser.GameObjects.Image; text: Phaser.GameObjects.Text; diff: Difficulty }, state: keyof typeof tabKeys) => {
-      btn.bg.setTexture(tabKeys[state]).setDisplaySize(btnW, btnH);
-      btn.text.setColor(state === 'selected' ? '#fff0c8' : '#f0dfb8');
+    const btnBw = Math.round(btnW / bs), btnBh = Math.round(btnH / bs);
+    const tabKey = (state: MenuButtonState) => menuTexture(this, `menu_btn_${state}_${btnBw}x${btnBh}_${bs}`, () => drawMenuButtonCanvas(btnBw, btnBh, bs, state));
+    const setTab = (btn: { bg: Phaser.GameObjects.Image; text: Phaser.GameObjects.Text; diff: Difficulty }, state: 'idle' | 'hover' | 'selected') => {
+      btn.bg.setTexture(tabKey(state)).setDisplaySize(btnW, btnH);
     };
 
     for (let i = 0; i < DIFFICULTY_ORDER.length; i++) {
       const diff = DIFFICULTY_ORDER[i];
       const by = btnStartY + i * (btnH + btnGap);
 
-      const btnBg = this.add.image(0, by, tabKeys.idle).setDisplaySize(btnW, btnH);
-      const hitRect = this.add.rectangle(0, by, btnW, btnH, 0x000000, 0)
+      const btnBg = this.add.image(contentCx, by, tabKey('idle')).setDisplaySize(btnW, btnH);
+      const hitRect = this.add.rectangle(contentCx, by, btnW, btnH, 0x000000, 0)
         .setInteractive({ useHandCursor: true });
 
-      const label = this.add.text(-btnW / 2 + this.p(18), by, DIFFICULTY_LABELS[diff], {
-        fontFamily: 'Cinzel, Georgia, serif', fontSize: this.fs(isMobile ? 18 : 12), fontStyle: 'bold', color: '#f0dfb8',
-        stroke: '#28140a', strokeThickness: this.p(2),
-      }).setOrigin(0, 0.5);
+      const label = this.add.text(contentCx - btnW / 2 + this.p(22), by + this.p(0.5), DIFFICULTY_LABELS[diff], menuTextStyle('onButton', this.fs(isMobile ? 18 : 12), bs)).setOrigin(0, 0.5);
       const btn = { bg: btnBg, text: label, diff };
 
       hitRect.on('pointerover', () => {
@@ -758,44 +722,41 @@ export class LevelSelectScene extends Phaser.Scene {
       this.diffButtons.push(btn);
       items.push(btnBg, hitRect, label);
 
-      // Medal check for an earned difficulty, an empty ring otherwise
+      // Medal mark for an earned difficulty, an empty ring otherwise
       const earned = medals?.[diff] ?? false;
-      const chkSize = this.p(isMobile ? 20 : 14);
-      const chkKey = this.canvasTexture(`panel_check_${earned ? diff : 'none'}`, () => drawMedalCheckCanvas(earned ? MEDAL_COLORS[diff].hex : null, bs));
-      items.push(this.add.image(btnW / 2 - this.p(16), by, chkKey).setDisplaySize(chkSize, chkSize));
+      const chkSize = this.p(isMobile ? 26 : 20);
+      const chkKey = menuTexture(this, `menu_medal_${earned ? 'earned' : 'none'}_${bs}`, () => drawMenuMedalCanvas(bs, earned));
+      items.push(this.add.image(contentCx + btnW / 2 - this.p(20), by, chkKey).setDisplaySize(chkSize, chkSize));
     }
 
-    // START: a brass plate, dull until a difficulty is chosen. Positioned
-    // just below the sheet so the gap stays tight however many tabs there are.
-    const startBtnW = isMobile ? this.p(220) : this.p(148);
-    const startBtnH = isMobile ? this.p(56) : this.p(28);
-    const gapToStart = isMobile ? this.p(20) : this.p(18);
-    this.startBtnY = lastBtnBottom + this.p(12) + gapToStart;
-    const startShadow = this.add.graphics();
-    startShadow.fillStyle(0x000000, 0.35);
-    startShadow.fillRect(-startBtnW / 2 + this.p(2), this.startBtnY + this.p(2), startBtnW, startBtnH);
-    for (const state of ['lit', 'hover', 'unlit'] as const) this.canvasTexture(`panel_start_${state}`, () => drawBrassPlateCanvas(startBtnW / bs, startBtnH / bs, bs, state));
-    this.startBtnG = this.add.image(0, this.startBtnY + startBtnH / 2, 'panel_start_unlit').setDisplaySize(startBtnW, startBtnH);
-    this.startText = this.add.text(0, this.startBtnY + startBtnH / 2 + this.p(1), 'START', {
-      fontFamily: '"Cinzel Decorative", Georgia, serif', fontSize: this.fs(isMobile ? 22 : 14), fontStyle: 'bold', color: '#3a3328',
-    }).setOrigin(0.5);
-    this.startHit = this.add.rectangle(0, this.startBtnY + startBtnH / 2, startBtnW, startBtnH, 0x000000, 0);
+    // START: disabled until a difficulty is chosen, then the primary button.
+    const startBtnW = isMobile ? this.p(220) : this.p(160);
+    const startBtnH = isMobile ? this.p(56) : this.p(34);
+    const gapToStart = isMobile ? this.p(20) : this.p(14);
+    this.startBtnY = lastBtnBottom + gapToStart;
+    const sBw = Math.round(startBtnW / bs), sBh = Math.round(startBtnH / bs);
+    for (const state of ['primary', 'primaryHover', 'disabled'] as const) menuTexture(this, `menu_btn_${state}_${sBw}x${sBh}_${bs}`, () => drawMenuButtonCanvas(sBw, sBh, bs, state));
+    this.startTexKey = (state) => `menu_btn_${state}_${sBw}x${sBh}_${bs}`;
+    this.startBtnG = this.add.image(contentCx, this.startBtnY + startBtnH / 2, this.startTexKey('disabled')).setDisplaySize(startBtnW, startBtnH);
+    this.startText = this.add.text(contentCx, this.startBtnY + startBtnH / 2 + this.p(0.5), 'START', menuTextStyle('onButtonDisabled', this.fs(isMobile ? 20 : 13), bs)).setOrigin(0.5);
+    this.startHit = this.add.rectangle(contentCx, this.startBtnY + startBtnH / 2, startBtnW, startBtnH, 0x000000, 0);
     this.startBtnW = startBtnW;
     this.startBtnH = startBtnH;
-    items.push(startShadow, this.startBtnG, this.startText, this.startHit);
+    this.startCx = contentCx;
+    items.push(this.startBtnG, this.startText, this.startHit);
 
-    // Close: a round iron button in the top-right corner
-    const clR = this.p(isMobile ? 16 : 8);
-    const closeCx = pw / 2 - this.p(isMobile ? 36 : 24);
-    const closeCy = -ph / 2 + this.p(isMobile ? 36 : 28);
-    const closeIdle = this.canvasTexture('panel_close_idle', () => drawIronButtonCanvas(clR / bs, bs, false));
-    const closeHover = this.canvasTexture('panel_close_hover', () => drawIronButtonCanvas(clR / bs, bs, true));
-    const closeBtn = this.add.image(closeCx, closeCy, closeIdle).setDisplaySize(clR * 2 + this.p(2), clR * 2 + this.p(2));
-    const closeHit = this.add.rectangle(closeCx, closeCy, clR * 2 + this.p(8), clR * 2 + this.p(8), 0x000000, 0)
+    // Close button in the top-right corner
+    const closeCx = pw / 2 - this.p(isMobile ? 30 : inset.r + 8);
+    const closeCy = -ph / 2 + this.p(isMobile ? 36 : inset.t + 10);
+    const closeIdle = menuTexture(this, `menu_close_idle_${bs}`, () => drawMenuCloseCanvas(bs, false));
+    const closeHover = menuTexture(this, `menu_close_hover_${bs}`, () => drawMenuCloseCanvas(bs, true));
+    const clSize = this.p(isMobile ? 34 : 24);
+    const closeBtn = this.add.image(closeCx, closeCy, closeIdle).setDisplaySize(clSize, clSize);
+    const closeHit = this.add.rectangle(closeCx, closeCy, clSize + this.p(8), clSize + this.p(8), 0x000000, 0)
       .setInteractive({ useHandCursor: true });
     closeHit.on('pointerdown', () => this.closeDifficultyPanel());
-    closeHit.on('pointerover', () => closeBtn.setTexture(closeHover).setDisplaySize(clR * 2 + this.p(2), clR * 2 + this.p(2)));
-    closeHit.on('pointerout', () => closeBtn.setTexture(closeIdle).setDisplaySize(clR * 2 + this.p(2), clR * 2 + this.p(2)));
+    closeHit.on('pointerover', () => closeBtn.setTexture(closeHover).setDisplaySize(clSize, clSize));
+    closeHit.on('pointerout', () => closeBtn.setTexture(closeIdle).setDisplaySize(clSize, clSize));
     items.push(closeBtn, closeHit);
 
     this.panel = this.add.container(px, py, items).setDepth(50);
@@ -808,9 +769,11 @@ export class LevelSelectScene extends Phaser.Scene {
   startBtnG: Phaser.GameObjects.Image | null = null;
   startHit: Phaser.GameObjects.Rectangle | null = null;
   startText: Phaser.GameObjects.Text | null = null;
+  startTexKey: (state: 'primary' | 'primaryHover' | 'disabled') => string = () => '';
   startBtnY = 0;
   startBtnW = 0;
   startBtnH = 0;
+  startCx = 0;
   /** Difficulty-button geometry — exposed so the tutorial can highlight
    *  the Easy button without re-deriving the panel layout math. */
   diffBtnW = 0;
@@ -822,16 +785,20 @@ export class LevelSelectScene extends Phaser.Scene {
     const text = this.startText;
     const hit = this.startHit;
     const bw = this.startBtnW, bh = this.startBtnH;
-    const show = (state: 'lit' | 'hover' | 'unlit') => plate.setTexture(`panel_start_${state}`).setDisplaySize(bw, bh);
+    const isMobile = !!getRegistry(this.game).get('isMobile');
+    const show = (state: 'primary' | 'primaryHover' | 'disabled') => {
+      plate.setTexture(this.startTexKey(state)).setDisplaySize(bw, bh);
+      text.setX(this.startCx + this.p(menuLabelOffset(state)));
+    };
 
     if (this.selectedDiff) {
-      show('lit');
-      text.setColor(INK);
+      show('primary');
+      text.setStyle(menuTextStyle('onButton', this.fs(isMobile ? 20 : 13), this.sf));
       hit.setInteractive({ useHandCursor: true });
       hit.off('pointerdown'); hit.off('pointerover'); hit.off('pointerout');
       hit.on('pointerdown', () => { SFX.play('select'); this.startMission(); });
-      hit.on('pointerover', () => show('hover'));
-      hit.on('pointerout', () => show('lit'));
+      hit.on('pointerover', () => show('primaryHover'));
+      hit.on('pointerout', () => show('primary'));
     }
   }
 
