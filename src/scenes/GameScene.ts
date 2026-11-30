@@ -1,3 +1,4 @@
+import { GroundNavigationSystem } from '../systems/GroundNavigationSystem';
 import { CastleSystem } from '../systems/CastleSystem';
 import { CastleNavigationSystem } from '../systems/CastleNavigationSystem';
 import Phaser from 'phaser';
@@ -419,6 +420,7 @@ export class GameScene extends Phaser.Scene {
     this.depthSort = new DepthSortSystem(this);
     this.chunkSystem = new ChunkSystem(this);
     this.castle = new CastleSystem(this);
+    this.groundNavigation = new GroundNavigationSystem(this);
     this.castleNavigation = new CastleNavigationSystem(this);
     this.hud = new HudSystem(this);
     this.towerSelect = new TowerPanelSystem(this);
@@ -886,6 +888,7 @@ export class GameScene extends Phaser.Scene {
   depthSort!: DepthSortSystem;
   chunkSystem!: ChunkSystem;
   castle!: CastleSystem;
+  groundNavigation!: GroundNavigationSystem;
   castleNavigation!: CastleNavigationSystem;
   hud!: HudSystem;
   towerSelect!: TowerPanelSystem;

@@ -4,7 +4,7 @@ import { Enemy, EnemyKind } from '../entities/Enemy';
 import { Boss } from '../entities/Boss';
 import { Wall } from '../entities/Wall';
 import { Tower } from '../entities/Tower';
-import { findPath, gridGet, gridSet } from './Pathfinding';
+import { gridGet } from './Pathfinding';
 import { LanternMawTossSystem } from './LanternMawTossSystem';
 import { GaleclawCombat } from './GaleclawCombat';
 import type { GameScene } from '../scenes/GameScene';
@@ -473,36 +473,10 @@ export class EnemyBossSystem {
         }
 
         if (time > td._toadHopNext) {
-          let hopX = tx, hopY = ty;
-          if (scene.pathing.lineBlocked(e.x, e.y, tx, ty)) {
-            const stale = time > e.lastPath + 400 || (e as any)._pv !== scene.gridVersion || !e.path || e.path.length === 0;
-            if (stale) {
-              e.lastPath = time;
-              (e as any)._pv = scene.gridVersion;
-              const start = scene.pathing.worldToTile(e.x, e.y);
-              const goal = scene.pathing.worldToTile(tx, ty);
-              const saved = gridGet(scene.grid, goal.x, goal.y);
-              if (saved >= 1) gridSet(scene.grid, goal.x, goal.y, 0);
-              e.path = findPath(scene.grid, start.x, start.y, goal.x, goal.y);
-              if (saved >= 1) gridSet(scene.grid, goal.x, goal.y, saved);
-            }
-            if (e.path && e.path.length > 0) {
-              const t = CFG.tile;
-              while (e.path.length > 0) {
-                const wp = e.path[0];
-                const wx = wp.x * t + t / 2, wy = wp.y * t + t / 2;
-                if (Math.hypot(wx - e.x, wy - e.y) < 14) e.path.shift();
-                else { hopX = wx; hopY = wy; break; }
-              }
-            }
-          } else {
-            e.path = [];
-          }
-          const dxh = hopX - e.x, dyh = hopY - e.y;
-          const dh = Math.hypot(dxh, dyh) || 1;
+          const velocity = scene.groundNavigation.velocity(e, time, delta);
           td._toadHopping = true;
           td._toadHopEnd = time + CFG.infected.toadHopDuration;
-          e.setVelocity((dxh / dh) * e.speed, (dyh / dh) * e.speed);
+          e.setVelocity(velocity.x, velocity.y);
           e.play(`${prefix}-hop`);
         } else {
           e.setVelocity(0, 0);
@@ -548,10 +522,7 @@ export class EnemyBossSystem {
           scene.castleNavigation.moveEnemy(e, time, delta);
           return true;
         }
-        const dx = tx - e.x, dy = ty - e.y;
-        const d = dist || 1;
-        e.setVelocity((dx / d) * e.speed, (dy / d) * e.speed);
-        if (e.anims.currentAnim?.key !== `${prefix}-move`) e.play(`${prefix}-move`);
+        scene.groundNavigation.moveEnemy(e, time, delta);
         return true;
       }
 
@@ -621,205 +592,7 @@ export class EnemyBossSystem {
         return true;
       }
 
-      // Path recompute runs FIRST — BEFORE direct pursuit — so the path is
-      // always cached and ready when LOS unexpectedly blocks (e.g. player
-      // walks behind a tree). Previously the direct-pursuit early-return
-      // meant enemies with persistent LOS clear NEVER got a path computed,
-      // so the moment LOS blocked they had no path and the empty-path
-      // fallback wedged them against the obstacle.
-      if (time > e.lastPath + 400 || (e as any)._pv !== scene.gridVersion || !e.path || e.path.length === 0) {
-        e.lastPath = time;
-        (e as any)._pv = scene.gridVersion;
-        const start = scene.pathing.worldToTile(e.x, e.y);
-        const goal = scene.pathing.worldToTile(tx, ty);
-        const saved = gridGet(scene.grid, goal.x, goal.y);
-        if (saved >= 1) gridSet(scene.grid, goal.x, goal.y, 0);
-        e.path = findPath(scene.grid, start.x, start.y, goal.x, goal.y);
-        if (saved >= 1) gridSet(scene.grid, goal.x, goal.y, saved);
-
-        // Prepend the start tile so the enemy first centers in its current
-        // tile before turning toward the next waypoint. Only do this when
-        // the enemy is still BEHIND the tile's center in the direction of
-        // the upcoming step — otherwise (when it's already past center,
-        // mid-traversal) the prepend forces backward motion every recompute
-        // and the enemy oscillates around the center forever.
-        if (e.path.length > 0) {
-          const firstStep = e.path[0];
-          const dirX = Math.sign(firstStep.x - start.x);
-          const dirY = Math.sign(firstStep.y - start.y);
-          const tileCx = start.x * CFG.tile + CFG.tile / 2;
-          const tileCy = start.y * CFG.tile + CFG.tile / 2;
-          const offsetX = e.x - tileCx;
-          const offsetY = e.y - tileCy;
-          const needsXAlign = dirX !== 0 && Math.sign(offsetX) === -dirX;
-          const needsYAlign = dirY !== 0 && Math.sign(offsetY) === -dirY;
-          if (needsXAlign || needsYAlign) {
-            e.path.unshift({ x: start.x, y: start.y });
-          }
-        }
-
-        e.pathIdx = 0;
-      }
-
-      // Direct pursuit — when the enemy's body can sweep all the way to the
-      // player without hitting a wall/tree/water, head straight. Skips
-      // path-based motion for the (very common) open-ground chase. The
-      // path is still kept cached above, ready for the moment LOS blocks.
-      // Flying enemies always direct-pursue since they ignore terrain.
-      const losHalfW = ((e.body as Phaser.Physics.Arcade.Body | null)?.width ?? 24) / 2 + 1;
-      const losHalfH = ((e.body as Phaser.Physics.Arcade.Body | null)?.height ?? 24) / 2 + 1;
-      const losClear = e.flying || !scene.pathing.bodyLineBlocked(e.x, e.y, tx, ty, losHalfW, losHalfH);
-      if (losClear) {
-        const dx = tx - e.x, dy = ty - e.y;
-        const d = Math.hypot(dx, dy) || 1;
-        e.setVelocity((dx / d) * e.speed, (dy / d) * e.speed);
-        if (e.rotates) {
-          e.rotateToward(dx, dy);
-        } else if (e.kind === 'bear') {
-          e.updateFacing(dx);
-        } else if (!wolfBiting) {
-          e.setFlipX(dx < 0);
-        }
-        const moveAnim = `${e.dirPrefix()}-move`;
-        if (e.kind !== 'infected_basic' && !wolfBiting && e.anims.currentAnim?.key !== moveAnim) e.play(moveAnim);
-        // NOTE: do NOT clear e.path here. Keeping the cached path lets the
-        // enemy fall straight into path-following the moment LOS blocks
-        // (e.g. player walks behind a tree). Clearing it meant the enemy
-        // had no path AND no budget to immediately compute one, so it
-        // stuck in place until budget allowed a recompute.
-        return true;
-      }
-
-      // LOS blocked — use path-following with body-aware lookahead and the
-      // corner cap (path was already recomputed above the direct-pursuit
-      // check, so it's ready to use).
-      let moveX = 0, moveY = 0;
-      const bodyHalfW = ((e.body as Phaser.Physics.Arcade.Body | null)?.width ?? 24) / 2 + 1;
-      const bodyHalfH = ((e.body as Phaser.Physics.Arcade.Body | null)?.height ?? 24) / 2 + 1;
-      const etx = Math.floor(e.x / CFG.tile), ety = Math.floor(e.y / CFG.tile);
-
-      // Empty-path fallback. If BFS couldn't reach the player (walled off,
-      // beyond search range, etc.) the enemy still tries to approach. Head
-      // straight toward the player — physics will resolve any wall/tree
-      // collisions naturally, leaving the enemy pressed against the obstacle
-      // until it can find a route. Better than freezing or oscillating
-      // between unstable alt-goal targets.
-      if (!e.path || e.path.length === 0) {
-        const dx = tx - e.x, dy = ty - e.y;
-        const d = Math.hypot(dx, dy) || 1;
-        moveX = dx / d;
-        moveY = dy / d;
-      }
-
-      // Detect tight territory — any full-tile blocker in the enemy's 3x3
-      // neighborhood. Used below to suppress wall-avoidance steering when
-      // the pathfinder is already routing through a tight corridor (steering
-      // forces would just oscillate the body into the walls).
-      let nearWall = false;
-      for (let oy = -1; oy <= 1 && !nearWall; oy++) {
-        for (let ox = -1; ox <= 1 && !nearWall; ox++) {
-          if (ox === 0 && oy === 0) continue;
-          const v = gridGet(scene.grid, etx + ox, ety + oy);
-          if (v === 1 || v === 3 || v === 4 || v === 10) nearWall = true;
-        }
-      }
-
-      // Path following — body-aware lookahead capped at the first corner in
-      // the path (the first index where the cardinal direction changes).
-      // This is the unified rule for both open ground and tight mazes:
-      //   • In open corridors (long same-direction runs), lookahead reaches
-      //     the far end and the enemy moves smoothly at full speed.
-      //   • At corners, lookahead caps at the corner tile, so the enemy
-      //     reaches the corner-tile center before turning — body stays
-      //     inside one row/column at any moment and doesn't brush the
-      //     inner wall of the corner.
-      if (e.path && e.path.length > 0) {
-        if (e.pathIdx >= e.path.length) e.pathIdx = e.path.length - 1;
-
-        let maxLookahead = e.path.length - 1;
-        for (let i = e.pathIdx + 1; i < e.path.length - 1; i++) {
-          const prevDx = e.path[i].x - e.path[i - 1].x;
-          const prevDy = e.path[i].y - e.path[i - 1].y;
-          const nextDx = e.path[i + 1].x - e.path[i].x;
-          const nextDy = e.path[i + 1].y - e.path[i].y;
-          if (prevDx !== nextDx || prevDy !== nextDy) {
-            maxLookahead = i;
-            break;
-          }
-        }
-
-        let lookahead = e.pathIdx;
-        for (let i = maxLookahead; i > e.pathIdx; i--) {
-          const node = e.path[i];
-          const nx = node.x * CFG.tile + CFG.tile / 2;
-          const ny = node.y * CFG.tile + CFG.tile / 2;
-          if (scene.pathing.bodyLineBlocked(e.x, e.y, nx, ny, bodyHalfW, bodyHalfH)) continue;
-          lookahead = i;
-          break;
-        }
-        e.pathIdx = lookahead;
-
-        const node = e.path[e.pathIdx];
-        const nx = node.x * CFG.tile + CFG.tile / 2;
-        const ny = node.y * CFG.tile + CFG.tile / 2;
-        const dx = nx - e.x, dy = ny - e.y;
-        const d = Math.hypot(dx, dy);
-        const maxMove = e.speed * (delta / 1000) * (scene.timeMult ?? 1);
-        const advThreshold = Math.max(4, maxMove);
-        if (d < advThreshold && e.pathIdx < e.path.length - 1) e.pathIdx++;
-        if (d > 0.01) { moveX = dx / d; moveY = dy / d; }
-      }
-
-      let avoidX = 0, avoidY = 0;
-      if (!nearWall) {
-        for (let oy = -1; oy <= 1; oy++) {
-          for (let ox = -1; ox <= 1; ox++) {
-            if (ox === 0 && oy === 0) continue;
-            const gx = etx + ox, gy = ety + oy;
-            if (gridGet(scene.grid, gx, gy) < 1) continue;
-            const wallCX = gx * CFG.tile + CFG.tile / 2;
-            const wallCY = gy * CFG.tile + CFG.tile / 2;
-            const rdx = e.x - wallCX, rdy = e.y - wallCY;
-            const rd = Math.hypot(rdx, rdy) || 1;
-            const strength = Math.max(0, 1 - rd / (CFG.tile * 1.2));
-            avoidX += (rdx / rd) * strength;
-            avoidY += (rdy / rd) * strength;
-          }
-        }
-      }
-      // Apply avoidance as a proportional nudge — never normalize the avoid
-      // vector before blending. The original normalize+fixed-weight made any
-      // tiny lateral imbalance between two flanking walls (even a 0.01
-      // magnitude residue) into a full 40% sideways kick, which oscillates
-      // wide-bodied enemies left/right at narrow entrances. Raw magnitude
-      // gives smooth proportional steering: symmetric ≈ 0, asymmetric ≈ scaled.
-      if (avoidX !== 0 || avoidY !== 0) {
-        moveX += avoidX * 0.6;
-        moveY += avoidY * 0.6;
-        const ml = Math.hypot(moveX, moveY) || 1;
-        moveX /= ml; moveY /= ml;
-      }
-      e.setVelocity(moveX * e.speed, moveY * e.speed);
-      (e as any)._dbgLastCmd = {
-        moveX,
-        moveY,
-        avoidX,
-        avoidY,
-        nearWall,
-      };
-      // Facing — when X motion is negligible (essentially vertical, e.g.
-      // threading a corridor), face the player so the enemy looks like
-      // it's still targeting them rather than staring at the wall.
-      const facingX = Math.abs(moveX) > 0.3 ? moveX : (tx - e.x);
-      if (e.rotates) {
-        e.rotateToward(moveX, moveY);
-      } else if (e.kind === 'bear') {
-        if (facingX !== 0) e.updateFacing(facingX);
-      } else if (!wolfBiting) {
-        e.setFlipX(facingX < 0);
-      }
-      const moveAnim = `${e.dirPrefix()}-move`;
-      if (e.kind !== 'infected_basic' && !wolfBiting && e.anims.currentAnim?.key !== moveAnim) e.play(moveAnim);
+      scene.groundNavigation.moveEnemy(e, time, delta, wolfBiting);
       return true;
     });
   }
@@ -1107,94 +880,10 @@ export class EnemyBossSystem {
       moveX = velocity.x / b.speed;
       moveY = velocity.y / b.speed;
     } else {
-      // Flying bosses ignore wall-blocked pathing — they
-      // fly straight at the player. Keyed off b.flying so a flying boss in any
-      // biome still passes over terrain in endless mode.
-      const clear = b.flying || !scene.pathing.lineBlocked(b.x, b.y, px, py);
-      if (clear) {
-        const dx = px - b.x, dy = py - b.y;
-        const d = Math.hypot(dx, dy) || 1;
-        moveX = dx / d; moveY = dy / d;
-        b.path = [];
-      } else {
-        if (time > b.lastPath + 400 || b._pv !== scene.gridVersion || !b.path || b.path.length === 0) {
-          b.lastPath = time;
-          b._pv = scene.gridVersion;
-          const start = scene.pathing.worldToTile(b.x, b.y);
-          const goal = scene.pathing.worldToTile(px, py);
-          const saved = gridGet(scene.grid, goal.x, goal.y);
-          if (saved >= 1) gridSet(scene.grid, goal.x, goal.y, 0);
-          b.path = findPath(scene.grid, start.x, start.y, goal.x, goal.y);
-          if (saved >= 1) gridSet(scene.grid, goal.x, goal.y, saved);
-
-          if (b.path.length === 0) {
-            for (let r = 1; r <= 6; r++) {
-              let bestPath: { x: number; y: number }[] = [];
-              for (let dy = -r; dy <= r; dy++) {
-                for (let dx = -r; dx <= r; dx++) {
-                  if (Math.abs(dx) !== r && Math.abs(dy) !== r) continue;
-                  const nx = goal.x + dx, ny = goal.y + dy;
-                  if (gridGet(scene.grid, nx, ny) >= 1) continue;
-                  const p = findPath(scene.grid, start.x, start.y, nx, ny);
-                  if (p.length > 0 && (bestPath.length === 0 || p.length < bestPath.length)) {
-                    bestPath = p;
-                  }
-                }
-              }
-              if (bestPath.length > 0) { b.path = bestPath; break; }
-            }
-          }
-
-          b.pathIdx = 0;
-        }
-
-        if (b.path && b.path.length > 0) {
-          if (b.pathIdx >= b.path.length) b.pathIdx = b.path.length - 1;
-          let lookahead = b.pathIdx;
-          for (let i = b.path.length - 1; i > b.pathIdx; i--) {
-            const node = b.path[i];
-            const nx = node.x * CFG.tile + CFG.tile / 2;
-            const ny = node.y * CFG.tile + CFG.tile / 2;
-            if (!scene.pathing.lineBlocked(b.x, b.y, nx, ny)) { lookahead = i; break; }
-          }
-          b.pathIdx = lookahead;
-          const node = b.path[b.pathIdx];
-          const nx = node.x * CFG.tile + CFG.tile / 2;
-          const ny = node.y * CFG.tile + CFG.tile / 2;
-          const dx = nx - b.x, dy = ny - b.y;
-          const d = Math.hypot(dx, dy);
-          if (d < 4 && b.pathIdx < b.path.length - 1) b.pathIdx++;
-          if (d > 0.01) { moveX = dx / d; moveY = dy / d; }
-        } else {
-          moveX = 0; moveY = 0;
-        }
-      }
-
-      const btx = Math.floor(b.x / CFG.tile), bty = Math.floor(b.y / CFG.tile);
-      let avoidX = 0, avoidY = 0;
-      for (let oy = -1; oy <= 1; oy++) {
-        for (let ox = -1; ox <= 1; ox++) {
-          if (ox === 0 && oy === 0) continue;
-          const gx = btx + ox, gy = bty + oy;
-          if (gridGet(scene.grid, gx, gy) < 1) continue;
-          const wallCX = gx * CFG.tile + CFG.tile / 2;
-          const wallCY = gy * CFG.tile + CFG.tile / 2;
-          const rdx = b.x - wallCX, rdy = b.y - wallCY;
-          const rd = Math.hypot(rdx, rdy) || 1;
-          const strength = Math.max(0, 1 - rd / (CFG.tile * 1.2));
-          avoidX += (rdx / rd) * strength;
-          avoidY += (rdy / rd) * strength;
-        }
-      }
-      const avoidMag = Math.hypot(avoidX, avoidY);
-      if (avoidMag > 0) {
-        const avoidWeight = 0.35;
-        moveX = moveX * (1 - avoidWeight) + (avoidX / avoidMag) * avoidWeight;
-        moveY = moveY * (1 - avoidWeight) + (avoidY / avoidMag) * avoidWeight;
-        const ml = Math.hypot(moveX, moveY) || 1;
-        moveX /= ml; moveY /= ml;
-      }
+      const velocity = scene.groundNavigation.velocity(b, time, scene.game.loop.delta * scene.timeMult);
+      moveX = velocity.x / b.speed; moveY = velocity.y / b.speed;
     }
+
     b.setVelocity(moveX * b.speed, moveY * b.speed);
     // While a one-shot attack anim plays (e.g. the dragon's fireball
     // windup→emit), don't stomp it with the walk anim and don't flip the

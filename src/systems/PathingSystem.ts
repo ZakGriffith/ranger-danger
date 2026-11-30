@@ -117,38 +117,46 @@ export class PathingSystem {
   }
 
   /**
-   * Body-aware sweep test: returns true if a body of the given half-size,
-   * swept along the line from (x0,y0) to (x1,y1), would intersect any
-   * full-tile blocker (wall, tree, water). Used in pathfinding lookahead so
-   * wide enemies (deer, snake) can't pick shortcut waypoints whose
-   * point-sized LOS clears a wall corner that their AABB body would clip.
+   * Sweep the collision body against terrain and placed physics bodies.
+   * The same clearance is used for route nodes and shortcuts, so a route
+   * cannot suggest a turn that its own movement sweep refuses.
    */
   bodyLineBlocked(x0: number, y0: number, x1: number, y1: number, halfW: number, halfH: number): boolean {
-    const grid = this.scene.grid;
-    const dx = x1 - x0, dy = y1 - y0;
-    const len = Math.hypot(dx, dy);
-    if (len < 0.001) return false;
-    // Sample step must be small enough that the body can't sweep through a
-    // wall between samples. At least half the smaller body dimension keeps
-    // every overlapped tile visited. With 8-px steps, a body could enter
-    // and exit a wall corner between samples — exactly what was making the
-    // lookahead pick targets that physics then blocks.
-    const stepSize = Math.max(1, Math.min(halfW, halfH));
-    const steps = Math.max(2, Math.ceil(len / stepSize));
-    for (let i = 0; i <= steps; i++) {
-      const u = i / steps;
-      const cx = x0 + dx * u;
-      const cy = y0 + dy * u;
-      const minTX = Math.floor((cx - halfW) / CFG.tile);
-      const maxTX = Math.floor((cx + halfW) / CFG.tile);
-      const minTY = Math.floor((cy - halfH) / CFG.tile);
-      const maxTY = Math.floor((cy + halfH) / CFG.tile);
-      for (let ty = minTY; ty <= maxTY; ty++) {
-        for (let tx = minTX; tx <= maxTX; tx++) {
-          const v = gridGet(grid, tx, ty);
-          if (v === 1 || v === 3 || v === 4 || v === 6 || v === 10) return true;
+    const dx = x1 - x0, dy = y1 - y0, tile = CFG.tile;
+    const intersects = (left: number, top: number, right: number, bottom: number) => {
+      const minX = left - halfW, maxX = right + halfW;
+      const minY = top - halfH, maxY = bottom + halfH;
+      let enter = 0, exit = 1;
+      for (const [position, delta, min, max] of [[x0, dx, minX, maxX], [y0, dy, minY, maxY]]) {
+        if (delta === 0) { if (position < min || position > max) return false; }
+        else {
+          const a = (min - position) / delta, b = (max - position) / delta;
+          enter = Math.max(enter, Math.min(a, b)); exit = Math.min(exit, Math.max(a, b));
         }
       }
+      if (enter > exit) return false;
+      // A body touching physics geometry may be inside the navigation margin; allow it to move away.
+      if (x0 >= minX && x0 <= maxX && y0 >= minY && y0 <= maxY && exit < 1) {
+        const nearest = Math.min(x0 - minX, maxX - x0, y0 - minY, maxY - y0);
+        if ((x0 - minX === nearest && dx < 0) || (maxX - x0 === nearest && dx > 0)
+          || (y0 - minY === nearest && dy < 0) || (maxY - y0 === nearest && dy > 0)) return false;
+      }
+      return true;
+    };
+    for (let ty = Math.floor((Math.min(y0, y1) - halfH) / tile); ty <= Math.floor((Math.max(y0, y1) + halfH) / tile); ty++) {
+      for (let tx = Math.floor((Math.min(x0, x1) - halfW) / tile); tx <= Math.floor((Math.max(x0, x1) + halfW) / tile); tx++) {
+        const value = gridGet(this.scene.grid, tx, ty);
+        if (value === 0 || value === 2 || value === 5 || value === 8) continue;
+        if (intersects(tx * tile, ty * tile, (tx + 1) * tile, (ty + 1) * tile)) return true;
+      }
+    }
+    for (const tower of this.scene.towers) {
+      const body = tower.body as Phaser.Physics.Arcade.StaticBody;
+      if (tower.active && body.enable && intersects(body.left, body.top, body.right, body.bottom)) return true;
+    }
+    if (this.scene.gapBlockers) for (const object of this.scene.gapBlockers.getChildren()) {
+      const body = object.body as Phaser.Physics.Arcade.StaticBody;
+      if (body.enable && intersects(body.left, body.top, body.right, body.bottom)) return true;
     }
     return false;
   }
