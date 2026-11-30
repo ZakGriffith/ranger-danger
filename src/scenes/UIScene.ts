@@ -13,6 +13,10 @@ import type { GameScene } from './GameScene';
 import type { GameEndState } from '../core/registry';
 import type { Biome, Difficulty } from '../levels';
 import type { BossHpPayload, BossSpawnPayload, HudState, LevelUpPayload, XpBreakdown } from '../core/events';
+import { GLASS, GLASS_INT, HUD_FONT, drawGlassPaneCanvas, drawGlassGemCanvas, drawGoldCoinCanvas, drawHotbarIconCanvas, type HotbarIcon } from '../assets/art/glassChrome';
+
+/** The game's countdown colours were picked for the old navy HUD; these are their glass equivalents. */
+const COUNTDOWN_TINT: Record<string, string> = { '#7cc4ff': GLASS.cream, '#ffd84a': GLASS.gold, '#ff6a6a': '#ff9a8a', '#7cf29a': '#9fe3ad' };
 
 type SelectableContainer = Phaser.GameObjects.Container & {
   setSelected?: (selected: boolean) => void;
@@ -189,7 +193,7 @@ export class UIScene extends Phaser.Scene {
   private drawSkullIcon(g: Phaser.GameObjects.Graphics, color: number) {
     g.clear();
     const p = this.p.bind(this);
-    const dark = 0x0a0510;
+    const dark = 0x141414;
     // Cranium — round skull top
     g.fillStyle(color, 1);
     g.fillCircle(0, -p(0.5), p(3.5));
@@ -210,6 +214,43 @@ export class UIScene extends Phaser.Scene {
   }
   /** Build a font-size string at scaled resolution */
   fs(px: number) { return `${Math.round(px * this.sf)}px`; }
+  /** Texture keys generated since this create(); each is built once per scene life and replaced on restart. */
+  private generated = new Set<string>();
+  private canvasTexture(key: string, make: () => HTMLCanvasElement): string {
+    if (this.generated.has(key)) return key;
+    if (this.textures.exists(key)) this.textures.remove(key);
+    this.textures.addCanvas(key, make());
+    this.generated.add(key);
+    return key;
+  }
+  /** Text style for HUD labels: Cinzel on a dark halo so it reads over any biome. */
+  private hudText(size: number, color: string, extra: Partial<Phaser.Types.GameObjects.Text.TextStyle> = {}): Phaser.Types.GameObjects.Text.TextStyle {
+    return { fontFamily: HUD_FONT, fontSize: this.fs(size), fontStyle: 'bold', color, stroke: GLASS.halo, strokeThickness: this.p(3), ...extra };
+  }
+  /** A glass vial: a dark pane with a coloured fill and a lead frame, redrawn into g. */
+  /** A capsule vial of glass in lead: smoke behind, the fill with a sheen, a bright streak along the top. */
+  private glassBar(g: Phaser.GameObjects.Graphics, x: number, y: number, w: number, h: number, pct: number, fill: number) {
+    g.clear();
+    const r = h / 2, fw = w * Math.max(0, Math.min(1, pct));
+    g.fillStyle(GLASS_INT.smoke, 0.85); g.fillRoundedRect(x, y, w, h, r);
+    if (fw > 0) {
+      const full = fw >= w - r, radii = full ? r : { tl: Math.min(r, fw / 2), bl: Math.min(r, fw / 2), tr: 0, br: 0 };
+      g.fillStyle(fill, 0.95); g.fillRoundedRect(x, y, fw, h, radii);
+      g.fillStyle(0xffffff, 0.22); g.fillRoundedRect(x, y, fw, h * 0.45, full ? { tl: r, tr: r, bl: 0, br: 0 } : { tl: Math.min(r, fw / 2), tr: 0, bl: 0, br: 0 });
+    }
+    g.fillStyle(0x000000, 0.25); g.fillRoundedRect(x + r, y + h - this.p(2), w - r * 2, this.p(2), 0);
+    g.fillStyle(0xffffff, 0.4); g.fillRoundedRect(x + r, y + this.p(1.2), w - r * 2, this.p(1.3), this.p(0.6));
+    g.lineStyle(this.p(2.4), GLASS_INT.lead, 1); g.strokeRoundedRect(x, y, w, h, r);
+    g.lineStyle(this.p(0.6), 0xffffff, 0.3); g.strokeRoundedRect(x - this.p(1.2), y - this.p(1.2), w + this.p(2.4), h + this.p(2.4), r + this.p(1.2));
+  }
+  /** A pane of glass drawn into g, for the toast boxes. */
+  private glassBox(g: Phaser.GameObjects.Graphics, x: number, y: number, w: number, h: number, accent: number) {
+    g.fillStyle(GLASS_INT.blue, 0.92); g.fillRect(x, y, w, h);
+    g.fillStyle(0xffffff, 0.08); g.fillRect(x, y, w, h * 0.4);
+    g.lineStyle(this.p(2.4), GLASS_INT.lead, 1); g.strokeRect(x, y, w, h);
+    g.lineStyle(this.p(0.6), 0xffffff, 0.25); g.strokeRect(x - this.p(1.2), y - this.p(1.2), w + this.p(2.4), h + this.p(2.4));
+    g.lineStyle(this.p(1.2), accent, 0.9); g.strokeRect(x + this.p(4), y + this.p(4), w - this.p(8), h - this.p(8));
+  }
   /** Design-space width (canvas divided by uiScale) — how many base units of
    *  horizontal room the UI has. Elements sized in base units must fit inside
    *  this number or they overflow the canvas. */
@@ -250,7 +291,7 @@ export class UIScene extends Phaser.Scene {
     // top-left HUD — bar is 25% narrower on mobile to leave room for the
     // centered wave bar. On portrait mobile the bar nudges up ~5px to tuck
     // closer under the Ranger label (label stays put).
-    this.nameText = this.add.text(this.p(12), T, '', { fontFamily: 'monospace', fontSize: this.fs(14), color: '#7cc4ff' });
+    this.nameText = this.add.text(this.p(12), T, '', this.hudText(13, GLASS.cream));
     const hpBarBaseW = this.isMobile ? 135 : 180;
     const isPortraitMobile = this.isMobile && H > W;
     const hpBarYOffset = isPortraitMobile ? this.p(17) : this.p(22);
@@ -266,41 +307,25 @@ export class UIScene extends Phaser.Scene {
     // W-p(20).
     const coinX = isPortraitMobile ? W - this.p(45) : W - this.p(60);
     const coinY = T + this.p(14);
-    // Dark inset panel behind the number — rounded corners
-    const gbW = this.p(80), gbH = this.p(26), gbR = this.p(6);
+    // Glass purse behind the number
+    const gbW = this.p(80), gbH = this.p(26);
     const gbX = coinX + this.p(6) - gbW, gbY = coinY - gbH / 2;
-    const gbGfx = this.add.graphics();
-    gbGfx.fillStyle(0x0b0f1a, 0.85);
-    gbGfx.fillRoundedRect(gbX, gbY, gbW, gbH, gbR);
-    gbGfx.lineStyle(this.p(1.5), 0x5a4a1a, 0.7);
-    gbGfx.strokeRoundedRect(gbX, gbY, gbW, gbH, gbR);
-    // Gold coin circle
-    this.add.circle(coinX + this.p(12), coinY, this.p(13), 0x8a6a1a).setStrokeStyle(this.p(2), 0xc4a030);
-    this.add.circle(coinX + this.p(12), coinY, this.p(9), 0xd4a820).setStrokeStyle(this.p(1), 0xffd84a);
-    this.add.text(coinX + this.p(12), coinY, '$', {
-      fontFamily: 'monospace', fontSize: this.fs(12), fontStyle: 'bold', color: '#1a1000',
-    }).setOrigin(0.5);
-    // Money amount text
-    this.moneyText = this.add.text(coinX - this.p(2), coinY, '0', {
-      fontFamily: 'monospace', fontSize: this.fs(15), fontStyle: 'bold', color: '#ffd84a',
-      stroke: '#0b0f1a', strokeThickness: this.p(3),
-    }).setOrigin(1, 0.5);
+    this.add.image(gbX + gbW / 2, gbY + gbH / 2, this.canvasTexture('hud_gold_pane', () => drawGlassPaneCanvas(80, 26, this.sf, GLASS.blue))).setDisplaySize(gbW + this.p(4), gbH + this.p(4));
+    this.add.image(coinX + this.p(12), coinY, this.canvasTexture('hud_coin', () => drawGoldCoinCanvas(12, this.sf))).setDisplaySize(this.p(28), this.p(28));
+    this.moneyText = this.add.text(coinX - this.p(2), coinY, '0', this.hudText(14, GLASS.gold)).setOrigin(1, 0.5);
 
     // Upgrades button — sits directly to the left of the money badge.
-    const upgW = this.p(96), upgH = this.p(26), upgR = this.p(6);
+    const upgW = this.p(96), upgH = this.p(26);
     const upgX = gbX - this.p(6) - upgW, upgY = coinY - upgH / 2;
-    const upgGfx = this.add.graphics();
-    upgGfx.fillStyle(0x0b0f1a, 0.85);
-    upgGfx.fillRoundedRect(upgX, upgY, upgW, upgH, upgR);
-    upgGfx.lineStyle(this.p(1.5), 0x6cd47a, 0.7);
-    upgGfx.strokeRoundedRect(upgX, upgY, upgW, upgH, upgR);
-    this.add.text(upgX + upgW / 2, coinY, '▲ UPGRADES', {
-      fontFamily: 'monospace', fontSize: this.fs(11), fontStyle: 'bold', color: '#dfffe8',
-      stroke: '#0b0f1a', strokeThickness: this.p(2),
-    }).setOrigin(0.5);
+    const upgIdle = this.canvasTexture('hud_upg_idle', () => drawGlassPaneCanvas(96, 26, this.sf, GLASS.blue));
+    const upgHover = this.canvasTexture('hud_upg_hover', () => drawGlassPaneCanvas(96, 26, this.sf, GLASS.blueHover));
+    const upgImg = this.add.image(upgX + upgW / 2, coinY, upgIdle).setDisplaySize(upgW + this.p(4), upgH + this.p(4));
+    this.add.text(upgX + upgW / 2, coinY, 'UPGRADES', this.hudText(10, GLASS.cream)).setOrigin(0.5);
     this.add.rectangle(upgX + upgW / 2, coinY, upgW, upgH, 0x000000, 0)
       .setInteractive({ useHandCursor: true })
-      .on('pointerdown', () => this.openUpgradePanel());
+      .on('pointerdown', () => this.openUpgradePanel())
+      .on('pointerover', () => upgImg.setTexture(upgHover).setDisplaySize(upgW + this.p(4), upgH + this.p(4)))
+      .on('pointerout', () => upgImg.setTexture(upgIdle).setDisplaySize(upgW + this.p(4), upgH + this.p(4)));
     this.upgradeBtnAnchor = { x: upgX, y: upgY, w: upgW, h: upgH };
 
     // Lock the UPGRADES button during the tutorial — paired with the
@@ -340,9 +365,9 @@ export class UIScene extends Phaser.Scene {
       g.fillStyle(0x000000, 0.5);
       g.fillRoundedRect(-slotSize / 2, -slotSize / 2, slotSize, slotSize, this.p(3));
       const lx = 0, ly = this.p(2);
-      g.fillStyle(0x8a8a8a, 0.9);
+      g.fillStyle(0xe8e0cc, 0.95);
       g.fillRoundedRect(lx - this.p(7), ly, this.p(14), this.p(10), this.p(2));
-      g.lineStyle(this.p(2.5), 0x8a8a8a, 0.9);
+      g.lineStyle(this.p(2.5), 0xe8e0cc, 0.95);
       g.beginPath();
       g.arc(lx, ly - this.p(1), this.p(5), Math.PI, 0, false);
       g.strokePath();
@@ -359,11 +384,8 @@ export class UIScene extends Phaser.Scene {
       () => { if (!this.speedLocked) this.cycleSpeed(); });
     // Speed cycle text overlay — initial text matches the persisted speedIdx
     // so a restart (e.g. viewport rotation) doesn't desync from GameScene.
-    const speedLabels = ['>', '>>', '>>>'];
-    this.speedLabel = this.add.text(0, 0, speedLabels[this.speedIdx] ?? '>', {
-      fontFamily: 'monospace', fontSize: this.fs(16), fontStyle: 'bold', color: '#c4a850',
-      stroke: '#0a0e1a', strokeThickness: this.p(3),
-    }).setOrigin(0.5);
+    const speedLabels = ['›', '››', '›››'];
+    this.speedLabel = this.add.text(0, -this.p(1), speedLabels[this.speedIdx] ?? '›', this.hudText(24, GLASS.gold)).setOrigin(0.5);
     this.btnSpeed.add(this.speedLabel);
 
     // Speed is locked during the tutorial. Lock state survives the lock
@@ -418,14 +440,15 @@ export class UIScene extends Phaser.Scene {
       const nx = startX + i * nodeSpacing;
       // connecting line to next node
       if (i < totalNodes - 1) {
-        const line = this.add.rectangle(nx + nodeR + this.p(2), nodeY, nodeSpacing - nodeR * 2 - this.p(4), this.p(2), 0x2a3760).setOrigin(0, 0.5);
+        const line = this.add.rectangle(nx + nodeR + this.p(2), nodeY, nodeSpacing - nodeR * 2 - this.p(4), this.p(3), GLASS_INT.lead).setOrigin(0, 0.5);
         this.progressLines.push(line);
         items.push(line);
       }
       // circle
-      const circle = this.add.circle(nx, nodeY, nodeR, 0x11172a).setStrokeStyle(this.p(2), 0x2a3760);
+      const circle = this.add.circle(nx, nodeY, nodeR, GLASS_INT.blue).setStrokeStyle(this.p(2), GLASS_INT.lead);
+      const glint = this.add.circle(nx - this.p(3), nodeY - this.p(3), this.p(2.5), 0xffffff, 0.3);
       this.progressCircles.push(circle);
-      items.push(circle);
+      items.push(circle, glint);
       // label (number or skull)
       // Two-boss campaign layouts: skulls come from the node spec.
       // Endless: labels are dynamic \u2014 placeholder, updateHud sets them
@@ -436,14 +459,14 @@ export class UIScene extends Phaser.Scene {
       const waveNum = nodeSpec?.kind === 'wave'
         ? nodeSpec.waveIndex + 1
         : i + 1;
-      const label = this.add.text(nx, nodeY, isBoss ? '' : `${waveNum}`, {
-        fontFamily: 'monospace', fontSize: this.fs(10), color: '#556',
+      const label = this.add.text(nx, nodeY + this.p(0.5), isBoss ? '' : `${waveNum}`, {
+        fontFamily: HUD_FONT, fontSize: this.fs(9), fontStyle: 'bold', color: GLASS.muted,
       }).setOrigin(0.5);
       // Boss icon \u2014 drawn as Graphics so it doesn't depend on the
       // browser's font-fallback metrics for the \u2620 glyph. Hidden when
       // the node isn't a boss node.
       const icon = this.add.graphics().setPosition(nx, nodeY);
-      this.drawSkullIcon(icon, 0x556a78);
+      this.drawSkullIcon(icon, 0xfff4d6);
       icon.setVisible(isBoss);
       this.progressIcons.push(icon);
       label.setVisible(!isBoss);
@@ -453,10 +476,7 @@ export class UIScene extends Phaser.Scene {
     this.progressContainer = this.add.container(0, 0, items);
 
     // Countdown text (shares space with progress graphic — only one visible at a time)
-    this.countdownText = this.add.text(W / 2, nodeY, '', {
-      fontFamily: 'monospace', fontSize: this.fs(18), color: '#7cc4ff',
-      stroke: '#0b0f1a', strokeThickness: this.p(4)
-    }).setOrigin(0.5).setVisible(false);
+    this.countdownText = this.add.text(W / 2, nodeY, '', this.hudText(17, GLASS.cream, { strokeThickness: this.p(4) })).setOrigin(0.5).setVisible(false);
 
     // Wave progress bar (centered, same position as boss bar). Clamp to the
     // available design width so it doesn't overflow narrow mobile canvases.
@@ -464,10 +484,7 @@ export class UIScene extends Phaser.Scene {
     const barW = this.p(waveBarBaseW);
     const barX = (W - barW) / 2;
     const barY = T + this.p(38);
-    this.waveLabel = this.add.text(W / 2, barY - this.p(16), 'WAVE 1', {
-      fontFamily: 'monospace', fontSize: this.fs(14), color: '#7cc4ff',
-      stroke: '#0b0f1a', strokeThickness: this.p(3)
-    }).setOrigin(0.5);
+    this.waveLabel = this.add.text(W / 2, barY - this.p(16), 'WAVE 1', this.hudText(12, GLASS.cream)).setOrigin(0.5);
     this.waveBarX = barX;
     this.waveBarY = barY;
     this.waveBarW = barW;
@@ -480,21 +497,12 @@ export class UIScene extends Phaser.Scene {
       this.isMobile
         ? 'Tap selected item again to leave build menu'
         : 'Right-click, B, or ESC to leave build menu',
-      {
-        fontFamily: 'monospace', fontSize: this.fs(12), color: '#c8d8e8',
-        stroke: '#0b0f1a', strokeThickness: this.p(3),
-        backgroundColor: '#11172aDD', padding: { x: Number(this.p(8)), y: Number(this.p(4)) }
-      }
+      this.hudText(11, GLASS.cream, { backgroundColor: '#1c2e5cDD', padding: { x: Number(this.p(8)), y: Number(this.p(4)) } })
     ).setOrigin(0.5, 1).setDepth(900).setVisible(false);
 
     // Build error message (sits above the cancel hint while hovering invalid tile)
     const errorY = this.buildHintText.y - this.buildHintText.height - this.p(8);
-    this.buildErrorText = this.add.text(W / 2, errorY, '', {
-      fontFamily: 'monospace', fontSize: this.fs(13), color: '#ff6a6a',
-      stroke: '#0b0f1a', strokeThickness: this.p(3),
-      backgroundColor: '#1a0a0aCC',
-      padding: { x: Number(this.p(10)), y: Number(this.p(4)) }
-    }).setOrigin(0.5, 1).setDepth(900).setVisible(false);
+    this.buildErrorText = this.add.text(W / 2, errorY, '', this.hudText(12, '#ff9a8a', { backgroundColor: '#3a1014CC', padding: { x: Number(this.p(10)), y: Number(this.p(4)) } })).setOrigin(0.5, 1).setDepth(900).setVisible(false);
 
     // listen for HUD updates
     getEvents(this.game.events).on('hud', this.onHud);
@@ -656,10 +664,7 @@ export class UIScene extends Phaser.Scene {
                    : s?.biome === 'infected' ? 'THE BLIGHTED ONE'
                    : s?.biome === 'river' ? 'GALECLAW GRIFFIN'
                    : 'THE ANCIENT RAM';
-    this.bossLabel = this.add.text(W / 2, y - this.p(16), bossName, {
-      fontFamily: 'monospace', fontSize: this.fs(14), color: '#ff6a6a',
-      stroke: '#0b0f1a', strokeThickness: this.p(3)
-    }).setOrigin(0.5);
+    this.bossLabel = this.add.text(W / 2, y - this.p(16), bossName, this.hudText(12, '#ff9a8a')).setOrigin(0.5);
     this.bossBarX = x;
     this.bossBarY = y;
     this.bossBarW = barW;
@@ -679,24 +684,13 @@ export class UIScene extends Phaser.Scene {
     if (!this.bossBarGfx) return;
     const maxHp = this.bossBarMaxHp || s.maxHp || 1;
     const pct = Math.max(0, (s.hp ?? 0) / maxHp);
-    const x = this.bossBarX, y = this.bossBarY, w = this.bossBarW, h = this.bossBarH;
-    const r = this.p(5);
-    const bossColor = pct > 0.5 ? 0xd94a4a : pct > 0.25 ? 0xd97a4a : 0xff3030;
-    this.bossBarGfx.clear();
-    this.bossBarGfx.fillStyle(0x11172a, 1);
-    this.bossBarGfx.fillRoundedRect(x, y, w, h, r);
-    this.bossBarGfx.lineStyle(this.p(1.5), 0x6a2a2a, 0.8);
-    this.bossBarGfx.strokeRoundedRect(x, y, w, h, r);
-    const fillW = (w - this.p(4)) * pct;
-    if (fillW > 0) {
-      this.bossBarGfx.fillStyle(bossColor, 1);
-      this.bossBarGfx.fillRoundedRect(x + this.p(2), y + this.p(2), fillW, h - this.p(4), r - this.p(1));
-    }
+    const bossColor = pct > 0.5 ? GLASS_INT.rubyLit : pct > 0.25 ? 0xd97a4a : 0xff3030;
+    this.glassBar(this.bossBarGfx, this.bossBarX, this.bossBarY, this.bossBarW, this.bossBarH, pct, bossColor);
   }
 
   cycleSpeed() {
     const speeds = [1.25, 2, 3.75];
-    const labels = ['>', '>>', '>>>'];
+    const labels = ['›', '››', '›››'];
     this.speedIdx = (this.speedIdx + 1) % speeds.length;
     this.speedLabel.setText(labels[this.speedIdx]);
     getEvents(this.game.events).emit('ui-speed', speeds[this.speedIdx]);
@@ -721,21 +715,14 @@ export class UIScene extends Phaser.Scene {
     const w = this.p(this.isMobile ? 62 : 82);
     const h = this.p(28);
     const c = this.add.container(cx, cy).setDepth(960);
-    const g = this.add.graphics();
+    const bw = w / this.sf, bh = h / this.sf;
+    const idle = this.canvasTexture(`hud_menu_idle_${bw}`, () => drawGlassPaneCanvas(bw, bh, this.sf, GLASS.blue));
+    const hot = this.canvasTexture(`hud_menu_hover_${bw}`, () => drawGlassPaneCanvas(bw, bh, this.sf, GLASS.blueHover));
+    const g = this.add.image(0, 0, idle).setDisplaySize(w + this.p(4), h + this.p(4));
     let hover = false;
-    const draw = () => {
-      g.clear();
-      g.fillStyle(hover ? 0x141c30 : 0x0a0e1a, 0.95);
-      g.fillRoundedRect(-w / 2, -h / 2, w, h, this.p(5));
-      g.lineStyle(this.p(1.5), hover ? 0xc4a030 : 0x8a6a20, 1);
-      g.strokeRoundedRect(-w / 2, -h / 2, w, h, this.p(5));
-    };
-    draw();
+    const draw = () => { g.setTexture(hover ? hot : idle).setDisplaySize(w + this.p(4), h + this.p(4)); };
 
-    const label = this.add.text(0, 0, text, {
-      fontFamily: 'monospace', fontSize: this.fs(11), fontStyle: 'bold',
-      color: '#ffd84a', stroke: '#0b0f1a', strokeThickness: this.p(2),
-    }).setOrigin(0.5);
+    const label = this.add.text(0, 0, text, this.hudText(10, GLASS.cream)).setOrigin(0.5);
     const hit = this.add.rectangle(0, 0, w, h, 0x000000, 0).setInteractive({ useHandCursor: true });
     hit.on('pointerdown', () => {
       SFX.play('click');
@@ -907,35 +894,13 @@ export class UIScene extends Phaser.Scene {
     const my = topY + h / 2;
     const c = this.add.container(cx, my) as SelectableContainer;
 
-    const g = this.add.graphics();
+    const bw = w / this.sf, bh = h / this.sf;
+    const slotTex = (state: 'idle' | 'hover' | 'selected') => this.canvasTexture(`hud_slot_${state}_${bw}`, () =>
+      drawGlassPaneCanvas(bw, bh, this.sf, state === 'hover' ? GLASS.smokeHover : GLASS.smoke, state === 'selected' ? GLASS.gold : undefined));
+    const g = this.add.image(0, 0, slotTex('idle')).setDisplaySize(w + this.p(4), h + this.p(4));
     let isHover = false;
     let isSelected = false;
-    const drawSlot = () => {
-      g.clear();
-      // Outer glow ring + thicker border when this slot's build kind is the
-      // active one (mobile only — desktop has the keybind badge / right-click
-      // affordance to communicate selection).
-      if (isSelected && this.isMobile) {
-        g.lineStyle(this.p(2), 0xffd84a, 0.5);
-        g.strokeRoundedRect(-w / 2 - this.p(3), -h / 2 - this.p(3), w + this.p(6), h + this.p(6), this.p(5));
-        g.lineStyle(this.p(1.5), 0xffd84a, 0.25);
-        g.strokeRoundedRect(-w / 2 - this.p(5), -h / 2 - this.p(5), w + this.p(10), h + this.p(10), this.p(6));
-      }
-      // Slot fill
-      g.fillStyle(isHover ? 0x141c30 : 0x0a0e1a, 1);
-      g.fillRoundedRect(-w / 2, -h / 2, w, h, this.p(3));
-      // Gold border — thicker / brighter when selected on mobile.
-      const borderW = (isSelected && this.isMobile) ? this.p(3) : this.p(1.5);
-      const borderColor = (isSelected && this.isMobile)
-        ? 0xffd84a
-        : (isHover ? 0xc4a030 : 0x8a6a20);
-      g.lineStyle(borderW, borderColor, 1);
-      g.strokeRoundedRect(-w / 2, -h / 2, w, h, this.p(3));
-      // Inner glow
-      g.lineStyle(this.p(1), isHover ? 0xa08830 : 0xa08030, isHover ? 0.2 : 0.12);
-      g.strokeRoundedRect(-w / 2 + this.p(2), -h / 2 + this.p(2), w - this.p(4), h - this.p(4), this.p(2));
-    };
-    drawSlot();
+    const drawSlot = () => { g.setTexture(slotTex(isSelected ? 'selected' : isHover ? 'hover' : 'idle')).setDisplaySize(w + this.p(4), h + this.p(4)); };
 
     // Hit area
     const hitRect = this.add.rectangle(0, 0, w, h, 0x000000, 0).setInteractive({ useHandCursor: true });
@@ -943,35 +908,33 @@ export class UIScene extends Phaser.Scene {
     hitRect.on('pointerover', () => { isHover = true; drawSlot(); });
     hitRect.on('pointerout', () => { isHover = false; drawSlot(); });
 
-    // Draw icon
-    const iconG = this.add.graphics();
-    this.drawSlotIcon(iconG, icon);
+    const items: Phaser.GameObjects.GameObject[] = [g, hitRect];
+    if (icon === 'arrow' || icon === 'cannon' || icon === 'wall') {
+      const iconPx = bw - 4;
+      const iconImg = this.add.image(0, 0, this.canvasTexture(`hud_icon_${icon}_${iconPx}`, () => drawHotbarIconCanvas(icon as HotbarIcon, iconPx, this.sf)))
+        .setDisplaySize(this.p(iconPx), this.p(iconPx));
+      items.push(iconImg);
+    }
 
     // Keybind badge (top-left corner) — desktop only; the keys it displays
     // (1/2/3/4/SPC) don't apply on touch devices.
-    const items: Phaser.GameObjects.GameObject[] = [g, hitRect, iconG];
     if (!this.isMobile) {
-      const badgeW = key.length > 2 ? this.p(22) : this.p(13);
-      const badgeBg = this.add.rectangle(-w / 2 + badgeW / 2 + this.p(1), -h / 2 + this.p(7), badgeW, this.p(12), 0x0a0e1a, 0.9)
-        .setStrokeStyle(this.p(0.5), 0x8a6a20, 0.5);
-      const badge = this.add.text(-w / 2 + badgeW / 2 + this.p(1), -h / 2 + this.p(7), key, {
-        fontFamily: 'monospace', fontSize: this.fs(8), color: '#a08830',
+      const badgeBw = key.length > 2 ? 22 : 13, badgeW = this.p(badgeBw);
+      const badgeBg = this.add.image(-w / 2 + badgeW / 2 + this.p(2), -h / 2 + this.p(7.5), this.canvasTexture(`hud_badge_${badgeBw}`, () => drawGlassPaneCanvas(badgeBw, 11, this.sf, GLASS.amber)))
+        .setDisplaySize(badgeW + this.p(4), this.p(15));
+      const badge = this.add.text(-w / 2 + badgeW / 2 + this.p(2), -h / 2 + this.p(8), key, {
+        fontFamily: HUD_FONT, fontSize: this.fs(7.5), fontStyle: 'bold', color: '#1a1200',
       }).setOrigin(0.5);
       items.push(badgeBg, badge);
     }
 
     // Name label below slot
-    const nameLabel = this.add.text(0, h / 2 + this.p(4), name, {
-      fontFamily: 'monospace', fontSize: this.fs(8), color: '#8a9ab0',
-    }).setOrigin(0.5, 0);
-
+    const nameLabel = this.add.text(0, h / 2 + this.p(5), name, this.hudText(8, GLASS.cream)).setOrigin(0.5, 0);
     items.push(nameLabel);
 
     // Cost label below name
     if (cost) {
-      const costLabel = this.add.text(0, h / 2 + this.p(14), cost, {
-        fontFamily: 'monospace', fontSize: this.fs(8), color: '#ffd84a',
-      }).setOrigin(0.5, 0);
+      const costLabel = this.add.text(0, h / 2 + this.p(15), cost, this.hudText(8, GLASS.gold)).setOrigin(0.5, 0);
       items.push(costLabel);
     }
 
@@ -982,128 +945,17 @@ export class UIScene extends Phaser.Scene {
     return c;
   }
 
-  drawSlotIcon(g: Phaser.GameObjects.Graphics, icon: string) {
-    const cx = 0, cy = 0;
-    const s = this.sf;
-    switch (icon) {
-      case 'arrow': {
-        // Arrow shaft (diagonal)
-        g.lineStyle(2.5 * s, 0xc4a850, 1);
-        g.lineBetween(cx + 10 * s, cy + 10 * s, cx - 8 * s, cy - 8 * s);
-        // Arrowhead
-        g.fillStyle(0xc4a850, 1);
-        g.fillTriangle(cx - 12 * s, cy - 12 * s, cx - 4 * s, cy - 10 * s, cx - 10 * s, cy - 2 * s);
-        // Fletching
-        g.lineStyle(1.5 * s, 0xa08830, 0.8);
-        g.lineBetween(cx + 10 * s, cy + 10 * s, cx + 12 * s, cy + 6 * s);
-        g.lineBetween(cx + 10 * s, cy + 10 * s, cx + 6 * s, cy + 12 * s);
-        break;
-      }
-      case 'cannon': {
-        // Cannonball shadow
-        g.fillStyle(0x1a1a1a, 0.5);
-        g.fillCircle(cx + 1 * s, cy + 2 * s, 9 * s);
-        // Main ball
-        g.fillStyle(0x2a2a2a, 1);
-        g.fillCircle(cx, cy, 9 * s);
-        // Subtle gradient layers
-        g.fillStyle(0x3a3a3a, 1);
-        g.fillCircle(cx - 1 * s, cy - 1 * s, 8 * s);
-        // Primary light reflection (top-left)
-        g.fillStyle(0x606060, 0.7);
-        g.fillCircle(cx - 3 * s, cy - 3 * s, 4 * s);
-        // Bright highlight spot
-        g.fillStyle(0x8a8a8a, 0.6);
-        g.fillCircle(cx - 4 * s, cy - 4 * s, 2 * s);
-        // Small specular dot
-        g.fillStyle(0xbbbbbb, 0.5);
-        g.fillCircle(cx - 4.5 * s, cy - 4.5 * s, 1 * s);
-        break;
-      }
-      case 'mage': {
-        // Staff
-        g.lineStyle(2.5 * s, 0x8a6adf, 1);
-        g.lineBetween(cx, cy - 10 * s, cx, cy + 10 * s);
-        // Orb glow
-        g.fillStyle(0xb090ff, 0.3);
-        g.fillCircle(cx, cy - 10 * s, 5 * s);
-        // Orb
-        g.fillStyle(0xb090ff, 0.9);
-        g.fillCircle(cx, cy - 10 * s, 3.5 * s);
-        g.fillStyle(0xd0c0ff, 1);
-        g.fillCircle(cx, cy - 10 * s, 2 * s);
-        // Specular
-        g.fillStyle(0xffffff, 0.8);
-        g.fillCircle(cx - 1 * s, cy - 11 * s, 1 * s);
-        // Side wisps
-        g.lineStyle(1 * s, 0x9a7aef, 0.5);
-        g.lineBetween(cx, cy - 6 * s, cx - 4 * s, cy - 9 * s);
-        g.lineBetween(cx, cy - 6 * s, cx + 4 * s, cy - 9 * s);
-        g.fillStyle(0xb090ff, 0.4);
-        g.fillCircle(cx - 4 * s, cy - 9 * s, 1 * s);
-        g.fillCircle(cx + 4 * s, cy - 9 * s, 1 * s);
-        // Staff base
-        g.lineStyle(2 * s, 0x8a6adf, 1);
-        g.lineBetween(cx - 3 * s, cy + 10 * s, cx + 3 * s, cy + 10 * s);
-        break;
-      }
-      case 'wall': {
-        // 3-row brick wall matching HTML mockup SVG layout
-        // SVG viewBox is 28x28, icon area +-14 from center
-        const bw = 11 * s, bh = 6 * s;
-        const colors = [0xb0a080, 0x8a7a60];
-        const ox = cx - 14 * s; // origin offset to match SVG viewBox 0,0
-        const oy = cy - 14 * s;
-        // Row 0 (y=4): two full-width bricks
-        g.fillStyle(colors[0], 1); g.fillRect(ox + 2 * s, oy + 4 * s, bw, bh);
-        g.fillStyle(colors[1], 1); g.fillRect(ox + 15 * s, oy + 4 * s, bw, bh);
-        // Row 1 (y=11): offset — half brick, full brick, half brick
-        g.fillStyle(colors[1], 1); g.fillRect(ox + 8 * s, oy + 11 * s, bw, bh);
-        g.fillStyle(colors[0], 1); g.fillRect(ox + 2 * s, oy + 11 * s, 5 * s, bh);
-        g.fillStyle(colors[0], 1); g.fillRect(ox + 20 * s, oy + 11 * s, 6 * s, bh);
-        // Row 2 (y=18): two full-width bricks
-        g.fillStyle(colors[0], 1); g.fillRect(ox + 2 * s, oy + 18 * s, bw, bh);
-        g.fillStyle(colors[1], 1); g.fillRect(ox + 15 * s, oy + 18 * s, bw, bh);
-        // Mortar lines on all bricks
-        g.lineStyle(0.5 * s, 0x4a3a2a, 0.5);
-        g.strokeRect(ox + 2 * s, oy + 4 * s, bw, bh);
-        g.strokeRect(ox + 15 * s, oy + 4 * s, bw, bh);
-        g.strokeRect(ox + 8 * s, oy + 11 * s, bw, bh);
-        g.strokeRect(ox + 2 * s, oy + 11 * s, 5 * s, bh);
-        g.strokeRect(ox + 20 * s, oy + 11 * s, 6 * s, bh);
-        g.strokeRect(ox + 2 * s, oy + 18 * s, bw, bh);
-        g.strokeRect(ox + 15 * s, oy + 18 * s, bw, bh);
-        break;
-      }
-      case 'speed': {
-        // Drawn via text overlay (speedLabel)
-        break;
-      }
-    }
-  }
-
   updateHud(s: HudState) {
     this.nameText.setText(s.name ?? 'Ranger');
     const pct = Math.max(0, s.hp / s.maxHp);
-    const hpColor = pct > 0.5 ? 0x4ad96a : pct > 0.25 ? 0xd9a84a : 0xd94a4a;
-    const hpX = this.hpBarX, hpY = this.hpBarY, hpW = this.hpBarW, hpH = this.hpBarH;
-    const hpR = this.p(5);
-    this.hpBarGfx.clear();
-    this.hpBarGfx.fillStyle(0x111826, 1);
-    this.hpBarGfx.fillRoundedRect(hpX, hpY, hpW, hpH, hpR);
-    this.hpBarGfx.lineStyle(this.p(1.5), 0x3a4a70, 0.8);
-    this.hpBarGfx.strokeRoundedRect(hpX, hpY, hpW, hpH, hpR);
-    const hpFillW = (hpW - this.p(4)) * pct;
-    if (hpFillW > 0) {
-      this.hpBarGfx.fillStyle(hpColor, 1);
-      this.hpBarGfx.fillRoundedRect(hpX + this.p(2), hpY + this.p(2), hpFillW, hpH - this.p(4), hpR - this.p(1));
-    }
+    const hpColor = pct > 0.5 ? 0x5cb85c : pct > 0.25 ? 0xd9a84a : 0xc9443a;
+    this.glassBar(this.hpBarGfx, this.hpBarX, this.hpBarY, this.hpBarW, this.hpBarH, pct, hpColor);
     this.moneyText.setText(`${s.money}`);
 
     // Toggle countdown text vs progress graphic
     if (s.countdownMsg) {
       this.countdownText.setText(s.countdownMsg);
-      this.countdownText.setColor(s.countdownColor ?? '#7cc4ff');
+      this.countdownText.setColor(COUNTDOWN_TINT[s.countdownColor ?? ''] ?? s.countdownColor ?? GLASS.cream);
       this.countdownText.setVisible(true);
       this.progressContainer.setVisible(false);
     } else {
@@ -1128,31 +980,31 @@ export class UIScene extends Phaser.Scene {
         if (!isBoss) this.progressLabels[i].setText(`${this.displayWaveNum(w)}`);
         let iconColor = 0x556a78;
         if (isCurrent && isBoss && s.bossSpawned) {
-          this.progressCircles[i].setStrokeStyle(this.p(2), 0xff6a6a);
-          this.progressCircles[i].setFillStyle(0x3a1010);
-          this.progressLabels[i].setColor('#ff6a6a');
-          iconColor = 0xff6a6a;
+          this.progressCircles[i].setStrokeStyle(this.p(2), GLASS_INT.lead);
+          this.progressCircles[i].setFillStyle(GLASS_INT.rubyLit);
+          this.progressLabels[i].setColor(GLASS.cream);
+          iconColor = 0xfff4d6;
         } else if (isCurrent) {
-          this.progressCircles[i].setStrokeStyle(this.p(2), 0x7cc4ff);
-          this.progressCircles[i].setFillStyle(0x1a2a4a);
-          this.progressLabels[i].setColor('#7cc4ff');
-          iconColor = 0x7cc4ff;
+          this.progressCircles[i].setStrokeStyle(this.p(2), GLASS_INT.lead);
+          this.progressCircles[i].setFillStyle(GLASS_INT.amber);
+          this.progressLabels[i].setColor(GLASS.cream);
+          iconColor = 0xfff4d6;
         } else if (isBoss) {
           // Upcoming boss — dim red so the player can see it coming
-          this.progressCircles[i].setStrokeStyle(this.p(2), 0x4a2a2a);
-          this.progressCircles[i].setFillStyle(0x1a0a0a);
-          this.progressLabels[i].setColor('#7a4a4a');
-          iconColor = 0x7a4a4a;
+          this.progressCircles[i].setStrokeStyle(this.p(2), GLASS_INT.lead);
+          this.progressCircles[i].setFillStyle(GLASS_INT.ruby);
+          this.progressLabels[i].setColor(GLASS.cream);
+          iconColor = 0xfff4d6;
         } else {
-          this.progressCircles[i].setStrokeStyle(this.p(2), 0x2a3760);
-          this.progressCircles[i].setFillStyle(0x11172a);
-          this.progressLabels[i].setColor('#556');
+          this.progressCircles[i].setStrokeStyle(this.p(2), GLASS_INT.lead);
+          this.progressCircles[i].setFillStyle(GLASS_INT.blue);
+          this.progressLabels[i].setColor(GLASS.muted);
         }
         if (isBoss) this.drawSkullIcon(this.progressIcons[i], iconColor);
         if (i < this.progressLines.length) {
           // Lines are blue when leading into the current node, dim
           // otherwise — there's no "completed" past since the strip rolls.
-          this.progressLines[i].setFillStyle(0x2a3760);
+          this.progressLines[i].setFillStyle(GLASS_INT.lead);
         }
       }
     } else if (this.biome === 'castle' || this.biome === 'desert') {
@@ -1186,40 +1038,40 @@ export class UIScene extends Phaser.Scene {
         this.progressLabels[i].setVisible(!isBossNode);
         this.progressIcons[i].setVisible(isBossNode);
         if (isBossNode) {
-          let iconColor = 0x7a4a4a;
+          let iconColor = 0xfff4d6;
           if (completed) {
-            this.progressCircles[i].setStrokeStyle(this.p(2), 0x4ad96a);
-            this.progressCircles[i].setFillStyle(0x1a3a1a);
-            iconColor = 0x4ad96a;
+            this.progressCircles[i].setStrokeStyle(this.p(2), GLASS_INT.lead);
+            this.progressCircles[i].setFillStyle(GLASS_INT.emerald);
+            iconColor = 0xfff4d6;
           } else if (active) {
-            this.progressCircles[i].setStrokeStyle(this.p(2), 0xff6a6a);
-            this.progressCircles[i].setFillStyle(0x3a1010);
-            iconColor = 0xff6a6a;
+            this.progressCircles[i].setStrokeStyle(this.p(2), GLASS_INT.lead);
+            this.progressCircles[i].setFillStyle(GLASS_INT.rubyLit);
+            iconColor = 0xfff4d6;
           } else {
             // Upcoming boss — dim red so the player can see it coming.
-            this.progressCircles[i].setStrokeStyle(this.p(2), 0x4a2a2a);
-            this.progressCircles[i].setFillStyle(0x1a0a0a);
-            iconColor = 0x7a4a4a;
+            this.progressCircles[i].setStrokeStyle(this.p(2), GLASS_INT.lead);
+            this.progressCircles[i].setFillStyle(GLASS_INT.ruby);
+            iconColor = 0xfff4d6;
           }
           this.drawSkullIcon(this.progressIcons[i], iconColor);
         } else if (completed) {
-          this.progressCircles[i].setStrokeStyle(this.p(2), 0x4ad96a);
-          this.progressCircles[i].setFillStyle(0x1a3a1a);
+          this.progressCircles[i].setStrokeStyle(this.p(2), GLASS_INT.lead);
+          this.progressCircles[i].setFillStyle(GLASS_INT.emerald);
           this.progressLabels[i].setText('\u2713');
-          this.progressLabels[i].setColor('#4ad96a');
+          this.progressLabels[i].setColor(GLASS.cream);
         } else if (current) {
-          this.progressCircles[i].setStrokeStyle(this.p(2), 0x7cc4ff);
-          this.progressCircles[i].setFillStyle(0x1a2a4a);
-          this.progressLabels[i].setColor('#7cc4ff');
+          this.progressCircles[i].setStrokeStyle(this.p(2), GLASS_INT.lead);
+          this.progressCircles[i].setFillStyle(GLASS_INT.amber);
+          this.progressLabels[i].setColor(GLASS.cream);
         } else {
-          this.progressCircles[i].setStrokeStyle(this.p(2), 0x2a3760);
-          this.progressCircles[i].setFillStyle(0x11172a);
-          this.progressLabels[i].setColor('#556');
+          this.progressCircles[i].setStrokeStyle(this.p(2), GLASS_INT.lead);
+          this.progressCircles[i].setFillStyle(GLASS_INT.blue);
+          this.progressLabels[i].setColor(GLASS.muted);
         }
         if (i < this.progressLines.length) {
-          if (completed) this.progressLines[i].setFillStyle(0x4ad96a);
-          else if (current || active) this.progressLines[i].setFillStyle(0x7cc4ff);
-          else this.progressLines[i].setFillStyle(0x2a3760);
+          if (completed) this.progressLines[i].setFillStyle(GLASS_INT.emerald);
+          else if (current || active) this.progressLines[i].setFillStyle(GLASS_INT.amber);
+          else this.progressLines[i].setFillStyle(GLASS_INT.lead);
         }
       }
     } else {
@@ -1231,45 +1083,45 @@ export class UIScene extends Phaser.Scene {
         this.progressLabels[i].setVisible(!isBoss);
         this.progressIcons[i].setVisible(isBoss);
         if (isBoss) {
-          let iconColor = 0x7a4a4a;
+          let iconColor = 0xfff4d6;
           if (s.bossSpawned) {
-            this.progressCircles[i].setStrokeStyle(this.p(2), 0xff6a6a);
-            this.progressCircles[i].setFillStyle(0x3a1010);
-            iconColor = 0xff6a6a;
+            this.progressCircles[i].setStrokeStyle(this.p(2), GLASS_INT.lead);
+            this.progressCircles[i].setFillStyle(GLASS_INT.rubyLit);
+            iconColor = 0xfff4d6;
           } else {
             // Upcoming boss — dim red so the player can see it coming.
-            this.progressCircles[i].setStrokeStyle(this.p(2), 0x4a2a2a);
-            this.progressCircles[i].setFillStyle(0x1a0a0a);
-            iconColor = 0x7a4a4a;
+            this.progressCircles[i].setStrokeStyle(this.p(2), GLASS_INT.lead);
+            this.progressCircles[i].setFillStyle(GLASS_INT.ruby);
+            iconColor = 0xfff4d6;
           }
           this.drawSkullIcon(this.progressIcons[i], iconColor);
         } else if (waveNum < currentWave || (waveNum === currentWave && s.bossSpawned)) {
           // Completed wave - green with checkmark
-          this.progressCircles[i].setStrokeStyle(this.p(2), 0x4ad96a);
-          this.progressCircles[i].setFillStyle(0x1a3a1a);
+          this.progressCircles[i].setStrokeStyle(this.p(2), GLASS_INT.lead);
+          this.progressCircles[i].setFillStyle(GLASS_INT.emerald);
           this.progressLabels[i].setText('\u2713');
-          this.progressLabels[i].setColor('#4ad96a');
+          this.progressLabels[i].setColor(GLASS.cream);
         } else if (waveNum === currentWave) {
           // Current wave - bright blue highlight
-          this.progressCircles[i].setStrokeStyle(this.p(2), 0x7cc4ff);
-          this.progressCircles[i].setFillStyle(0x1a2a4a);
+          this.progressCircles[i].setStrokeStyle(this.p(2), GLASS_INT.lead);
+          this.progressCircles[i].setFillStyle(GLASS_INT.amber);
           this.progressLabels[i].setText(`${waveNum}`);
-          this.progressLabels[i].setColor('#7cc4ff');
+          this.progressLabels[i].setColor(GLASS.cream);
         } else {
           // Future wave - dim
-          this.progressCircles[i].setStrokeStyle(this.p(2), 0x2a3760);
-          this.progressCircles[i].setFillStyle(0x11172a);
+          this.progressCircles[i].setStrokeStyle(this.p(2), GLASS_INT.lead);
+          this.progressCircles[i].setFillStyle(GLASS_INT.blue);
           this.progressLabels[i].setText(`${waveNum}`);
-          this.progressLabels[i].setColor('#556');
+          this.progressLabels[i].setColor(GLASS.muted);
         }
         // Update connecting line colors
         if (i < this.progressLines.length) {
           if (waveNum < currentWave || (waveNum === currentWave && s.bossSpawned)) {
-            this.progressLines[i].setFillStyle(0x4ad96a);
+            this.progressLines[i].setFillStyle(GLASS_INT.emerald);
           } else if (waveNum === currentWave) {
-            this.progressLines[i].setFillStyle(0x7cc4ff);
+            this.progressLines[i].setFillStyle(GLASS_INT.amber);
           } else {
-            this.progressLines[i].setFillStyle(0x2a3760);
+            this.progressLines[i].setFillStyle(GLASS_INT.lead);
           }
         }
       }
@@ -1296,18 +1148,8 @@ export class UIScene extends Phaser.Scene {
     } else {
       this.waveBarGfx.setVisible(true);
       this.waveLabel.setVisible(true);
-      const wbX = this.waveBarX, wbY = this.waveBarY, wbW = this.waveBarW, wbH = this.waveBarH;
-      const wbR = this.p(5);
-      this.waveBarGfx.fillStyle(0x11172a, 1);
-      this.waveBarGfx.fillRoundedRect(wbX, wbY, wbW, wbH, wbR);
-      this.waveBarGfx.lineStyle(this.p(1.5), 0x3a4a70, 0.8);
-      this.waveBarGfx.strokeRoundedRect(wbX, wbY, wbW, wbH, wbR);
       const wavePct = s.waveSize > 0 ? Math.min(1, s.waveKills / s.waveSize) : 0;
-      const wbFillW = (wbW - this.p(4)) * (1 - wavePct);
-      if (wbFillW > 0) {
-        this.waveBarGfx.fillStyle(0x4a8ad9, 1);
-        this.waveBarGfx.fillRoundedRect(wbX + this.p(2), wbY + this.p(2), wbFillW, wbH - this.p(4), wbR - this.p(1));
-      }
+      this.glassBar(this.waveBarGfx, this.waveBarX, this.waveBarY, this.waveBarW, this.waveBarH, 1 - wavePct, GLASS_INT.wave);
 
       // In endless mode every 4th wave (cumulative) is a boss event
       // and shouldn't share a number with the surrounding numbered
@@ -1317,10 +1159,10 @@ export class UIScene extends Phaser.Scene {
       if (s.waveBreakUntil > 0 && s.vTime < s.waveBreakUntil) {
         const secs = Math.ceil((s.waveBreakUntil - s.vTime) / 1000);
         this.waveLabel.setText(isBossWave ? `BOSS IN ${secs}s` : `WAVE ${displayWave} IN ${secs}s`);
-        this.waveLabel.setColor('#ffd84a');
+        this.waveLabel.setColor(GLASS.gold);
       } else {
         this.waveLabel.setText(isBossWave ? `BOSS WAVE` : `WAVE ${displayWave}`);
-        this.waveLabel.setColor(isBossWave ? '#ff6a6a' : '#7cc4ff');
+        this.waveLabel.setColor(isBossWave ? '#ff9a8a' : GLASS.cream);
       }
     }
   }
@@ -1481,10 +1323,7 @@ export class UIScene extends Phaser.Scene {
   private showIntroToast(message: string, accent: number, y: number, totalDurationMs = 6000) {
     const W = this.scale.width;
     const H = this.scale.height;
-    const text = this.add.text(W / 2, y, message, {
-      fontFamily: 'monospace', fontSize: this.fs(14), fontStyle: 'bold',
-      color: '#ffffff', align: 'center', stroke: '#0b0f1a', strokeThickness: this.p(3),
-    }).setOrigin(0.5).setDepth(951);
+    const text = this.add.text(W / 2, y, message, this.hudText(13, GLASS.cream, { align: 'center' })).setOrigin(0.5).setDepth(951);
 
     // Mobile landscape: float toasts on the right edge so they don't cover
     // the centered gameplay area. Matches the TutorialScene in-game prompt
@@ -1497,14 +1336,8 @@ export class UIScene extends Phaser.Scene {
     const padX = this.p(20), padY = this.p(14);
     const boxX = tb.x - padX, boxY = tb.y - padY;
     const boxW = tb.width + padX * 2, boxH = tb.height + padY * 2;
-    const r = this.p(8);
     const panel = this.add.graphics().setDepth(950);
-    panel.fillStyle(0x11172a, 0.95);
-    panel.fillRoundedRect(boxX, boxY, boxW, boxH, r);
-    panel.lineStyle(this.p(1), 0x2a3760, 0.7);
-    panel.strokeRoundedRect(boxX + this.p(3), boxY + this.p(3), boxW - this.p(6), boxH - this.p(6), r - this.p(2));
-    panel.lineStyle(this.p(2), accent, 0.9);
-    panel.strokeRoundedRect(boxX, boxY, boxW, boxH, r);
+    this.glassBox(panel, boxX, boxY, boxW, boxH, accent);
 
     this.time.delayedCall(Math.max(0, totalDurationMs - 500), () => {
       this.tweens.add({
