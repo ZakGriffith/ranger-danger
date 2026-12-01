@@ -418,7 +418,7 @@ export class TutorialScene extends Phaser.Scene {
     const cw = bounds.width + pad * 2, ch = bounds.height + pad * 2;
     this.textBg.clear();
     this.textBg.fillStyle(0x000000, 0.4);
-    this.textBg.fillRect(bounds.x - pad + this.p(3), bounds.y - pad + this.p(4), cw, ch);
+    this.textBg.fillRoundedRect(bounds.x - pad + this.p(3), bounds.y - pad + this.p(4), cw, ch, this.p(4));
     const bw = Math.round(cw / this.sf), bh = Math.round(ch / this.sf);
     const key = menuTexture(this, `menu_card_${bw}x${bh}_${this.sf}`, () => drawMenuPanelCanvas(bw, bh, this.sf, 'neutral', 'card'));
     if (!this.promptCard) this.promptCard = this.add.image(0, 0, key).setDepth(101);

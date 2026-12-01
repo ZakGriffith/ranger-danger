@@ -10,7 +10,7 @@ import {
 } from '../levels';
 import { isTutorialNeeded, markTutorialDone } from './TutorialScene';
 import { PlayerProfilePanel } from '../ui/PlayerProfilePanel';
-import { menuTexture, menuTextStyle, menuLabelOffset, MENU_INSET, drawMenuPanelCanvas, drawMenuButtonCanvas, drawMenuCloseCanvas, drawMenuMedalCanvas, drawMenuRuleCanvas, type MenuButtonState } from '../assets/art/menuChrome';
+import { menuTexture, menuTextStyle, menuLabelOffset, MENU_ACCENT, INK as MENU_INK, MENU_INSET, drawMenuPanelCanvas, drawMenuButtonCanvas, drawMenuCloseCanvas, drawMenuMedalCanvas, drawMenuRuleCanvas, type MenuButtonState } from '../assets/art/menuChrome';
 import {
   MAP_FRAME, MAP_CROP, INK, PARCHMENT_LIGHT, SHIELD_R, shieldLayout,
   drawScrollFrameCanvas, drawMapInsetCanvas, drawMedalIconCanvas,
@@ -653,13 +653,13 @@ export class LevelSelectScene extends Phaser.Scene {
     const bw = Math.round(pw / bs), bh = Math.round(ph / bs);
     const shadow = this.add.graphics();
     shadow.fillStyle(0x000000, 0.45);
-    shadow.fillRect(-pw / 2 + this.p(4), -ph / 2 + this.p(6), pw, ph);
+    shadow.fillRoundedRect(-pw / 2 + this.p(4), -ph / 2 + this.p(6), pw, ph, this.p(7));
     const board = this.add.image(0, 0, menuTexture(this, `menu_panel_neutral_${bw}x${bh}_${bs}`, () => drawMenuPanelCanvas(bw, bh, bs))).setDisplaySize(pw, ph);
 
     const biome = BIOME_COLORS[level.biome];
     const contentCx = this.p((inset.l - inset.r) / 2);
-    const title = this.add.text(contentCx, -ph / 2 + this.p(isMobile ? 40 : 30), level.name, menuTextStyle('title', this.fs(isMobile ? 24 : 18), bs)).setOrigin(0.5);
-    const tag = this.add.text(contentCx, -ph / 2 + this.p(isMobile ? 66 : 50), biome.label.toUpperCase(), menuTextStyle('muted', this.fs(isMobile ? 12 : 8.5), bs)).setOrigin(0.5);
+    const title = this.add.text(contentCx, -ph / 2 + this.p(isMobile ? 40 : 30), level.name, menuTextStyle('title', this.fs(24), bs)).setOrigin(0.5);
+    const tag = this.add.text(contentCx, -ph / 2 + this.p(isMobile ? 66 : 50), biome.label.toUpperCase(), menuTextStyle('muted', this.fs(isMobile ? 12 : 10), bs)).setOrigin(0.5);
 
     const dividerY = -ph / 2 + this.p(isMobile ? 92 : 68);
 
@@ -686,6 +686,7 @@ export class LevelSelectScene extends Phaser.Scene {
     const tabKey = (state: MenuButtonState) => menuTexture(this, `menu_btn_${state}_${btnBw}x${btnBh}_${bs}`, () => drawMenuButtonCanvas(btnBw, btnBh, bs, state));
     const setTab = (btn: { bg: Phaser.GameObjects.Image; text: Phaser.GameObjects.Text; diff: Difficulty }, state: 'idle' | 'hover' | 'selected') => {
       btn.bg.setTexture(tabKey(state)).setDisplaySize(btnW, btnH);
+      btn.text.setColor(state === 'selected' ? MENU_ACCENT : MENU_INK);
     };
 
     for (let i = 0; i < DIFFICULTY_ORDER.length; i++) {
@@ -696,7 +697,7 @@ export class LevelSelectScene extends Phaser.Scene {
       const hitRect = this.add.rectangle(contentCx, by, btnW, btnH, 0x000000, 0)
         .setInteractive({ useHandCursor: true });
 
-      const label = this.add.text(contentCx - btnW / 2 + this.p(22), by + this.p(0.5), DIFFICULTY_LABELS[diff], menuTextStyle('onButton', this.fs(isMobile ? 18 : 12), bs)).setOrigin(0, 0.5);
+      const label = this.add.text(contentCx - btnW / 2 + this.p(22), by + this.p(0.5), DIFFICULTY_LABELS[diff], menuTextStyle('onButton', this.fs(isMobile ? 18 : 13), bs)).setOrigin(0, 0.5);
       const btn = { bg: btnBg, text: label, diff };
 
       hitRect.on('pointerover', () => {
@@ -788,12 +789,12 @@ export class LevelSelectScene extends Phaser.Scene {
     const isMobile = !!getRegistry(this.game).get('isMobile');
     const show = (state: 'primary' | 'primaryHover' | 'disabled') => {
       plate.setTexture(this.startTexKey(state)).setDisplaySize(bw, bh);
-      text.setX(this.startCx + this.p(menuLabelOffset(state)));
+      text.setX(this.startCx + this.p(menuLabelOffset(state, bw / this.sf)));
     };
 
     if (this.selectedDiff) {
       show('primary');
-      text.setStyle(menuTextStyle('onButton', this.fs(isMobile ? 20 : 13), this.sf));
+      text.setStyle(menuTextStyle('onPrimary', this.fs(isMobile ? 20 : 13), this.sf));
       hit.setInteractive({ useHandCursor: true });
       hit.off('pointerdown'); hit.off('pointerover'); hit.off('pointerout');
       hit.on('pointerdown', () => { SFX.play('select'); this.startMission(); });

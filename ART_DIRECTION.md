@@ -36,3 +36,9 @@ The branch name `new-pixel-art` does not describe the chosen painting style.
 Enlarged painted studies must render from the drawing code at sufficient resolution and enable image smoothing. Do not enlarge a small gameplay raster with nearest-neighbor sampling and judge it as a painting. Always include a separate game-size check, since a detailed study can still become unreadable in play.
 
 The repainted Desert roster was approved for the Desert levels. The Fungal Brute with its fast one-arm punch was approved as the infected turtle replacement. Keep these approved designs as biome references alongside the Forest bear.
+
+## Menus — Illustrated Field Journal
+
+The user selected **A, Illustrated Field Journal**, from `scripts/journal-menu-study/` for the game menus. Keep olive cloth binding, a leather spine, clean ivory pages, a small burgundy ribbon, Georgia titles, and readable sans-serif labels. Use forest green primary actions, pale green selected rows, and restrained bronze achievement marks; avoid stained parchment, repeated wax seals, and heavy double borders.
+
+The shared implementation is `src/assets/art/menuChrome.ts`, used by mission, profile, pause, controls, upgrade, tower, results, and tutorial panels. Sample menu textures smoothly even though gameplay sprites use nearest-neighbor filtering. Compact action buttons omit navigation arrows to preserve label space.

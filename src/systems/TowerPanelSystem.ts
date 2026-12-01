@@ -6,7 +6,7 @@ import { SFX } from '../audio/sfx';
 import { UNLOCKS, type UnlockId } from '../state/unlocks';
 import type { GameScene } from '../scenes/GameScene';
 import type { TowerKind } from '../entities/Tower';
-import { menuTexture, menuTextStyle, menuLabelOffset, drawMenuPanelCanvas, drawMenuButtonCanvas, type MenuButtonState, type MenuTextKind } from '../assets/art/menuChrome';
+import { menuTexture, menuTextStyle, menuLabelOffset, menuButtonTextKind, drawMenuPanelCanvas, drawMenuButtonCanvas, type MenuButtonState, type MenuTextKind } from '../assets/art/menuChrome';
 
 /** Lookup table: which player-level unlock gates the NEXT upgrade for
  *  a tower of the given kind sitting at the given level. Absent
@@ -144,14 +144,14 @@ export class TowerPanelSystem {
     const baseY = nubAtBottom ? H / 2 : -H / 2;
     const apexY = nubAtBottom ? baseY + nubH : baseY - nubH;
     const nubG = scene.add.graphics();
-    nubG.fillStyle(0xd9c59a, 1);
+    nubG.fillStyle(nubAtBottom ? 0xeee6cf : 0xfbf6e6, 1);
     nubG.beginPath();
     nubG.moveTo(-nubHalfW, baseY);
     nubG.lineTo(nubHalfW, baseY);
     nubG.lineTo(0, apexY);
     nubG.closePath();
     nubG.fillPath();
-    nubG.lineStyle(1 * ms, 0x2b1d12, 1);
+    nubG.lineStyle(0.8 * ms, 0xd5c9a9, 1);
     nubG.beginPath();
     nubG.moveTo(-nubHalfW, baseY);
     nubG.lineTo(0, apexY);
@@ -175,8 +175,8 @@ export class TowerPanelSystem {
     const btnTex = (state: MenuButtonState) => menuTexture(scene, `menu_btn_${state}_80x22_${res}`, () => drawMenuButtonCanvas(80, 22, res, state));
     const button = (cx: number, label: string, idle: MenuButtonState, hot: MenuButtonState, enabled: boolean, onClick: () => void) => {
       const img = scene.add.image(cx, btnY, btnTex(idle)).setDisplaySize(btnW, btnH);
-      const txt = scene.add.text(cx + menuLabelOffset(idle) * ms, btnY + 0.5 * ms, label,
-        menuTextStyle(enabled ? 'onButton' : 'onButtonDisabled', `${9.5 * ms}px`, ms)).setOrigin(0.5).setResolution(tr);
+      const txt = scene.add.text(cx + menuLabelOffset(idle, 80) * ms, btnY + 0.5 * ms, label,
+        menuTextStyle(enabled ? menuButtonTextKind(idle) : 'onButtonDisabled', `${9.5 * ms}px`, ms)).setOrigin(0.5).setResolution(tr);
       panel.add([img, txt]);
       if (!enabled) return;
       const hit = scene.add.rectangle(cx, btnY, btnW, btnH, 0x000000, 0).setInteractive({ useHandCursor: true });
@@ -184,8 +184,8 @@ export class TowerPanelSystem {
         ev?.stopPropagation?.();
         onClick();
       });
-      hit.on('pointerover', () => { img.setTexture(btnTex(hot)).setDisplaySize(btnW, btnH); txt.setX(cx + menuLabelOffset(hot) * ms); });
-      hit.on('pointerout', () => { img.setTexture(btnTex(idle)).setDisplaySize(btnW, btnH); txt.setX(cx + menuLabelOffset(idle) * ms); });
+      hit.on('pointerover', () => { img.setTexture(btnTex(hot)).setDisplaySize(btnW, btnH); txt.setX(cx + menuLabelOffset(hot, 80) * ms); });
+      hit.on('pointerout', () => { img.setTexture(btnTex(idle)).setDisplaySize(btnW, btnH); txt.setX(cx + menuLabelOffset(idle, 80) * ms); });
       panel.add(hit);
     };
 

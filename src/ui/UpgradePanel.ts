@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import type { UIScene } from '../scenes/UIScene';
 import type { GameScene } from '../scenes/GameScene';
 import { UPGRADABLE_STATS, STAT_LABEL, type UpgradableStat } from '../state/PlayerUpgradeState';
-import { menuTexture, menuTextStyle, menuLabelOffset, MENU_INSET, drawMenuPanelCanvas, drawMenuButtonCanvas, drawMenuCloseCanvas, drawMenuRuleCanvas, type MenuButtonState } from '../assets/art/menuChrome';
+import { menuTexture, menuTextStyle, menuLabelOffset, menuButtonTextKind, MENU_INSET, drawMenuPanelCanvas, drawMenuButtonCanvas, drawMenuCloseCanvas, drawMenuRuleCanvas, type MenuButtonState } from '../assets/art/menuChrome';
 
 /**
  * Player-upgrade panel — drops down below the UPGRADES HUD button,
@@ -58,7 +58,7 @@ export class UpgradePanel {
     const sf = uiScene.uiScale, inset = MENU_INSET;
     const bw = Math.round(panelW / sf), bh = Math.round(panelH / sf);
     const shadow = uiScene.add.graphics();
-    shadow.fillStyle(0x000000, 0.45); shadow.fillRect(panelX + p(4), panelY + p(6), panelW, panelH);
+    shadow.fillStyle(0x000000, 0.45); shadow.fillRoundedRect(panelX + p(4), panelY + p(6), panelW, panelH, p(7));
     const panelBg = uiScene.add.image(panelX + panelW / 2, panelY + panelH / 2,
       menuTexture(uiScene, `menu_panel_neutral_${bw}x${bh}_${sf}`, () => drawMenuPanelCanvas(bw, bh, sf))).setDisplaySize(panelW, panelH);
     // Eat clicks anywhere on the panel body so empty space inside it
@@ -68,7 +68,7 @@ export class UpgradePanel {
       .setInteractive();
 
     const left = panelX + p(inset.l), right = panelX + panelW - p(inset.r);
-    const title = uiScene.add.text(left, panelY + p(26), 'PLAYER UPGRADES', menuTextStyle('title', fs(13), sf)).setOrigin(0, 0.5);
+    const title = uiScene.add.text(left, panelY + p(26), 'Player upgrades', menuTextStyle('title', fs(20), sf)).setOrigin(0, 0.5);
 
     const closeCx = panelX + panelW - p(inset.r) - p(6), closeCy = panelY + p(26);
     const closeIdle = menuTexture(uiScene, `menu_close_idle_${sf}`, () => drawMenuCloseCanvas(sf, false));
@@ -150,8 +150,8 @@ export class UpgradePanel {
 
       const state: MenuButtonState = !affordable ? 'disabled' : this.buyHover[i] ? 'primaryHover' : 'primary';
       this.buyBgs[i].setTexture(this.buyTex(state)).setDisplaySize(this.buySize.w, this.buySize.h);
-      this.buyTexts[i].setStyle(menuTextStyle(affordable ? 'onButton' : 'onButtonDisabled', this.uiScene.fs(12), this.uiScene.uiScale));
-      this.buyTexts[i].setX(this.buyBgs[i].x + p(menuLabelOffset(state)));
+      this.buyTexts[i].setStyle(menuTextStyle(menuButtonTextKind(state), this.uiScene.fs(12), this.uiScene.uiScale));
+      this.buyTexts[i].setX(this.buyBgs[i].x + p(menuLabelOffset(state, this.buySize.w / this.uiScene.uiScale)));
     });
   }
 

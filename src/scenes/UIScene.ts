@@ -14,7 +14,7 @@ import type { GameEndState } from '../core/registry';
 import type { Biome, Difficulty } from '../levels';
 import type { BossHpPayload, BossSpawnPayload, HudState, LevelUpPayload, XpBreakdown } from '../core/events';
 import { GLASS, GLASS_INT, HUD_FONT, drawGlassPaneCanvas, drawGoldCoinCanvas, drawHotbarIconCanvas, type HotbarIcon } from '../assets/art/glassChrome';
-import { menuTexture, menuTextStyle, menuLabelOffset, drawMenuPanelCanvas, drawMenuButtonCanvas, drawMenuRuleCanvas, type MenuMood, type MenuTextKind, type MenuButtonState } from '../assets/art/menuChrome';
+import { menuTexture, menuTextStyle, menuLabelOffset, menuButtonTextKind, drawMenuPanelCanvas, drawMenuButtonCanvas, drawMenuRuleCanvas, type MenuMood, type MenuTextKind, type MenuButtonState } from '../assets/art/menuChrome';
 
 /** The game's countdown colours were picked for the old navy HUD; these are their glass equivalents. */
 const COUNTDOWN_TINT: Record<string, string> = { '#7cc4ff': GLASS.cream, '#ffd84a': GLASS.gold, '#ff6a6a': '#ff9a8a', '#7cf29a': '#9fe3ad' };
@@ -739,7 +739,7 @@ export class UIScene extends Phaser.Scene {
   /** A journal page with its drop shadow; x, y, w, h in canvas px. */
   private menuPanel(x: number, y: number, w: number, h: number, mood: MenuMood = 'neutral'): Phaser.GameObjects.GameObject[] {
     const shadow = this.add.graphics();
-    shadow.fillStyle(0x000000, 0.45); shadow.fillRect(x + this.p(4), y + this.p(6), w, h);
+    shadow.fillStyle(0x000000, 0.45); shadow.fillRoundedRect(x + this.p(4), y + this.p(6), w, h, this.p(7));
     const bw = Math.round(w / this.sf), bh = Math.round(h / this.sf);
     const key = menuTexture(this, `menu_panel_${mood}_${bw}x${bh}_${this.sf}`, () => drawMenuPanelCanvas(bw, bh, this.sf, mood));
     return [shadow, this.add.image(x + w / 2, y + h / 2, key).setDisplaySize(w, h)];
@@ -755,14 +755,13 @@ export class UIScene extends Phaser.Scene {
     return this.add.image(cx, y, key).setDisplaySize(w, this.p(4));
   }
 
-  /** An ink-ruled button, its label and a hit area. */
   private menuBtn(cx: number, cy: number, w: number, h: number, label: string, onClick: () => void, opts: { primary?: boolean; disabled?: boolean; size?: number } = {}) {
     const bw = Math.round(w / this.sf), bh = Math.round(h / this.sf);
     const tex = (state: MenuButtonState) => menuTexture(this, `menu_btn_${state}_${bw}x${bh}_${this.sf}`, () => drawMenuButtonCanvas(bw, bh, this.sf, state));
     const idle: MenuButtonState = opts.disabled ? 'disabled' : opts.primary ? 'primary' : 'idle';
     const hot: MenuButtonState = opts.disabled ? 'disabled' : opts.primary ? 'primaryHover' : 'hover';
     const g = this.add.image(cx, cy, tex(idle)).setDisplaySize(w, h);
-    const text = this.menuText(cx + this.p(menuLabelOffset(idle)), cy + this.p(0.5), label, opts.disabled ? 'onButtonDisabled' : 'onButton', opts.size ?? 13).setOrigin(0.5);
+    const text = this.menuText(cx + this.p(menuLabelOffset(idle, bw)), cy + this.p(0.5), label, menuButtonTextKind(idle), opts.size ?? 13).setOrigin(0.5);
     const hit = this.add.rectangle(cx, cy, w, h, 0x000000, 0);
     if (!opts.disabled) {
       hit.setInteractive({ useHandCursor: true });
@@ -1451,7 +1450,10 @@ export class UIScene extends Phaser.Scene {
       const txt = lu.unlocked.length > 0
         ? `LEVEL UP!  LVL ${lu.oldLevel} → ${lu.newLevel}  ·  ${lu.unlocked.map((u) => u.label).join(', ')}`
         : `LEVEL UP!  LVL ${lu.oldLevel} → ${lu.newLevel}`;
-      const popText = this.menuText(cx, noticeY, txt, 'value', 11).setOrigin(0.5).setScale(0.6).setAlpha(0);
+      const popText = this.menuText(cx, noticeY, txt, 'value', 11, 'neutral', {
+        wordWrap: { width: boxW - this.p(88), useAdvancedWrap: true },
+        align: 'center', lineSpacing: this.p(3),
+      }).setOrigin(0.5).setScale(0.6).setAlpha(0);
       this.tweens.add({ targets: popText, scale: 1, alpha: 1, duration: 320, ease: 'Back.Out', delay: 250 });
       items.push(popText);
     }
