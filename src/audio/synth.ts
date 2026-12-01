@@ -402,3 +402,17 @@ export function levelUpDing(): Samples {
   mix(out, norm(strike(1.8, [[f0, 1, 0.9, 0.25], [f0 * 2.76, 0.5, 0.5, 6], [f0 * 5.4, 0.22, 0.3, 10], [f0 * 0.5, 0.15, 0.6, 0.2]], r)), 0, 0.95);
   return finish(convolve(out, HALL(), 0.2), 0.8);
 }
+
+export function spikeScrape(): Samples {
+  const r = rng(219);
+  const friction = filter(noise(0.22, r), biquad('bp', 950, 0.7));
+  const metal = resonate(friction, [[620, 0.012, 1], [1180, 0.009, 0.55], [1980, 0.006, 0.2]]);
+  const out = make(0.22);
+  for (let i = 0; i < out.length; i++) {
+    const t = i / SR;
+    const env = Math.pow(Math.sin(Math.PI * t / 0.22), 1.2);
+    const rasp = 0.85 + 0.15 * Math.sin(TAU * 36 * t);
+    out[i] = (friction[i] * 0.7 + metal[i] * 0.3) * env * rasp;
+  }
+  return finish(filter(out, biquad('lp', 2200, 0.7)), 0.4);
+}
