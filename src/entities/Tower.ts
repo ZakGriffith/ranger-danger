@@ -9,6 +9,10 @@ import { createCannonTowerGun, setCannonTowerGunPose } from '../assets/art/canno
 
 export type TowerKind = 'arrow' | 'cannon';
 
+/** Above every y-sorted ground object, canopy overlay and flyer, so a wall or
+ *  tower standing just south of a damaged tower never hides its health. */
+const TOWER_HP_BAR_DEPTH = 2000;
+
 export class Tower extends Phaser.Physics.Arcade.Sprite {
   kind: TowerKind;
   level = 0;
@@ -55,7 +59,7 @@ export class Tower extends Phaser.Physics.Arcade.Sprite {
     this.top = (kind === 'arrow' ? createArrowTowerArcher(scene, wx, wy)
       : createCannonTowerGun(scene, wx, wy + CANNON_TOWER_PLATFORM_Y)).setDepth(7);
 
-    this.hpBar = scene.add.graphics().setDepth(20);
+    this.hpBar = scene.add.graphics().setDepth(TOWER_HP_BAR_DEPTH);
 
     const s = this.stats();
     this.hp = s.hp;
