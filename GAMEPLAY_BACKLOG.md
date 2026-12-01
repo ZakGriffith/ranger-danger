@@ -1,0 +1,40 @@
+# Gameplay backlog
+
+## Level duration and economy — deferred
+
+Recorded November 23, 2026. The user requested keeping this proposal for later; do not implement it as part of other enemy or art work.
+
+### User goal
+
+Make whole level playthroughs last approximately 2–3 minutes early in the campaign, progressively increasing toward 10 minutes in the late levels that have not been built yet. The preceding discussion assumes these are whole-level targets at normal game speed, including build breaks and bosses; confirm that interpretation when implementing.
+
+### Proposed duration targets
+
+These intermediate targets are a proposal, not approved balance values:
+
+| Level group | Target |
+| --- | --- |
+| Meadow | 2–3 minutes |
+| Forest / Infected | 3–4 minutes |
+| Rivers / Castle | 4–5 minutes |
+| Desert | 5–7 minutes |
+| Future Tundra | 7–9 minutes |
+| Future Volcanic finale | 9–10 minutes |
+
+### Proposed implementation
+
+- Give waves target durations, enemy budgets, and simultaneous-enemy limits. Pace spawning toward the target, then require remaining enemies to be defeated; let effective builds finish somewhat faster.
+- Tune wave count, quota, spawning cadence, build breaks, and boss duration together. Avoid padding time with idle waits or excessive enemy health.
+- Revisit the current difficulty ramp every 12 seconds. Longer waves should not automatically spend most of their duration at maximum pressure; consider encounter progress as a pacing input.
+- Budget regular-enemy gold, wave rewards, and mini-boss bounties together. Adding enemies should not automatically multiply purchasing power.
+- Preserve starting and early-wave income so players can establish defenses. Longer levels should allow intentional additional building and upgrades.
+- Balance around intended purchases before each boss. Current reference costs: basic tower 60 gold, upgrades 60 then 110, total fully upgraded tower 230.
+- Measure actual clear times, spending, unspent gold, and difficulty across builds and selected difficulty modes before finalizing values. No measured current level durations have been established by this discussion.
+
+### Current implementation references
+
+- `src/levels.ts`: per-level enemy quotas, interval floors, spawn ramp factors, wave counts, and cluster limits.
+- `src/config.ts`: initial spawn interval, timed ramp, starting build delay, wave breaks, boss preparation, and tower prices.
+- `src/systems/SpawnSystem.ts`: spawn cadence, wave-end pressure, quotas, and boss transitions.
+- `src/state/WaveState.ts`: wave lifecycle.
+- `src/entities/Enemy.ts`, `src/systems/CoinSystem.ts`, and `src/systems/DesertEncounterSystem.ts`: enemy rewards, coin collection, and desert guardian bounties.

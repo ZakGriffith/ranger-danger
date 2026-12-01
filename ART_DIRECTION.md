@@ -1,0 +1,38 @@
+# Ranger Danger art direction
+
+## Established choice
+
+The selected direction is **Kingdom Rush inspired ink & paint**, drawn in Canvas code. The approved Forest bear is the primary visual reference. The user chose it from six animated bear studies, then asked for the Forest roster in that same style.
+
+Recovered from the November 13 art conversation, `01a1d5b8-283d-7b90-9946-6006fa451580`:
+
+- `01a1d5bc-07de-75c3-b08c-e8ebd2aaf6d4`: asked for art that looks “a little more hand drawn and professional,” while still drawing it ourselves.
+- `01a1d5db-f5d6-7600-8f92-d51465b01262`: “Kingdom rush has been my favorite”; requested the Ranger in that style.
+- `01a1d702-0392-7732-971a-6bd799d6b4eb`: requested Forest enemies “in the same style,” calling the bear reference awesome.
+
+The branch name `new-pixel-art` does not describe the chosen painting style.
+
+## Visual requirements
+
+- Strong, curved silhouettes with substantial bodies and limbs. Anatomy and pose should be readable before surface detail is added.
+- Dark warm ink contours, broad painted highlights, and deep colored shadows. Use the bear's warm light and plum shadows as a reference; each biome may have its own material colors.
+- Sculpt form with intentional highlight and shadow shapes. Gradients support those shapes rather than replacing them.
+- Expressive faces, with eyes and brows large enough to read during play. Preserve the creature's identity and avoid generic geometric bodies.
+- Use texture sparingly. Fine hatching, evenly repeated dots, and tiny scales cannot substitute for clear volumes.
+- Distinct anticipation, strike, and recovery poses; feet contact the ground and foreground limbs do not cover the face unintentionally.
+- Check the whole animation against the approved reference at game size and in an enlarged smooth painted preview.
+
+## Source references
+
+- `src/assets/art/forestEnemies/bear.ts`: primary approved painting and animation.
+- `src/assets/art/forestEnemies/wolf.ts`, `spider.ts`, `wendigo.ts`: approved Forest roster.
+- `src/assets/art/castleEnemies/rat.ts`: approved full rat rework and color variants.
+- `src/assets/art/ironcap.ts`: established heavy enemy painting and weight.
+- `scripts/bear-style-studies/render.js`: original six-style comparison. The selected `ink` study renders `drawForestBear` at three times resolution.
+- `scripts/forest-enemy-study/study.js`: direct painted previews alongside game-size examples.
+
+## Preview presentation
+
+Enlarged painted studies must render from the drawing code at sufficient resolution and enable image smoothing. Do not enlarge a small gameplay raster with nearest-neighbor sampling and judge it as a painting. Always include a separate game-size check, since a detailed study can still become unreadable in play.
+
+The repainted Desert roster was approved for the Desert levels. The Fungal Brute with its fast one-arm punch was approved as the infected turtle replacement. Keep these approved designs as biome references alongside the Forest bear.
