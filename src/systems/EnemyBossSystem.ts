@@ -119,6 +119,7 @@ export class EnemyBossSystem {
     }
     e.setPosition(nx, ny);
     if (scene.biome === 'castle' && !e.flying) scene.castleNavigation.alignSpawn(e);
+    if (scene.biome === 'desert' && !e.flying) scene.desertTerrain.alignSpawn(e);
     if (e.body && (e.body as any).enable) e.setVelocity(0, 0);
     e.path = [];
     e.pathIdx = 0;
@@ -309,7 +310,7 @@ export class EnemyBossSystem {
       // jiggling in place where the player just was" oscillation.
       const warlockCanCast = e.kind === 'warlock' && dist2 < CFG.castle.warlockRange ** 2
         && this.enemyOnScreen(e) && scene.pathing.hasLineOfSight(e.x, e.y, tx, ty);
-      const skipsStuckCheck = e.kind === 'toad' || warlockCanCast || e.flying || (e as any)._attacking === true;
+      const skipsStuckCheck = scene.desertCombat.isActing(e) || e.kind === 'toad' || warlockCanCast || e.flying || (e as any)._attacking === true;
       const wasStuckMsec = e.stuckMsec;
       if (!skipsStuckCheck && movedDist < STUCK_MOVE_THRESH) {
         e.stuckMsec += delta;
@@ -369,6 +370,7 @@ export class EnemyBossSystem {
         const dx = e.x - tx, dy = e.y - ty;
         const inv = 1 / Math.sqrt(dx * dx + dy * dy);
         e.setPosition(tx + dx * inv * respawnR, ty + dy * inv * respawnR);
+        if (scene.biome === 'desert' && !e.flying) scene.desertTerrain.alignSpawn(e);
         if (e.body && (e.body as any).enable) e.setVelocity(0, 0);
         e.path = [];
         e.pathIdx = 0;
@@ -386,12 +388,15 @@ export class EnemyBossSystem {
         const d = Math.sqrt(dx * dx + dy * dy) || 1;
         e.setPosition(tx + (dx / d) * respawnR, ty + (dy / d) * respawnR);
         if (scene.biome === 'castle' && !e.flying) scene.castleNavigation.alignSpawn(e);
+        if (scene.biome === 'desert' && !e.flying) scene.desertTerrain.alignSpawn(e);
         if (e.body && (e.body as any).enable) e.setVelocity(0, 0);
         e.path = [];
         e.pathIdx = 0;
         e.lastMovingAt = time;
         return true;
       }
+
+      if (scene.desertCombat.updateEnemy(e, time, delta)) return true;
 
       if (e.kind === 'mosquito') {
         const mqRange = CFG.river.mosquitoRange;
@@ -523,36 +528,6 @@ export class EnemyBossSystem {
           return true;
         }
         scene.groundNavigation.moveEnemy(e, time, delta);
-        return true;
-      }
-
-      if (e.kind === 'sun_mote') {
-        const range = CFG.desert.sunMoteRange;
-        const dist = Math.sqrt(dist2);
-        e.setFlipX(tx - e.x < 0);
-
-        if (dist < range) {
-          const perpX = -(ty - e.y), perpY = tx - e.x;
-          const pLen = Math.hypot(perpX, perpY) || 1;
-          const backOff = dist < range * 0.55 ? -0.45 : 0.2;
-          const towardX = (tx - e.x) / (dist || 1);
-          const towardY = (ty - e.y) / (dist || 1);
-          e.setVelocity(
-            ((perpX / pLen) * 0.55 + towardX * backOff) * e.speed,
-            ((perpY / pLen) * 0.55 + towardY * backOff) * e.speed
-          );
-          if (e.anims.currentAnim?.key !== `${prefix}-atk`) e.play(`${prefix}-atk`);
-          if (time > e.attackCd && this.enemyOnScreen(e)) {
-            e.attackCd = time + CFG.desert.sunMoteFireRate;
-            this.spawnSunBolt(e.x, e.y, tx, ty);
-          }
-          return true;
-        }
-
-        const dx = tx - e.x, dy = ty - e.y;
-        const d = dist || 1;
-        e.setVelocity((dx / d) * e.speed, (dy / d) * e.speed);
-        if (e.anims.currentAnim?.key !== `${prefix}-move`) e.play(`${prefix}-move`);
         return true;
       }
 
@@ -879,6 +854,9 @@ export class EnemyBossSystem {
       const velocity = scene.castleNavigation.velocity(b, time, scene.game.loop.delta * scene.timeMult);
       moveX = velocity.x / b.speed;
       moveY = velocity.y / b.speed;
+    } else if (scene.biome === 'desert' && !b.flying) {
+      const velocity = scene.desertTerrain.velocity(b, time, scene.game.loop.delta * scene.timeMult);
+      moveX = velocity.x / b.speed; moveY = velocity.y / b.speed;
     } else {
       const velocity = scene.groundNavigation.velocity(b, time, scene.game.loop.delta * scene.timeMult);
       moveX = velocity.x / b.speed; moveY = velocity.y / b.speed;
@@ -1550,6 +1528,7 @@ export class EnemyBossSystem {
   enemyHitsPlayer(e: Enemy) {
     const scene = this.scene;
     if (!e.active || e.dying) return;
+    if (scene.desertCombat.handlesContact(e)) return;
     if (e.kind === 'infected_basic') {
       scene.infectedBlobs.tryAttack(e);
       return;

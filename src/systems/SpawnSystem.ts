@@ -164,8 +164,9 @@ function pickKindForBiome(biome: SpawnBiome, heavyChance: number, blockToads = f
 
 function pickCampaignDesertKind(levelId: number, wave: number, heavyChance: number): EnemyKind {
   const pool: EnemyKind[] = ['scorpion', 'scarab', 'sand_mite', 'cactus_hopper'];
-  if (levelId >= 7) pool.push('dune_strider', 'sand_wraith');
-  if (levelId >= 8) pool.push('temple_guardian', 'sun_mote');
+  if (levelId === 6 && wave >= 3) pool.push('dune_strider');
+  if (levelId >= 7) pool.push('dune_strider', 'sand_wraith', 'sand_wraith');
+  if (levelId >= 8) pool.push('temple_guardian', 'sun_mote', 'sun_mote');
   if (Math.random() < heavyChance) {
     if (levelId >= 8) return Math.random() < 0.55 ? 'temple_guardian' : 'sand_wraith';
     if (levelId >= 7) return Math.random() < 0.55 ? 'sand_wraith' : 'cactus_hopper';
@@ -189,7 +190,7 @@ function biomeOfKind(kind: EnemyKind): SpawnBiome {
     case 'castle_bat': case 'castle_rat':
       return 'castle';
     case 'scorpion': case 'boss_scorpion': case 'scarab': case 'sand_mite': case 'cactus_hopper':
-    case 'dune_strider': case 'sand_wraith': case 'temple_guardian': case 'sun_mote':
+    case 'dune_strider': case 'sand_wraith': case 'temple_guardian': case 'sun_mote': case 'dune_behemoth':
       return 'desert';
     default:
       return 'grasslands';
@@ -703,6 +704,7 @@ export class SpawnSystem {
 
     // Non-boss wave finished → start build break, advance wave counter.
     if (!isBossWave && scene.waveState.waveSpawned >= waveSize && scene.waveState.waveKills >= waveSize) {
+      if (!isEndless && scene.biome === 'desert' && scene.desertEncounters.holdWaveEnd()) return;
       // Endless mode awards per-wave XP with a soft cap. Award BEFORE
       // enterWaveBreak() so we know which wave was just cleared (the
       // call increments). Campaign wins XP via EndSystem.win().

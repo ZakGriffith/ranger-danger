@@ -11,6 +11,7 @@ import { generateCannonTowerBases, generateCannonTowerProjectile } from './art/c
 import { generateCoinTextures, registerCoinAnimations } from './art/coins';
 import { generateWallTextures } from './art/wallTextures';
 import { generateCastleTerrainTextures } from './art/castleTerrain';
+import { generateDesertEnemyTextures, registerDesertEnemyAnimations } from './art/desertEnemies';
 import { generateCastleEnemyTextures, registerCastleEnemyAnimations } from './art/castleEnemies/textures';
 import { makeHD } from './art/hd';
 import { POISON_SMOKE_VARIANTS, POISON_SMOKE_FRAME_MS } from './art/poisonSmoke';
@@ -18,7 +19,7 @@ import {
   EFrame,
   drawEnemyBasic, drawEnemyHeavy,
   drawWarlockBolt,
-  drawEnemyDesert, drawSunBolt,
+  drawSunBolt,
 } from './art/enemies';
 import { MEADOW_MOVE_FRAMES, MEADOW_ATK_FRAMES } from './art/meadow';
 import { generateMeadowEnemyTextures } from './art/meadowEnemies/textures';
@@ -96,20 +97,7 @@ export function generateAllArt(scene: Phaser.Scene) {
   // Warlock magic bolt projectile
   add(scene, 'wbolt_0', makeCanvas(32, drawWarlockBolt('bolt0')));
   add(scene, 'wbolt_1', makeCanvas(32, drawWarlockBolt('bolt1')));
-  const desertEnemies = [
-    ['escp', 'scorpion'],
-    ['ebsc', 'boss_scorpion'],
-    ['esrb', 'scarab'],
-    ['esmt', 'sand_mite'],
-    ['echp', 'cactus_hopper'],
-    ['edst', 'dune_strider'],
-    ['eswr', 'sand_wraith'],
-    ['etgd', 'temple_guardian'],
-    ['esun', 'sun_mote'],
-  ] as const;
-  for (const [prefix, variant] of desertEnemies) {
-    for (const f of eFrames) add(scene, `${prefix}_${f}`, makeCanvas(32, drawEnemyDesert(f, variant)));
-  }
+  generateDesertEnemyTextures(scene);
   add(scene, 'sunbolt_0', makeCanvas(16, drawSunBolt(0)));
   add(scene, 'sunbolt_1', makeCanvas(16, drawSunBolt(1)));
 
@@ -334,22 +322,7 @@ export function registerAnimations(scene: Phaser.Scene) {
   // Warlock bolt
   mk('wbolt-spin', ['wbolt_0','wbolt_1'], 8, -1);
 
-  const desertEnemyAnims = [
-    ['escp', 8],
-    ['esrb', 10],
-    ['esmt', 12],
-    ['echp', 7],
-    ['edst', 10],
-    ['eswr', 6],
-    ['etgd', 6],
-    ['esun', 8],
-  ] as const;
-  for (const [prefix, rate] of desertEnemyAnims) {
-    mk(`${prefix}-move`, [`${prefix}_move0`,`${prefix}_move1`,`${prefix}_move2`,`${prefix}_move3`], rate, -1);
-    mk(`${prefix}-atk`,  [`${prefix}_atk0`,`${prefix}_atk1`], rate, -1);
-    mk(`${prefix}-hit`,  [`${prefix}_hit`], 10, 0);
-    mk(`${prefix}-die`,  [`${prefix}_die0`,`${prefix}_die1`,`${prefix}_die2`,`${prefix}_die3`], 10, 0);
-  }
+  registerDesertEnemyAnimations(scene);
   mk('sunbolt-spin', ['sunbolt_0','sunbolt_1'], 10, -1);
 
   mk('arrow-spin', ['arrow_0','arrow_1'], 20, -1);

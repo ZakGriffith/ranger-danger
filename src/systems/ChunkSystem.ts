@@ -118,7 +118,7 @@ export class ChunkSystem {
       if (scene.biome === 'castle') scene.castle.generateChunk(ccx, ccy);
       if (scene.biome === 'desert') {
         this.placeCactusInChunk(ccx, ccy);
-        if (scene.levelId === 7) this.placeQuicksandInChunk(ccx, ccy);
+        this.placeQuicksandInChunk(ccx, ccy);
         if (scene.levelId === 8) this.placeTempleBlocksInChunk(ccx, ccy);
       }
       // Generate river terrain blockers
@@ -677,6 +677,7 @@ export class ChunkSystem {
       }
       placed++;
     }
+    if (placed > 0) { scene.gridVersion++; scene._wallCheckCache.clear(); }
   }
 
   placeQuicksandInChunk(cx: number, cy: number) {
@@ -689,7 +690,7 @@ export class ChunkSystem {
     const cs = CFG.chunkSize;
     const chunkTileX = cx * cs;
     const chunkTileY = cy * cs;
-    const poolsPerChunk = 2;
+    const poolsPerChunk = scene.levelId >= 8 ? 4 : scene.levelId >= 7 ? 3 : 2;
     let seed = ((scene.treeSeed * 1103515245 + cx * 73856093 + cy * 19349669 + 8803) >>> 0) || 1;
     const rng = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
     const ptx = Math.floor(scene.player.x / t);
@@ -829,6 +830,9 @@ export class ChunkSystem {
         for (const tile of tiles) gridSet(scene.grid, ox + tile.dx, oy + tile.dy, 0);
         continue;
       }
+      for (const tile of tiles) scene.desertTerrain.blockPlayer(ox + tile.dx, oy + tile.dy);
+      scene.gridVersion++;
+      scene._wallCheckCache.clear();
       drawPool(tiles, ox, oy);
       placed++;
     }
@@ -884,5 +888,6 @@ export class ChunkSystem {
       scene.templeBlockSprites.push(spr);
       placed++;
     }
+    if (placed > 0) { scene.gridVersion++; scene._wallCheckCache.clear(); }
   }
 }

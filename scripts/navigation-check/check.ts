@@ -9,10 +9,11 @@ import { GroundNavigationSystem } from '../../src/systems/GroundNavigationSystem
 import { PathingSystem } from '../../src/systems/PathingSystem';
 import { EnemyBossSystem } from '../../src/systems/EnemyBossSystem';
 import { CastleNavigationSystem } from '../../src/systems/CastleNavigationSystem';
+import { DesertTerrainSystem } from '../../src/systems/DesertTerrainSystem';
 import type { GameScene } from '../../src/scenes/GameScene';
 
 const status = document.querySelector('#status')!, results = document.querySelector('#results')!;
-const kinds: EnemyKind[] = ['basic','heavy','runner','snake','rat','deer','wolf','bear','spider','infected_basic','infected_heavy','infected_runner','toad','crow','bat','dragonfly','mosquito','skeleton','warlock','golem','shadow_imp','castle_bat','castle_rat','scorpion','boss_scorpion','scarab','sand_mite','cactus_hopper','dune_strider','sand_wraith','temple_guardian','sun_mote'];
+const kinds: EnemyKind[] = ['basic','heavy','runner','snake','rat','deer','wolf','bear','spider','infected_basic','infected_heavy','infected_runner','toad','crow','bat','dragonfly','mosquito','skeleton','warlock','golem','shadow_imp','castle_bat','castle_rat','scorpion','boss_scorpion','scarab','sand_mite','cactus_hopper','dune_strider','sand_wraith','temple_guardian','sun_mote','dune_behemoth'];
 const failures: string[] = [], profiles: unknown[] = [];
 let passed = 0;
 class NavigationCheck extends Phaser.Scene {
@@ -30,7 +31,7 @@ class NavigationCheck extends Phaser.Scene {
       s.enemies = this.physics.add.group(); s.wallGroup = this.physics.add.staticGroup();
       const player = this.physics.add.sprite(16, 880, '__WHITE').setScale(1).setSize(12,12);
       Object.assign(player, {hp:100000,hurt(){}}); s.player = player as any;
-      s.pathing = new PathingSystem(s); s.groundNavigation = new GroundNavigationSystem(s); s.castleNavigation = new CastleNavigationSystem(s);
+      s.pathing = new PathingSystem(s); s.groundNavigation = new GroundNavigationSystem(s); s.castleNavigation = new CastleNavigationSystem(s); s.desertTerrain = new DesertTerrainSystem(s);
       s.enemyBoss = new EnemyBossSystem(s);
       const collision = this.physics.add.collider(s.enemies,s.wallGroup,undefined,(e)=>!(e as Enemy).flying);
       this.physics.world.fixedStep = false;
@@ -44,12 +45,12 @@ class NavigationCheck extends Phaser.Scene {
         ...(['grasslands','forest','infected','river'] as const).map(biome=>({name:`boss:${biome}`,kind:'basic' as EnemyKind,biome,bossKind:'' as BossKind,boss:true})),
         ...(['queen','dragon','fissure_burrower','desert_scorpion','sandstorm_beast','dune_wraith','temple_construct','sun_priest'] as BossKind[]).map(bossKind=>({name:`boss:${bossKind}`,kind:'basic' as EnemyKind,biome:'grasslands',bossKind,boss:true})),
       ];
-      roster.push(...(['scarab','cactus_hopper'] as EnemyKind[]).map(kind=>({name:`mini:${kind}`,kind,biome:'grasslands',bossKind:'' as BossKind,boss:false})));
+      roster.push(...(['scarab','cactus_hopper','dune_behemoth'] as EnemyKind[]).map(kind=>({name:`mini:${kind}`,kind,biome:'grasslands',bossKind:'' as BossKind,boss:false})));
       for (const item of roster) {
         const kind=item.kind;
         const modes=['general'];
         if(['skeleton','warlock','golem','shadow_imp','castle_bat','castle_rat'].includes(kind)||['queen','dragon'].includes(item.bossKind))modes.push('castle');
-        if(['scorpion','boss_scorpion','scarab','sand_mite','cactus_hopper','dune_strider','sand_wraith','temple_guardian','sun_mote'].includes(kind)||['fissure_burrower','desert_scorpion','sandstorm_beast','dune_wraith','temple_construct','sun_priest'].includes(item.bossKind))modes.push('desert');
+        if(['scorpion','boss_scorpion','scarab','sand_mite','cactus_hopper','dune_strider','sand_wraith','temple_guardian','sun_mote','dune_behemoth'].includes(kind)||['fissure_burrower','desert_scorpion','sandstorm_beast','dune_wraith','temple_construct','sun_priest'].includes(item.bossKind))modes.push('desert');
         for(const mode of modes) for(const horizontal of [false,true]) for (const direction of [1,-1]) for (const material of [1,3,4,7,9,10]) for (const scenario of scenarios) {
           s.grid.clear(); s.wallGroup.clear(true,true); s.gridVersion++;
           const transform=(p:{x:number,y:number})=>horizontal?{x:p.y*direction,y:p.x}:{x:p.x,y:p.y*direction};
@@ -71,7 +72,7 @@ class NavigationCheck extends Phaser.Scene {
           for(let step=0;step<1800;step++) {
             const time=100+step*1000/60; s.vTime=time;
             if(mode==='castle'&&!e.flying){(s.castleNavigation as any).tileAt=(x:number,y:number)=>s.grid.get(`${x},${y}`)??0;const v=s.castleNavigation.velocity(e,time,1000/60);e.setVelocity(v.x,v.y);}
-            else if(mode==='desert'&&!e.flying){const v=s.groundNavigation.velocity(e,time,1000/60);e.setVelocity(v.x,v.y);}
+            else if(mode==='desert'&&!e.flying){const v=s.desertTerrain.velocity(e,time,1000/60);e.setVelocity(v.x,v.y);}
             else if(item.boss){const v=s.groundNavigation.velocity(e,time,1000/60);e.setVelocity(v.x,v.y);}
             else s.enemyBoss.updateEnemies(time,1000/60);
             e.anims.update(time,1000/60);

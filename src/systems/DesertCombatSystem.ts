@@ -1,0 +1,255 @@
+import Phaser from 'phaser';
+import { CFG } from '../config';
+import { DesertAttackState, type DesertAttack } from '../state/DesertAttackState';
+import type { Enemy, EnemyKind } from '../entities/Enemy';
+import type { GameScene } from '../scenes/GameScene';
+import { gridGet } from './Pathfinding';
+
+const ATTACKS: Partial<Record<EnemyKind, DesertAttack>> = {
+  scorpion: 'sting', scarab: 'charge', cactus_hopper: 'needles', dune_strider: 'lunge',
+  sand_wraith: 'ambush', temple_guardian: 'slam', sun_mote: 'solar', dune_behemoth: 'quake',
+};
+type Shot = { x: number; y: number; vx: number; vy: number; radius: number; damage: number; until: number; color: number };
+type AttackVisual = { state: DesertAttackState; hint: Phaser.GameObjects.Graphics };
+
+export function segmentDistance(x: number, y: number, ax: number, ay: number, bx: number, by: number): number {
+  const dx = bx - ax, dy = by - ay;
+  const length = dx * dx + dy * dy;
+  const t = length === 0 ? 0 : Phaser.Math.Clamp(((x - ax) * dx + (y - ay) * dy) / length, 0, 1);
+  return Math.hypot(x - ax - t * dx, y - ay - t * dy);
+}
+
+export class DesertCombatSystem {
+  private attacks = new Map<Enemy, AttackVisual>();
+  private shots: Shot[] = [];
+  private shotArt: Phaser.GameObjects.Graphics;
+
+  constructor(private scene: GameScene) { this.shotArt = scene.add.graphics().setDepth(1200); }
+
+  private get stage(): number { return Math.max(0, Math.min(2, this.scene.levelId - 6)); }
+
+  isActing(enemy: Enemy): boolean {
+    const state = this.attacks.get(enemy)?.state;
+    const staging = enemy.kind === 'sand_wraith' && this.stage > 0 && !!state
+      && this.scene.vTime < state.nextAttack && gridGet(this.scene.grid, Math.floor(enemy.x / CFG.tile), Math.floor(enemy.y / CFG.tile)) === 8;
+    return !!state && (state.phase !== 'pursuit' || staging || this.waiting(enemy, state));
+  }
+
+  private waiting(enemy: Enemy, state: DesertAttackState): boolean {
+    if (this.scene.vTime >= state.nextAttack) return false;
+    const player = this.scene.player;
+    const distance = Math.hypot(player.x - enemy.x, player.y - enemy.y);
+    return distance < 28 || ((enemy.kind === 'sun_mote' || enemy.kind === 'cactus_hopper')
+      && distance < 160 + this.stage * 30 && this.onScreen(enemy)
+      && this.scene.desertTerrain.clear(enemy.x, enemy.y, player.x, player.y));
+  }
+
+  handlesContact(enemy: Enemy): boolean { return ATTACKS[enemy.kind] !== undefined; }
+
+  private onScreen(enemy: Enemy): boolean {
+    const view = this.scene.cameras.main.worldView;
+    return enemy.x > view.left + 24 && enemy.x < view.right - 24 && enemy.y > view.top + 24 && enemy.y < view.bottom - 24;
+  }
+
+  private hurt(damage: number) {
+    const scene = this.scene;
+    if (scene.endState.dying || scene.endState.gameOver) return;
+    scene.player.hurt(damage, scene);
+    scene.hud.pushHud();
+    if (scene.player.hp <= 0) scene.end.lose();
+  }
+
+  private fan(enemy: Enemy, state: DesertAttackState, count: number, spread: number, color: number, radius = 3) {
+    const speed = state.attack === 'quake' ? 135 : state.attack === 'needles' ? 175 : 155;
+    for (let i = 0; i < count; i++) {
+      const angle = state.angle + (count === 1 ? 0 : (i / (count - 1) - .5) * spread);
+      this.shots.push({ x: enemy.x, y: enemy.y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
+        radius, damage: enemy.dmg, until: this.scene.vTime + 2400, color });
+    }
+  }
+
+  updateEnemy(enemy: Enemy, time: number, delta: number): boolean {
+    const attack = ATTACKS[enemy.kind];
+    if (attack === undefined) {
+      if (this.scene.biome === 'desert' && (enemy.kind === 'sand_mite' || enemy.kind === 'boss_scorpion')) {
+        this.walk(enemy, time, delta);
+        return true;
+      }
+      return false;
+    }
+    let entry = this.attacks.get(enemy);
+    if (!entry) {
+      const state = new DesertAttackState();
+      state.pursue(time, 700 + Phaser.Math.Between(0, 600));
+      entry = { state, hint: this.scene.add.graphics().setDepth(12) };
+      this.attacks.set(enemy, entry);
+    }
+    const { state, hint } = entry;
+    const player = this.scene.player;
+    const dx = player.x - enemy.x, dy = player.y - enemy.y;
+    const distance = Math.hypot(dx, dy);
+    const champion = enemy.desertChampion !== null;
+    const range = attack === 'sting' ? 78 : attack === 'slam' ? 115 : attack === 'quake' ? 200
+      : attack === 'charge' || attack === 'lunge' ? 210 : 245 + this.stage * 40;
+
+    if (state.phase === 'pursuit') {
+      hint.clear();
+      if (time >= state.nextAttack && distance < range && this.onScreen(enemy)
+        && (attack === 'ambush' || this.scene.desertTerrain.clear(enemy.x, enemy.y, player.x, player.y))) {
+        const wind = attack === 'sting' ? 650 : attack === 'charge' ? 850 : attack === 'lunge' ? 600
+          : attack === 'slam' || attack === 'quake' ? 1100 : attack === 'ambush' ? 1000 : 800;
+        let targetX = player.x, targetY = player.y;
+        if (attack === 'ambush') {
+          const angle = Math.atan2(dy, dx);
+          const point = this.scene.desertTerrain.safePoint(player.x - Math.cos(angle) * 42, player.y - Math.sin(angle) * 42);
+          targetX = point.x; targetY = point.y;
+        }
+        state.windUp(attack, time, wind - this.stage * 70, targetX, targetY, Math.atan2(dy, dx));
+        enemy.setVelocity(0, 0);
+        enemy.play(`${enemy.dirPrefix()}-atk`);
+        if (attack === 'ambush') enemy.setAlpha(.35);
+      } else {
+        if (this.waiting(enemy, state)) {
+          enemy.setVelocity(0, 0);
+          enemy.lastMovingAt = time; enemy.stuckMsec = 0; enemy.windowStartedAt = time;
+          return true;
+        }
+        this.walk(enemy, time, delta);
+        return true;
+      }
+    }
+
+    if (state.phase === 'windup') {
+      hint.clear().lineStyle(2, 0xe7aa58, .85).fillStyle(0xd58e41, .14);
+      const radius = attack === 'ambush' ? 56 : attack === 'slam' ? 78 : attack === 'quake' ? 108 : 28;
+      if (attack === 'ambush' || attack === 'slam' || attack === 'quake') {
+        const x = attack === 'ambush' ? state.x : enemy.x, y = attack === 'ambush' ? state.y : enemy.y;
+        hint.fillCircle(x, y, radius).strokeCircle(x, y, radius);
+      } else {
+        const length = attack === 'sting' ? 90 : attack === 'charge' || attack === 'lunge' ? 150 : 100;
+        hint.lineBetween(enemy.x, enemy.y, enemy.x + Math.cos(state.angle) * length, enemy.y + Math.sin(state.angle) * length);
+        hint.strokeCircle(enemy.x, enemy.y, 22);
+      }
+      if (attack === 'lunge') this.moveVector(enemy, -Math.sin(state.angle) * 45, Math.cos(state.angle) * 45, delta);
+      else enemy.setVelocity(0, 0);
+      if (time < state.until) return true;
+      hint.clear();
+      state.strike(time, attack === 'charge' ? 650 : attack === 'lunge' ? 380 : attack === 'needles' ? 350 : 180);
+      if (attack === 'ambush') {
+        const body = enemy.body as Phaser.Physics.Arcade.Body;
+        enemy.setAlpha(1);
+        if (!this.scene.desertTerrain.clear(state.x, state.y, state.x, state.y, body.width / 2, body.height / 2)) {
+          state.recover(time);
+          return true;
+        }
+        enemy.setPosition(enemy.x + state.x - body.center.x, enemy.y + state.y - body.center.y);
+        (enemy.body as Phaser.Physics.Arcade.Body).updateFromGameObject();
+      }
+      if (attack === 'needles') enemy.play(`${enemy.dirPrefix()}-hop`);
+      if (attack === 'solar') this.fan(enemy, state, 3 + this.stage * 2, .65 + this.stage * .25, 0xffce6a, 5);
+      if (attack === 'quake') this.fan(enemy, state, champion ? 5 : 3, 1.2, 0xc6a37b, 9);
+      if (attack === 'slam' && this.stage === 2) this.fan(enemy, state, 3, .6, 0xd7b783, 7);
+    }
+
+    if (state.phase === 'active') {
+      if (attack === 'ambush' || attack === 'slam' || attack === 'quake') {
+        const radius = attack === 'ambush' ? 56 : attack === 'slam' ? 78 : 108;
+        const x = attack === 'ambush' ? state.x : enemy.x, y = attack === 'ambush' ? state.y : enemy.y;
+        hint.clear().lineStyle(3, 0xf2c47c, .8).fillStyle(0xeab477, .15).fillCircle(x, y, radius).strokeCircle(x, y, radius);
+      }
+      if (attack === 'charge' || attack === 'lunge') {
+        const speed = attack === 'charge' ? (champion ? 145 : 190) : 205;
+        this.moveVector(enemy, Math.cos(state.angle) * speed, Math.sin(state.angle) * speed, delta);
+      } else if (attack === 'needles') {
+        this.moveVector(enemy, Math.cos(state.angle) * 80, Math.sin(state.angle) * 80, delta);
+      } else enemy.setVelocity(0, 0);
+      const px = player.x, py = player.y;
+      const body = player.body as Phaser.Physics.Arcade.Body;
+      const playerRadius = Math.max(body.width, body.height) / 2;
+      const hit = attack === 'sting'
+        ? segmentDistance(px, py, enemy.x, enemy.y, enemy.x + Math.cos(state.angle) * 90, enemy.y + Math.sin(state.angle) * 90) < 14 + playerRadius
+        : attack === 'slam' || attack === 'ambush' || attack === 'quake'
+          ? Math.hypot(px - (attack === 'ambush' ? state.x : enemy.x), py - (attack === 'ambush' ? state.y : enemy.y)) < (attack === 'quake' ? 108 : attack === 'slam' ? 78 : 56) + playerRadius
+          : attack === 'charge' || attack === 'lunge' ? Math.hypot(px - enemy.x, py - enemy.y) < 23 + playerRadius : false;
+      if (hit && !state.hit && this.scene.desertTerrain.clear(enemy.x, enemy.y, px, py)) {
+        this.hurt(enemy.dmg); state.recordHit();
+      }
+      if (time < state.until) return true;
+      if (attack === 'needles') this.fan(enemy, state, champion ? 7 : 3 + this.stage, champion ? 1.8 : .75, 0xc7d29b);
+      hint.clear();
+      state.recover(time);
+      enemy.setVelocity(0, 0);
+    }
+
+    if (state.phase === 'recovery' && time >= state.until) {
+      state.pursue(time, (champion ? 1900 : 2600) - this.stage * 150);
+      enemy.play(`${enemy.dirPrefix()}-move`);
+    }
+    return true;
+  }
+
+  private moveVector(enemy: Enemy, vx: number, vy: number, delta: number) {
+    const body = enemy.body as Phaser.Physics.Arcade.Body;
+    const dt = delta / 1000;
+    if (this.scene.desertTerrain.clear(body.center.x, body.center.y, body.center.x + vx * dt, body.center.y + vy * dt, body.width / 2, body.height / 2)) enemy.setVelocity(vx, vy);
+    else enemy.setVelocity(0, 0);
+  }
+
+  private walk(enemy: Enemy, time: number, delta: number) {
+    let vx: number, vy: number;
+    if (enemy.flying) {
+      const dx = this.scene.player.x - enemy.x, dy = this.scene.player.y - enemy.y, d = Math.hypot(dx, dy) || 1;
+      vx = dx / d * enemy.speed; vy = dy / d * enemy.speed;
+    } else {
+      const velocity = this.scene.desertTerrain.velocity(enemy, time, delta);
+      vx = velocity.x; vy = velocity.y;
+      // Later wraiths use quicksand as a staging point while their next ambush charges.
+      if (enemy.kind === 'sand_wraith' && this.stage > 0 && time < this.attacks.get(enemy)!.state.nextAttack) {
+        const tx = Math.floor(enemy.x / CFG.tile), ty = Math.floor(enemy.y / CFG.tile);
+        let best = Infinity;
+        for (let y = ty - 5; y <= ty + 5; y++) for (let x = tx - 5; x <= tx + 5; x++) {
+          if (gridGet(this.scene.grid, x, y) !== 8) continue;
+          const wx = (x + .5) * CFG.tile, wy = (y + .5) * CFG.tile;
+          const d = Math.hypot(wx - enemy.x, wy - enemy.y);
+          if (d >= best || !this.scene.desertTerrain.clear(enemy.x, enemy.y, wx, wy, 12)) continue;
+          best = d; vx = d < 4 ? 0 : (wx - enemy.x) / d * enemy.speed; vy = d < 4 ? 0 : (wy - enemy.y) / d * enemy.speed;
+        }
+        if (vx === 0 && vy === 0) {
+          enemy.lastMovingAt = time; enemy.stuckMsec = 0; enemy.windowStartedAt = time;
+        }
+      }
+    }
+    enemy.setVelocity(vx, vy);
+    if (enemy.rotates) enemy.rotateToward(vx, vy);
+    else enemy.setFlipX(this.scene.player.x < enemy.x);
+    const move = `${enemy.dirPrefix()}-move`;
+    if (enemy.anims.currentAnim?.key !== move) enemy.play(move);
+  }
+
+  update(time: number, delta: number) {
+    for (const [enemy, entry] of this.attacks) {
+      if (!enemy.active || enemy.dying) { entry.hint.destroy(); this.attacks.delete(enemy); }
+    }
+    this.shotArt.clear();
+    const player = this.scene.player.body as Phaser.Physics.Arcade.Body;
+    const radius = Math.max(player.width, player.height) / 2;
+    for (let i = this.shots.length - 1; i >= 0; i--) {
+      const shot = this.shots[i], x = shot.x + shot.vx * delta / 1000, y = shot.y + shot.vy * delta / 1000;
+      const clear = this.scene.desertTerrain.clear(shot.x, shot.y, x, y, shot.radius);
+      const hit = clear && segmentDistance(player.center.x, player.center.y, shot.x, shot.y, x, y) < radius + shot.radius;
+      if (time >= shot.until || !clear || hit) {
+        if (hit) this.hurt(shot.damage);
+        this.shots.splice(i, 1); continue;
+      }
+      shot.x = x; shot.y = y;
+      this.shotArt.lineStyle(shot.radius * 1.1, shot.color, .9)
+        .lineBetween(x, y, x - shot.vx * .045, y - shot.vy * .045);
+      this.shotArt.fillStyle(shot.color).fillCircle(x, y, shot.radius);
+    }
+  }
+
+  destroy() {
+    for (const { hint } of this.attacks.values()) hint.destroy();
+    this.attacks.clear(); this.shots = []; this.shotArt.destroy();
+  }
+}

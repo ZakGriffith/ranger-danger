@@ -9,6 +9,7 @@ import { FOREST_BEAR_ART } from '../assets/art/forestEnemies/bear';
 import { registerForestAnimations } from '../assets/art/forestEnemies/textures';
 import { registerInfectedAnimations } from '../assets/art/infectedEnemies/textures';
 import { BLOB_SPRITE_SCALE } from '../assets/art/infectedBlob';
+import { registerDesertEnemyAnimations } from '../assets/art/desertEnemies';
 import { registerCastleEnemyAnimations } from '../assets/art/castleEnemies/textures';
 import { registerRiverEnemyAnimations, RIVER_FLIER_ART } from '../assets/art/riverEnemies/textures';
 import { registerGaleclawAnimations } from '../assets/art/riverEnemies/griffin';
@@ -227,6 +228,7 @@ export class DebugGalleryScene extends Phaser.Scene {
     registerForestAnimations(this);
     registerInfectedAnimations(this);
     registerCastleEnemyAnimations(this);
+    registerDesertEnemyAnimations(this);
     registerRiverEnemyAnimations(this);
     registerGaleclawAnimations(this);
     registerRangerGalleryArt(this);

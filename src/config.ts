@@ -87,7 +87,8 @@ export const CFG = {
     dune_strider:    { hp: 26, speed: 88,  dmg: 7,  coin: 1, color: 0xd0a45a },
     sand_wraith:     { hp: 42, speed: 42,  dmg: 12, coin: 2, color: 0xb8a070 },
     temple_guardian: { hp: 58, speed: 32,  dmg: 14, coin: 3, color: 0xb89052 },
-    sun_mote:        { hp: 18, speed: 60,  dmg: 6,  coin: 2, color: 0xffd45a }
+    sun_mote:        { hp: 18, speed: 60,  dmg: 6,  coin: 2, color: 0xffd45a },
+    dune_behemoth:   { hp: 110, speed: 28, dmg: 16, coin: 3, color: 0xa59065 }
   },
 
   coin: { magnetRange: 90, magnetSpeed: 420 },
@@ -215,18 +216,12 @@ export const CFG = {
   desert: {
     cactusDmg: 4,
     cactusDmgRate: 650,
-    quicksandSlowFactor: 0.38,
-    quicksandDelay: 3000,
-    quicksandDmg: 4,
-    quicksandDmgRate: 800,
     clusterMin: 2,
     clusterMax: 4,
     clusterSpread: 28,
     mitePackSize: 5,
     mitePackCooldownMin: 6500,
     mitePackCooldownMax: 11000,
-    sunMoteRange: 330,
-    sunMoteFireRate: 2300,
     sunBoltSpeed: 190,
     sunBoltDmg: 7,
     sunBoltLifetime: 3200,

@@ -1,4 +1,7 @@
 import { GroundNavigationSystem } from '../systems/GroundNavigationSystem';
+import { DesertTerrainSystem } from '../systems/DesertTerrainSystem';
+import { DesertCombatSystem } from '../systems/DesertCombatSystem';
+import { DesertEncounterSystem } from '../systems/DesertEncounterSystem';
 import { CastleSystem } from '../systems/CastleSystem';
 import { CastleNavigationSystem } from '../systems/CastleNavigationSystem';
 import Phaser from 'phaser';
@@ -237,8 +240,6 @@ export class GameScene extends Phaser.Scene {
   templeBlockSprites: Phaser.GameObjects.GameObject[] = [];
   templeChunksGenerated = new Set<string>();
   nextCactusDmgAt = 0;
-  quicksandEnteredAt = 0;
-  nextQuicksandDmgAt = 0;
   riverChunksGenerated = new Set<string>();
   riverSquiggles: { sprite: Phaser.GameObjects.Image; kind: number; age: number; life: number; dx: number; dy: number; speed: number; phase: number; lane: number }[] = [];
   riverViewSamples: { list: number[]; at: number; cx: number; cy: number } = { list: [], at: -1e9, cx: 0, cy: 0 };
@@ -320,8 +321,6 @@ export class GameScene extends Phaser.Scene {
     this.templeBlockSprites = [];
     this.templeChunksGenerated = new Set();
     this.nextCactusDmgAt = 0;
-    this.quicksandEnteredAt = 0;
-    this.nextQuicksandDmgAt = 0;
     this.riverChunksGenerated = new Set();
     this.riverSquiggles = [];
     this.squiggleTimer = 0;
@@ -422,6 +421,9 @@ export class GameScene extends Phaser.Scene {
     this.castle = new CastleSystem(this);
     this.groundNavigation = new GroundNavigationSystem(this);
     this.castleNavigation = new CastleNavigationSystem(this);
+    this.desertTerrain = new DesertTerrainSystem(this);
+    this.desertCombat = new DesertCombatSystem(this);
+    this.desertEncounters = new DesertEncounterSystem(this);
     this.hud = new HudSystem(this);
     this.towerSelect = new TowerPanelSystem(this);
     this.build = new BuildSystem(this);
@@ -546,7 +548,7 @@ export class GameScene extends Phaser.Scene {
       this.generatedChunks.forEach(key => {
         const [cx, cy] = key.split(',').map(Number);
         this.chunkSystem.placeCactusInChunk(cx, cy);
-        if (this.levelId === 7) this.chunkSystem.placeQuicksandInChunk(cx, cy);
+        this.chunkSystem.placeQuicksandInChunk(cx, cy);
         if (this.levelId === 8) this.chunkSystem.placeTempleBlocksInChunk(cx, cy);
       });
     }
@@ -556,6 +558,7 @@ export class GameScene extends Phaser.Scene {
     this.physics.add.collider(this.player, this.wallGroup);
     this.physics.add.collider(this.player, this.towerGroup);
     this.physics.add.collider(this.player, this.gapBlockers);
+    this.physics.add.collider(this.player, this.desertTerrain.playerBlockers);
     this.physics.add.collider(this.enemies, this.wallGroup, (e, w) => this.enemyBoss.enemyHitsWall(e as Enemy, w as Wall), (_e, _w) => !((_e as Enemy).flying));
     this.physics.add.collider(this.enemies, this.towerGroup, (e, t) => this.enemyBoss.enemyHitsTower(e as Enemy, t as Tower), (_e, _t) => !((_e as Enemy).flying));
     this.physics.add.collider(this.enemies, this.gapBlockers, undefined, (e) => !((e as Enemy).flying));
@@ -890,6 +893,9 @@ export class GameScene extends Phaser.Scene {
   castle!: CastleSystem;
   groundNavigation!: GroundNavigationSystem;
   castleNavigation!: CastleNavigationSystem;
+  desertTerrain!: DesertTerrainSystem;
+  desertCombat!: DesertCombatSystem;
+  desertEncounters!: DesertEncounterSystem;
   hud!: HudSystem;
   towerSelect!: TowerPanelSystem;
   build!: BuildSystem;
@@ -993,6 +999,8 @@ export class GameScene extends Phaser.Scene {
     this.infectedBlobs.update(vd);
     if (this.endState.dying) return;
     this.enemyBoss.updateEnemies(time, vd);
+    this.desertCombat.update(time, vd);
+    this.desertEncounters.update();
     if (this.biome === 'desert') this.updateDesertEnemyHazards(time);
     this.enemyBoss.updateBoss(time);
     this.enemyBoss.updateGasClouds(time);
@@ -1025,23 +1033,6 @@ export class GameScene extends Phaser.Scene {
       if (!e.active || e.dying || e.flying) continue;
       const tx = Math.floor(e.x / CFG.tile);
       const ty = Math.floor(e.y / CFG.tile);
-      const tile = gridGet(this.grid, tx, ty);
-      if (tile === 8 && e.body) {
-        const body = e.body as Phaser.Physics.Arcade.Body;
-        body.velocity.x *= CFG.desert.quicksandSlowFactor;
-        body.velocity.y *= CFG.desert.quicksandSlowFactor;
-        const ee = e as any;
-        if (ee._quicksandEnteredAt === undefined) ee._quicksandEnteredAt = time;
-        if (time - ee._quicksandEnteredAt >= CFG.desert.quicksandDelay && time >= (ee._quicksandDmgAt ?? 0)) {
-          ee._quicksandDmgAt = time + CFG.desert.quicksandDmgRate;
-          e.hurt(CFG.desert.quicksandDmg);
-          this.recordEnvironmentEnemyKill(e);
-        }
-      } else {
-        const ee = e as any;
-        ee._quicksandEnteredAt = undefined;
-        ee._quicksandDmgAt = 0;
-      }
       let touchingCactus = false;
       for (let dy = -1; dy <= 1 && !touchingCactus; dy++) {
         for (let dx = -1; dx <= 1 && !touchingCactus; dx++) {
@@ -1090,7 +1081,6 @@ export class GameScene extends Phaser.Scene {
 
     const playerTx = Math.floor(this.player.x / CFG.tile);
     const playerTy = Math.floor(this.player.y / CFG.tile);
-    const playerTile = gridGet(this.grid, playerTx, playerTy);
 
     let touchingCactus = false;
     if (this.biome === 'desert') {
@@ -1114,27 +1104,12 @@ export class GameScene extends Phaser.Scene {
       }
     }
 
-    const onQuicksand = playerTile === 8;
-    if (onQuicksand) {
-      if (this.quicksandEnteredAt === 0) this.quicksandEnteredAt = time;
-      if (time - this.quicksandEnteredAt >= CFG.desert.quicksandDelay && time >= this.nextQuicksandDmgAt) {
-        this.nextQuicksandDmgAt = time + CFG.desert.quicksandDmgRate;
-        this.player.hurt(CFG.desert.quicksandDmg, this);
-        this.hud.pushHud();
-        if (this.player.hp <= 0) this.end.lose();
-      }
-    } else {
-      this.quicksandEnteredAt = 0;
-      this.nextQuicksandDmgAt = 0;
-    }
-    const speedMult = onQuicksand ? CFG.desert.quicksandSlowFactor : 1;
-
     const moving = vx !== 0 || vy !== 0;
     if (moving) {
       const len = Math.hypot(vx, vy);
       vx /= len; vy /= len;
       const runMult = this.playerUpgrades.multiplier('runSpeed');
-      this.player.setVelocity(vx * CFG.player.speed * speedMult * runMult, vy * CFG.player.speed * speedMult * runMult);
+      this.player.setVelocity(vx * CFG.player.speed * runMult, vy * CFG.player.speed * runMult);
     } else {
       this.player.setVelocity(0, 0);
     }
@@ -1165,6 +1140,8 @@ export class GameScene extends Phaser.Scene {
 
   shutdown() {
     this.enemyDeaths.destroy();
+    this.desertCombat.destroy();
+    this.desertEncounters.destroy();
     this.toadPoison.destroy();
     this.infectedBlobs.destroy();
     SFX.stopBgm();
