@@ -58,6 +58,23 @@ export const DIFFICULTY_LABELS: Record<Difficulty, string> = {
   easy: 'Easy', medium: 'Medium', hard: 'Hard', oneHP: '1 HP', endless: 'Endless'
 };
 
+export const BIOME_LABELS: Record<Biome, string> = {
+  grasslands: 'Grasslands', forest: 'Forest', infected: 'Infected', river: 'Riverlands',
+  castle: 'Castle', desert: 'Desert', tundra: 'Tundra', volcanic: 'Volcanic',
+};
+
+/** One line of the ranger's notes per biome, read on the loading screen. */
+export const BIOME_NOTES: Record<Biome, string> = {
+  grasslands: 'Open grass and a few stands of trees. The trails come in from every side.',
+  forest: 'Deep woods and narrow cuts between the trunks. Watch the gaps.',
+  infected: 'Blighted ground. What grows here does not stay down.',
+  river: 'Water splits the field. Hold the fords and keep the crossings walled.',
+  castle: 'Old stone and a maze of walls. Something large lives inside.',
+  desert: 'Sand, heat and buried things. Nothing here is as empty as it looks.',
+  tundra: 'Ice and silence. Footing is poor and help is far away.',
+  volcanic: 'Ash and fire. The last stand.',
+};
+
 export const MEDAL_COLORS: Record<Difficulty, { label: string; fill: number; hex: string }> = {
   easy:    { label: 'Bronze',  fill: 0xc47a3e, hex: '#c47a3e' },
   medium:  { label: 'Silver',  fill: 0xc8d0d8, hex: '#c8d0d8' },

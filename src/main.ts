@@ -135,8 +135,7 @@ function start() {
   // Hide overlay once GameScene is ready (after "Generating world..." from level select)
   getEvents(game.events).on('game-ready', () => {
     overlay.classList.add('hidden');
-    const landing = document.getElementById('landingPanel');
-    if (landing) landing.classList.remove('loading');
+    overlay.classList.remove('loading');
   });
 
   // Load meta-progression state (player XP / level / unlocks) once at

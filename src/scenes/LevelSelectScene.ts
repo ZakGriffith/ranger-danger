@@ -5,7 +5,7 @@ import { CFG } from '../config';
 import { SFX } from '../audio/sfx';
 import { computeViewport } from '../viewport';
 import {
-  LEVELS, LevelDef, Difficulty, DIFFICULTY_ORDER, DIFFICULTY_LABELS,
+  LEVELS, LevelDef, Difficulty, DIFFICULTY_ORDER, DIFFICULTY_LABELS, BIOME_LABELS, BIOME_NOTES,
   MEDAL_COLORS, BIOME_COLORS, loadMedals, totalMedals, isLevelUnlocked, MedalStore
 } from '../levels';
 import { isTutorialNeeded, markTutorialDone } from './TutorialScene';
@@ -23,6 +23,7 @@ import {
  *  so it survives reloads. Not exposed in the production build path; the
  *  checkbox is just a small label on the map. */
 const TEST_UNLOCK_KEY = 'td_test_unlock_all';
+const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII', 'XIII', 'XIV', 'XV', 'XVI'];
 
 function loadTestUnlock(): boolean {
   try { return localStorage.getItem(TEST_UNLOCK_KEY) === 'true'; }
@@ -845,11 +846,15 @@ export class LevelSelectScene extends Phaser.Scene {
       requestAnimationFrame(tick);
     }
 
-    // Show the "Generating world..." loading overlay
     const overlay = document.getElementById('overlay');
-    const landing = document.getElementById('landingPanel');
-    if (overlay && landing) {
-      landing.classList.add('loading');
+    if (overlay) {
+      const lvl = this.selectedLevel;
+      const setText = (id: string, text: string) => { const el = document.getElementById(id); if (el) el.textContent = text; };
+      setText('loadEntry', `Field journal \u00b7 Entry ${ROMAN[lvl.id - 1] ?? String(lvl.id)}`);
+      setText('loadName', lvl.name);
+      setText('loadSub', `${DIFFICULTY_LABELS[this.selectedDiff]} \u00b7 ${BIOME_LABELS[lvl.biome]}`);
+      setText('loadNotes', BIOME_NOTES[lvl.biome]);
+      overlay.classList.add('loading');
       overlay.classList.remove('hidden');
     }
 

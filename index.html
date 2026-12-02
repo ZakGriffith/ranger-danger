@@ -188,22 +188,83 @@
       /* ---- Footer ---- */
       .footer { margin-top:10px; font-size:11px; color:rgba(43,29,18,0.55); }
 
-      /* ---- Loading state ---- */
-      .scroll:has(.landing.loading) { display:flex; align-items:center; justify-content:center; }
-      .landing.loading > *:not(.loader):not(.title) { display:none; }
-      .landing.loading .title { margin-bottom:20px; }
-      .loader { display:none; text-align:center; }
-      .landing.loading .loader { display:block; }
-      .loader-spinner {
-        width:36px; height:36px;
-        border:3px solid rgba(43,29,18,0.2);
-        border-top-color:#8c2a22;
-        border-radius:50%;
-        margin:16px auto 0;
-        animation:spin 0.8s linear infinite;
+      /* ---- Loading state: the ranger's field journal, same book as the in-game menus ---- */
+      #overlay.loading .scroll { display:none; }
+      #overlay.loading .journal { display:block; }
+      .journal {
+        display:none;
+        position:relative;
+        width:min(560px, 100%);
+        margin:16px;
+        padding:7px 10px 11px 20px;
+        border:1.5px solid #2c3525;
+        border-radius:7px;
+        background:
+          repeating-linear-gradient(180deg, rgba(255,255,232,0.035) 0 0.5px, transparent 0.5px 3px),
+          repeating-linear-gradient(90deg, rgba(0,0,0,0.035) 0 0.5px, transparent 0.5px 4px),
+          linear-gradient(#62704c, #39452f);
+        box-shadow:4px 6px 0 rgba(0,0,0,0.45);
+        text-align:left;
       }
-      @keyframes spin { to { transform:rotate(360deg); } }
-      .load-text { color:#8c2a22; font-weight:700; font-size:13px; margin-top:12px; letter-spacing:2px; text-transform:uppercase; }
+      .journal-spine {
+        position:absolute; left:0; top:0; bottom:0; width:15px;
+        border-radius:6px 0 0 6px;
+        background:linear-gradient(#65513a, #3d3025);
+        box-shadow:inset -3px 0 0 rgba(0,0,0,0.18);
+      }
+      .journal-spine:after {
+        content:""; position:absolute; left:4.5px; top:8px; bottom:8px;
+        border-left:1px dashed #9d8762;
+      }
+      .journal-page {
+        position:relative;
+        min-height:380px;
+        padding:34px 36px 24px 40px;
+        display:flex; flex-direction:column;
+        border:1px solid #d5c9a9;
+        border-radius:4px;
+        background:linear-gradient(#fbf6e6, #eee6cf);
+        box-shadow:0 1px 0 #e0d8c0, 0 2px 0 #b7ab8c;
+        color:#302d24;
+      }
+      .journal-page:before {
+        content:""; position:absolute; inset:0; width:18px; border-radius:4px 0 0 4px; pointer-events:none;
+        background:linear-gradient(90deg, rgba(83,69,40,0.12), rgba(83,69,40,0));
+      }
+      .journal-ribbon {
+        position:absolute; right:35px; top:-1px; width:12px; height:18px;
+        background:#753f3d;
+        clip-path:polygon(0 0, 100% 0, 100% 100%, 50% 78%, 0 100%);
+      }
+      .journal-ribbon:after {
+        content:""; position:absolute; left:2.5px; top:1px; height:11px;
+        border-left:0.7px solid rgba(255,231,196,0.22);
+      }
+      .journal-sans { font-family:system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
+      .journal-entry { font-size:11px; font-weight:650; letter-spacing:0.14em; text-transform:uppercase; color:#807760; }
+      .journal-name {
+        margin:6px 0 0;
+        font-family:Georgia, 'Times New Roman', serif; font-weight:400;
+        font-size:clamp(34px, 4vw, 44px); line-height:1.1;
+        letter-spacing:0.5px; text-transform:uppercase; color:#302d24;
+      }
+      .journal-sub { margin:8px 0 18px; font-size:12px; letter-spacing:0.12em; text-transform:uppercase; color:#807760; }
+      .journal-rule { height:1px; background:#cfc3a6; }
+      .journal-notes { margin:22px 0 0; font:italic 17px/1.4 Georgia, serif; color:#807760; }
+      .journal-status { margin:30px 0 10px; font-size:12px; font-weight:700; letter-spacing:0.1em; text-transform:uppercase; color:#435c3c; }
+      .journal-progress { position:relative; height:8px; border-radius:4px; background:#dbd4be; overflow:hidden; }
+      .journal-progress:after {
+        content:""; position:absolute; top:0; bottom:0; width:38%; border-radius:4px;
+        background:linear-gradient(#738453, #4a633e);
+        animation:sweep 1.4s ease-in-out infinite;
+      }
+      @keyframes sweep { from { left:-38%; } to { left:100%; } }
+      .journal-folio { margin-top:auto; padding-top:26px; display:flex; justify-content:space-between; gap:12px; font:italic 12px Georgia, serif; color:#9c8f75; }
+      .journal-folio .journal-sans { font-style:normal; font-size:10px; letter-spacing:0.12em; }
+      @media (max-width: 480px) {
+        .journal-page { padding:26px 22px 20px 28px; min-height:0; }
+        .journal-notes { font-size:15px; }
+      }
 
       /* ---- Short viewports: tighten the stack so the sheet still holds it ---- */
       @media (min-width: 761px) and (max-height: 800px) {
@@ -298,11 +359,21 @@
           </a>
 
           <p class="footer">&copy; Ranger Danger</p>
+        </div>
+      </div>
 
-          <div class="loader">
-            <div class="load-text">Generating world...</div>
-            <div class="loader-spinner"></div>
-          </div>
+      <div class="journal" id="loadingPanel" aria-live="polite">
+        <div class="journal-spine"></div>
+        <div class="journal-page">
+          <span class="journal-ribbon"></span>
+          <div class="journal-sans journal-entry" id="loadEntry">Field journal</div>
+          <h2 class="journal-name" id="loadName">Meadow</h2>
+          <div class="journal-sans journal-sub" id="loadSub">Grasslands</div>
+          <div class="journal-rule"></div>
+          <p class="journal-notes" id="loadNotes"></p>
+          <div class="journal-sans journal-status">Generating world</div>
+          <div class="journal-progress"></div>
+          <div class="journal-folio"><span>Fortune favors the prepared.</span><span class="journal-sans">Ranger Danger</span></div>
         </div>
       </div>
     </div>
