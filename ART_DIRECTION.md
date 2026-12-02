@@ -42,3 +42,7 @@ The repainted Desert roster was approved for the Desert levels. The Fungal Brute
 The user selected **A, Illustrated Field Journal**, from `scripts/journal-menu-study/` for the game menus. Keep olive cloth binding, a leather spine, clean ivory pages, a small burgundy ribbon, Georgia titles, and readable sans-serif labels. Use forest green primary actions, pale green selected rows, and restrained bronze achievement marks; avoid stained parchment, repeated wax seals, and heavy double borders.
 
 The shared implementation is `src/assets/art/menuChrome.ts`, used by mission, profile, pause, controls, upgrade, tower, results, and tutorial panels. Sample menu textures smoothly even though gameplay sprites use nearest-neighbor filtering. Compact action buttons omit navigation arrows to preserve label space.
+
+## In-game HUD — ranger equipment
+
+The user rejected large ivory HUD panels and approved the second equipment study in `scripts/journal-hud-study/`. Preserve the compact gameplay layout with dark olive and leather plates, fine brass bevels, ivory key tags, and prominent illustrated tower icons. Keep labels readable against the world with warm cream text and a dark halo. Wave segments, health, coins, speed, selected build items, and locked items must retain their live behavior. Journal parchment remains the menu treatment. HUD art lives in `src/assets/art/equipmentChrome.ts`.
