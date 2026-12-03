@@ -82,12 +82,12 @@ export function drawHotbarIconCanvas(kind: HotbarIcon, px: number, sf: number): 
   if (kind === 'arrow') {
     b.translate(40 * D, 88 * D);
     b.save(); b.scale(0.4 * D, 0.4 * D); drawArrowTowerBase(b, 0); b.restore();
-    b.translate(0, -33.6 * D); b.scale(0.4 * D, 0.4 * D); drawArrowTowerArcher(b, 0, -Math.PI / 2, 0, 0);
+    b.translate(0, -33.6 * D); b.scale(0.4 * D, 0.4 * D); drawArrowTowerArcher(b, 0, 0, 0, 0);
   } else if (kind === 'cannon') {
     b.translate(40 * D, 90 * D); b.scale(0.4 * D, 0.4 * D);
     drawFoundryBase(b, 0);
     b.translate(0, CANNON_TOWER_DECK_Y); b.scale(CANNON_TOWER_WEAPON_SIZE_MULTIPLIER, CANNON_TOWER_WEAPON_SIZE_MULTIPLIER);
-    drawCannonTowerGun(b, 0, -Math.PI / 2, 0);
+    drawCannonTowerGun(b, 0, 0, 0);
   } else {
     b.scale(D, D); b.translate(40 - WALL_TEXTURE_SIZE / 2 + (WALL_TEXTURE_SIZE - CFG.tile) / 2, 50 - WALL_TEXTURE_SIZE / 2 + (WALL_TEXTURE_SIZE - CFG.tile) / 2);
     drawFieldstoneWall(b, 0, false);
@@ -98,10 +98,11 @@ export function drawHotbarIconCanvas(kind: HotbarIcon, px: number, sf: number): 
     if (d[(y * big.width + x) * 4 + 3] > 8) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
   }
   const bw = x1 - x0 + 1, bh = y1 - y0 + 1;
-  const fit = (kind === 'wall' ? 0.78 : 1.08) * px / Math.max(bw, bh);
+  const contentSize = kind === 'wall' ? px * 0.78 : px - 6;
+  const fit = contentSize / Math.max(bw, bh);
   const [c, ctx] = canvasOf(px * sf, px * sf);
   ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
   const dw = bw * fit * sf, dh = bh * fit * sf;
-  ctx.drawImage(big, x0, y0, bw, bh, (px * sf - dw) / 2, (px * sf - dh) / 2 + (kind === 'wall' ? 0 : 2 * sf), dw, dh);
+  ctx.drawImage(big, x0, y0, bw, bh, (px * sf - dw) / 2, (px * sf - dh) / 2 + (kind === 'wall' ? 0 : -sf), dw, dh);
   return c;
 }
