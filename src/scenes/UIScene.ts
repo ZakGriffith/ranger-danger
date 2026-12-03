@@ -6,6 +6,7 @@ import { saveMedal, LEVELS } from '../levels';
 import { SFX } from '../audio/sfx';
 import { VirtualJoystick } from '../ui/VirtualJoystick';
 import { UpgradePanel } from '../ui/UpgradePanel';
+import { CharacterXpTooltip } from '../ui/CharacterXpTooltip';
 import { loadEndlessBest, saveEndlessBest, RunStatsSnapshot } from '../state/RunStats';
 import type { Boss } from '../entities/Boss';
 import type { Tower } from '../entities/Tower';
@@ -33,6 +34,8 @@ type TwoBossProgressNode =
 
 export class UIScene extends Phaser.Scene {
   hpBarGfx!: Phaser.GameObjects.Graphics;
+  private xpBarGfx!: Phaser.GameObjects.Graphics;
+  private xpTooltip!: CharacterXpTooltip;
   private hpBarX = 0; private hpBarY = 0; private hpBarW = 0; private hpBarH = 0;
   nameText!: Phaser.GameObjects.Text;
   private healthValueText!: Phaser.GameObjects.Text;
@@ -82,6 +85,7 @@ export class UIScene extends Phaser.Scene {
    *  speed hotbar slot, the SPACE keybind, and the new `5` keybind. */
   private speedLocked = false;
   private speedLockOverlay: Phaser.GameObjects.Graphics | null = null;
+  private readonly onXpGained = () => this.updateCharacterProgress();
   private readonly onHud = (s: HudState) => this.updateHud(s);
   private readonly onGameEnd = (s: GameEndState) => this.showEnd(s);
   private readonly onBossSpawn = (s: BossSpawnPayload) => this.showBossBar(s);
@@ -288,9 +292,9 @@ export class UIScene extends Phaser.Scene {
 
     const healthX = this.p(this.isMobile ? 12 : 28);
     const healthW = this.isMobile ? 135 : 160;
-    this.add.image(healthX + this.p(healthW / 2), T + this.p(20),
-      this.canvasTexture(`hud_health_${healthW}`, () => drawEquipmentPaneCanvas(healthW + 20, 58, this.sf, EQUIPMENT.panel)))
-      .setDisplaySize(this.p(healthW + 24), this.p(62));
+    this.add.image(healthX + this.p(healthW / 2), T + this.p(22),
+      this.canvasTexture(`hud_health_${healthW}`, () => drawEquipmentPaneCanvas(healthW + 20, 62, this.sf, EQUIPMENT.panel)))
+      .setDisplaySize(this.p(healthW + 24), this.p(66));
     this.nameText = this.add.text(healthX, T, '', this.hudText(13, EQUIPMENT.cream));
     this.rankText = this.add.text(healthX + this.p(healthW), T + this.p(7), '', this.hudText(7, EQUIPMENT.muted, { fontFamily: 'system-ui, sans-serif', fontStyle: 'normal' })).setOrigin(1, 0.5);
     this.hpBarX = healthX;
@@ -298,8 +302,12 @@ export class UIScene extends Phaser.Scene {
     this.hpBarW = this.p(healthW);
     this.hpBarH = this.p(9);
     this.hpBarGfx = this.add.graphics();
-    this.add.text(healthX, T + this.p(37), 'Health', this.hudText(7.5, EQUIPMENT.muted, { fontFamily: 'system-ui, sans-serif', fontStyle: 'normal' }));
-    this.healthValueText = this.add.text(healthX + this.p(healthW), T + this.p(37), '', this.hudText(7.5, EQUIPMENT.cream, { fontFamily: 'system-ui, sans-serif' })).setOrigin(1, 0);
+    this.xpBarGfx = this.add.graphics();
+    this.xpTooltip = new CharacterXpTooltip(this, {
+      x: this.hpBarX, y: this.hpBarY + this.hpBarH + this.p(2), width: this.hpBarW, tooltipY: T + this.p(56),
+    });
+    this.add.text(healthX, T + this.p(41), 'Health', this.hudText(7.5, EQUIPMENT.muted, { fontFamily: 'system-ui, sans-serif', fontStyle: 'normal' }));
+    this.healthValueText = this.add.text(healthX + this.p(healthW), T + this.p(41), '', this.hudText(7.5, EQUIPMENT.cream, { fontFamily: 'system-ui, sans-serif' })).setOrigin(1, 0);
     const isPortraitMobile = this.isMobile && H > W;
 
     // Top-right purse: an equipment pane with the coin at its left and the sum
@@ -518,6 +526,7 @@ export class UIScene extends Phaser.Scene {
     getEvents(this.game.events).on('build-error', this.onBuildError);
     getEvents(this.game.events).on('build-mode', this.onBuildMode);
     getEvents(this.game.events).on('level-up', this.onLevelUp);
+    getEvents(this.game.events).on('xp-gained', this.onXpGained);
 
     // Recover the end-panel after a UI restart (e.g. mid-rotation): if the
     // game already ended and we missed the live event, replay it now.
@@ -918,10 +927,18 @@ export class UIScene extends Phaser.Scene {
     this.progressNodes[index].setTexture(this.progressTexture(color));
   }
 
+  private updateCharacterProgress() {
+    const progress = getRegistry(this.game).get('playerProgress');
+    this.rankText.setText(`RANK ${progress.level}`);
+    this.xpTooltip.refresh();
+    this.equipmentBar(this.xpBarGfx, this.hpBarX, this.hpBarY + this.hpBarH + this.p(2),
+      this.hpBarW, this.p(3), progress.xpInCurrentLevel / progress.xpToNextLevel, 0xd3b35e);
+  }
+
   updateHud(s: HudState) {
     this.nameText.setText((s.name ?? 'Ranger').toUpperCase());
     this.healthValueText.setText(`${Math.ceil(Math.max(0, s.hp))} / ${s.maxHp}`);
-    this.rankText.setText(`RANK ${getRegistry(this.game).get('playerProgress').level}`);
+    this.updateCharacterProgress();
     const pct = Math.max(0, s.hp / s.maxHp);
     const hpColor = pct > 0.5 ? 0x83985b : pct > 0.25 ? 0xb89c59 : 0xb9654d;
     this.equipmentBar(this.hpBarGfx, this.hpBarX, this.hpBarY, this.hpBarW, this.hpBarH, pct, hpColor);
@@ -1561,5 +1578,6 @@ export class UIScene extends Phaser.Scene {
     getEvents(this.game.events).off('build-error', this.onBuildError);
     getEvents(this.game.events).off('build-mode', this.onBuildMode);
     getEvents(this.game.events).off('level-up', this.onLevelUp);
+    getEvents(this.game.events).off('xp-gained', this.onXpGained);
   }
 }
