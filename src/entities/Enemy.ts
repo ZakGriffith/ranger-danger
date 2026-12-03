@@ -207,17 +207,13 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     if ((scene as GameScene).biome === 'desert' && !this.flying) (scene as GameScene).desertTerrain.alignSpawn(this);
     this.randomizeCurrentAnimationProgress();
 
-    // Shadow size and ground offset come from the visible pixel bounds of
-    // the active texture, so transparent padding in the sheet doesn't shift
-    // or oversize the shadow. Flying kinds get an additional altitude bump
-    // applied inside Shadow. Snakes slither directly on the ground so they
-    // skip the shadow entirely.
+    // Snakes slither directly on the ground, without a separate cast shadow.
     if (kind !== 'snake') {
       this.shadow = kind === 'infected_basic'
         ? new Shadow(scene, 54 * BLOB_SPRITE_SCALE, (BLOB_FOOT_Y - this.displayOriginY) * BLOB_SPRITE_SCALE)
         : kind === 'infected_heavy'
           ? new Shadow(scene, 27, 9.6)
-          : Shadow.fromSprite(scene, this, this.texture.key, { flying: this.flying });
+          : Shadow.fromSprite(scene, this, this.texture.key, { flying: this.flying, contact: this.usesContactShadow });
       this.shadow.update(this);
     }
 
@@ -288,6 +284,11 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
       return true;
     }
     return false;
+  }
+
+  get usesContactShadow(): boolean {
+    return this.kind === 'scorpion' || this.kind === 'boss_scorpion' || this.kind === 'sand_mite'
+      || this.kind === 'scarab' || this.kind === 'spider' || this.kind === 'infected_runner';
   }
 
   /** Returns true if this enemy kind should rotate to face movement direction. */

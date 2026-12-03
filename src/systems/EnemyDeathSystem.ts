@@ -1,9 +1,10 @@
 import Phaser from 'phaser';
 import type { GameScene } from '../scenes/GameScene';
+import type { Shadow } from '../entities/Shadow';
 import { measureOpaqueBounds } from '../entities/spriteBounds';
 import { DEATH_DUST_DURATION, drawDeathDust, sampleDustDeath } from '../assets/art/deathDust';
 
-type DeathSource = Phaser.GameObjects.Sprite & { flying: boolean; shadow: unknown };
+type DeathSource = Phaser.GameObjects.Sprite & { flying: boolean; shadow: Shadow | null };
 type DeathEffect = { elapsed: number; draw: (elapsed: number) => void; destroy: () => void };
 
 export class EnemyDeathSystem {
@@ -42,8 +43,7 @@ export class EnemyDeathSystem {
     const body = this.scene.add.container(x, feetY, image).setDepth(source.depth).setName('enemy-death-body');
     const dust = this.scene.add.graphics({ x, y: feetY + altitude })
       .setDepth(source.depth + 0.1).setAlpha(alpha).setName('enemy-death-dust');
-    const shadow = source.shadow ? this.scene.add.ellipse(x, feetY + altitude, width * 0.9, width * 0.27, 0x000000)
-      .setDepth(source.depth - 0.5).setName('enemy-death-shadow') : null;
+    const shadow = source.shadow?.createSnapshot().setName('enemy-death-shadow');
     const draw = (elapsed: number) => {
       const { settle, bodyAlpha } = sampleDustDeath(elapsed);
       body.setScale(1 + settle * 0.035, 1 - settle * 0.11);

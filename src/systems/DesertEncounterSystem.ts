@@ -50,7 +50,7 @@ export class DesertEncounterSystem {
       body.setSize(28 / enemy.scaleX, 24 / enemy.scaleY).setOffset(48 - 14 / enemy.scaleX, 60 - 12 / enemy.scaleY);
       scene.desertTerrain.alignSpawn(enemy);
       enemy.shadow?.destroy();
-      enemy.shadow = Shadow.fromSprite(scene, enemy, enemy.texture.key);
+      enemy.shadow = Shadow.fromSprite(scene, enemy, enemy.texture.key, { contact: enemy.usesContactShadow });
       scene.enemies.add(enemy);
       this.state.start(enemy);
       this.title.setText(champion.name).setVisible(true);

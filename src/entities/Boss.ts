@@ -112,7 +112,7 @@ export class Boss extends Phaser.Physics.Arcade.Sprite {
     // Shadow uses the same visible-pixel measurement under the hood, picking
     // up the boss's actual silhouette width and feet location regardless of
     // transparent padding.
-    this.shadow = Shadow.fromSprite(scene, this, `${prefix}_idle0`, { flying: this.flying });
+    this.shadow = Shadow.fromSprite(scene, this, `${prefix}_idle0`, { flying: this.flying, contact: bossKind === 'desert_scorpion' });
     this.shadow.update(this);
 
     this.hpBar = scene.add.graphics().setDepth(20);
