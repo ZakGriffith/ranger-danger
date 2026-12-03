@@ -49,8 +49,18 @@ Selected December 3, 2026: C, bleached desert, from the sunbaked badlands, red-r
 - Preserve quicksand traversal for enemies and maintain navigable dry routes for the ranger.
 - Implemented for Fissures (level 6): pale clay ground with continuous fractures, three blue-green cactus forms with lilac flowers, and slowly animated golden quicksand pools.
 - Shared curved outlines drive painting, build reservations, and sinking detection. Quicksand is traversable at 35% ranger speed, with fatal submersion after nine simulated seconds and 1.5-second recovery on solid ground. Enemies remain unaffected; generation preserves dry starting routes.
-- Visual studies live in `scripts/fissures-terrain-study/`; production art lives in `src/assets/art/fissures/`, with placement in `FissuresTerrainSystem`. Later desert levels retain their existing terrain.
+- Visual studies live in `scripts/fissures-terrain-study/`; production art lives in `src/assets/art/fissures/`, with placement in `FissuresTerrainSystem`.
 
 ## Quicksand — consistent sinking timer
 
 Selected approach A: a consistent nine-second submersion timer throughout desert levels. Movement is 35% of normal while inside; moving and standing sink at the same rate. Dry land restores movement immediately and clears sinking over 1.5 seconds, so briefly stepping out cannot instantly reset danger. Build/menu pauses freeze sinking. A countdown meter, body submersion, and contact ripples show the danger; full submersion causes defeat regardless of remaining HP or hit invulnerability. Building on quicksand remains forbidden.
+
+## Desert environment progression — implemented
+
+Selected approach 1: teach quicksand gently in Fissures, then increase terrain pressure in Sand Dunes.
+
+- Fissures: at most one pool per 512-world-pixel chunk, with a seeded chance to skip the chunk entirely. Pool radii reduced from 59–87 / 37–58 to 36–53 / 24–34 world pixels.
+- Sand Dunes: two elongated pools per chunk, with radii 118–160 / 48–70; organic bank geometry drives both painting and sinking detection. Broad shaded dune ground replaces the older tiled sand art.
+- Sandstone clusters, broken columns, ruined walls, fallen masonry, sparse cacti, and small ground details establish a distinct golden desert. Solid pieces block ground actors and reserve build tiles, using existing desert obstacle destruction/navigation rules.
+- Empty chunk borders connect dry routes throughout the streamed world; pool separation and obstacle margins preserve space around banks. Generation also checks dry access near spawn. Existing enemy traversal and the nine-second sinking timer are unchanged.
+- Shared pool placement/animation lives in `DesertPoolSystem`; Sand Dunes placement lives in `SandDunesSystem`. Temple terrain remains unchanged.

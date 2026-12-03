@@ -41,6 +41,10 @@ The repainted Desert roster was approved for the Desert levels. The Fungal Brute
 
 The user selected **C, Bleached desert**, from `scripts/fissures-terrain-study/`. Use pale clay, continuous muted fractures, sparse blue-green saguaro/barrel/prickly-pear cacti with lilac flowers, and warm golden sinking pools with soft curved banks. Keep ground detail quiet beneath enemies and the ranger. Quicksand outlines define the sinking surface; dry coves remain safe and enemies traverse normally. This treatment applies to Fissures (level 6). Art lives in `src/assets/art/fissures/`.
 
+## Sand Dunes — golden sand and buried ruins
+
+Continue the Fissures ink-and-paint treatment with warmer golden sand, broad softly shaded dunes, fine wind ripples, blue-green cacti, dry brush, bones, and sandstone strata. Rock clusters and broken pillars/walls are solid obstacles for ground actors; flyers pass over them. Larger elongated quicksand pools create risky shortcuts around connected dry routes. Keep the same sinking rules as Fissures. Sparse ruins foreshadow Desert Temple. Fissures now introduces the hazard with smaller, less frequent pools. Dunes art lives in `src/assets/art/sandDunes/`; the pool painter is shared in `desertQuicksand.ts`.
+
 ## Menus — Illustrated Field Journal
 
 The user selected **A, Illustrated Field Journal**, from `scripts/journal-menu-study/` for the game menus. Keep olive cloth binding, a leather spine, clean ivory pages, a small burgundy ribbon, Georgia titles, and readable sans-serif labels. Use forest green primary actions, pale green selected rows, and restrained bronze achievement marks; avoid stained parchment, repeated wax seals, and heavy double borders.

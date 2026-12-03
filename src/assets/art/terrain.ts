@@ -16,6 +16,7 @@ import { drawInfectedPlantCanvasHD } from './infectedPlants';
 import { drawTreeClusterCanvasHD } from './forestTrees';
 import { RIVER_TILE_PX, drawRiverChunk } from './groundRiver';
 import { createFissuresGroundCanvas } from './fissures/ground';
+import { createDunesGroundCanvas } from './sandDunes/ground';
 import type { RiverNet } from './riverGeometry';
 
 // ==================================================================
@@ -801,9 +802,10 @@ export function createGroundChunk(scene: Phaser.Scene, chunkX: number, chunkY: n
   const terrainKey = biome === 'desert' ? `${biome}_${sceneLevelId}` : biome === 'river' ? `river_${riverNet?.seed ?? 0}` : biome;
   const key = `gnd_chunk_${terrainKey}_${chunkX}_${chunkY}`;
   if (scene.textures.exists(key)) return key;
-  if (biome === 'desert' && sceneLevelId === 6) {
+  if (biome === 'desert' && (sceneLevelId === 6 || sceneLevelId === 7)) {
     const extent = chunkSize * tileSize;
-    scene.textures.addCanvas(key, createFissuresGroundCanvas(chunkX * extent, chunkY * extent, extent))!
+    const paint = sceneLevelId === 6 ? createFissuresGroundCanvas : createDunesGroundCanvas;
+    scene.textures.addCanvas(key, paint(chunkX * extent, chunkY * extent, extent))!
       .setFilter(Phaser.Textures.FilterMode.LINEAR);
     return key;
   }

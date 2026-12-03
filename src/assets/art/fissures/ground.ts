@@ -1,20 +1,10 @@
+import { desertHash as hash, desertNoise as noise } from '../desertNoise';
 import { FISSURES_PALETTE as palette } from './palette';
 import { drawFissuresBone } from './paint';
 import type { Point } from './quicksandGeometry';
 
 const RESOLUTION = 2;
 const CELL = 288;
-function hash(x: number, y: number, salt = 0) {
-  let n = Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(salt, 1274126177);
-  n = Math.imul(n ^ (n >>> 13), 1274126177);
-  return ((n ^ (n >>> 16)) >>> 0) / 4294967295;
-}
-function noise(x: number, y: number) {
-  const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy;
-  const u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy);
-  return (hash(ix, iy) * (1 - u) + hash(ix + 1, iy) * u) * (1 - v)
-    + (hash(ix, iy + 1) * (1 - u) + hash(ix + 1, iy + 1) * u) * v;
-}
 function tone(x: number, y: number) {
   return .25 + noise(x / 125 + 2, y / 125 + 7) * .49 + noise(x / 35 + 20, y / 35 + 30) * .12
     + Math.sin(x * .019 + y * .011 + noise(x / 170, y / 170) * 5) * .03;

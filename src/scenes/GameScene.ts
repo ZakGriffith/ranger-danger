@@ -1,5 +1,6 @@
 import { GroundNavigationSystem } from '../systems/GroundNavigationSystem';
 import { FissuresTerrainSystem } from '../systems/FissuresTerrainSystem';
+import { SandDunesSystem } from '../systems/SandDunesSystem';
 import { QuicksandSystem } from '../systems/QuicksandSystem';
 import { DesertTerrainSystem } from '../systems/DesertTerrainSystem';
 import { DesertCombatSystem } from '../systems/DesertCombatSystem';
@@ -426,6 +427,7 @@ export class GameScene extends Phaser.Scene {
     this.desertTerrain = new DesertTerrainSystem(this);
     this.quicksand = new QuicksandSystem(this);
     this.fissures = new FissuresTerrainSystem(this);
+    this.sandDunes = new SandDunesSystem(this);
     this.desertCombat = new DesertCombatSystem(this);
     this.desertEncounters = new DesertEncounterSystem(this);
     this.hud = new HudSystem(this);
@@ -896,6 +898,7 @@ export class GameScene extends Phaser.Scene {
   castleNavigation!: CastleNavigationSystem;
   desertTerrain!: DesertTerrainSystem;
   fissures!: FissuresTerrainSystem;
+  sandDunes!: SandDunesSystem;
   quicksand!: QuicksandSystem;
   desertCombat!: DesertCombatSystem;
   desertEncounters!: DesertEncounterSystem;
@@ -978,6 +981,7 @@ export class GameScene extends Phaser.Scene {
     // River squiggle animation
     if (this.biome === 'river') this.chunkSystem.updateRiverFlow(delta);
     if (this.biome === 'desert' && this.levelId === 6) this.fissures.update(delta);
+    if (this.biome === 'desert' && this.levelId === 7) this.sandDunes.update(delta);
 
     // Redraw grid overlay around the camera if building
     if (this.buildState.kind !== 'none') this.build.redrawGridOverlay();
