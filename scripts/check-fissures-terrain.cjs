@@ -23,14 +23,13 @@ const ctx = createCanvas(512, 512).getContext('2d');
 let samples = 0, dryCorners = 0;
 for (const seed of [1, 4, 7]) for (const angle of [-.65, 0, .65]) {
   const pool = { x: 144, y: 150, rx: 87, ry: 58, angle, seed };
-  const contour = geometry.quicksandContour(pool), slices = geometry.quicksandCollisionSlices(contour);
+  const contour = geometry.quicksandContour(pool);
   geometry.traceQuicksand(ctx, pool);
   for (let y = 65; y < 235; y += 1.7) for (let x = 35; x < 250; x += 1.7) {
     const inside = geometry.pointInContour(contour, x, y);
     const nearBank = contour.some(([px, py]) => Math.hypot(px - x, py - y) < 3);
     if (!nearBank) {
       assert.equal(ctx.isPointInPath(x, y), inside, 'Paint and sampled boundary must agree away from antialiasing');
-      assert.equal(slices.some(s => Math.abs(x - s.x) < s.width / 2 && Math.abs(y - s.y) < s.height / 2), inside, 'Movement blockers must follow the bank');
     }
     if (inside) assert.ok(geometry.contourIntersectsRect(contour, Math.floor(x / 32) * 32, Math.floor(y / 32) * 32, Math.floor(x / 32) * 32 + 32, Math.floor(y / 32) * 32 + 32), 'Every wet tile must reject construction');
     else if (!nearBank && geometry.contourIntersectsRect(contour, Math.floor(x / 32) * 32, Math.floor(y / 32) * 32, Math.floor(x / 32) * 32 + 32, Math.floor(y / 32) * 32 + 32)) dryCorners++;

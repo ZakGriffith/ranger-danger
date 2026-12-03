@@ -39,7 +39,7 @@ The repainted Desert roster was approved for the Desert levels. The Fungal Brute
 
 ## Fissures — bleached desert
 
-The user selected **C, Bleached desert**, from `scripts/fissures-terrain-study/`. Use pale clay, continuous muted fractures, sparse blue-green saguaro/barrel/prickly-pear cacti with lilac flowers, and warm golden sinking pools with soft curved banks. Keep ground detail quiet beneath enemies and the ranger. Quicksand outlines also define player collision; preserve walkable dry coves and enemy traversal. This treatment applies to Fissures (level 6). Art lives in `src/assets/art/fissures/`.
+The user selected **C, Bleached desert**, from `scripts/fissures-terrain-study/`. Use pale clay, continuous muted fractures, sparse blue-green saguaro/barrel/prickly-pear cacti with lilac flowers, and warm golden sinking pools with soft curved banks. Keep ground detail quiet beneath enemies and the ranger. Quicksand outlines define the sinking surface; dry coves remain safe and enemies traverse normally. This treatment applies to Fissures (level 6). Art lives in `src/assets/art/fissures/`.
 
 ## Menus — Illustrated Field Journal
 

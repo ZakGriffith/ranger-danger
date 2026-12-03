@@ -82,7 +82,6 @@ function scene(level = 6, playerX = 60) {
   const e = new TestEnemy(s, 16, 16, 'scarab');
   assert.ok(s.desertTerrain.clear(16, 16, 112, 16, 7), 'Quicksand must be traversable by ground enemies');
   assert.ok(s.desertTerrain.velocity(e, 0, 16).x > 0);
-  s.desertTerrain.blockPlayer(1, 0); assert.equal(blockers.length, 1);
   s.grid.set('1,0', 9); s.gridVersion++;
   assert.equal(s.desertTerrain.clear(16, 16, 112, 16, 7), false);
   const velocity = s.desertTerrain.velocity(e, 1000, 16);
@@ -214,4 +213,4 @@ for (const kind of ['scarab', 'dune_strider', 'sand_wraith', 'temple_guardian', 
   }
 }
 
-console.log('Desert checks passed: quicksand navigation/blockers, dodgeable windups, single-hit strikes, attack escalation, projectile expiry, guardian rotation, wave gates, one-time loot, and complete unclipped animation frames.');
+console.log('Desert checks passed: quicksand navigation, dodgeable windups, single-hit strikes, attack escalation, projectile expiry, guardian rotation, wave gates, one-time loot, and complete unclipped animation frames.');

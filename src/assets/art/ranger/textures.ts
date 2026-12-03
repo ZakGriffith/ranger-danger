@@ -5,17 +5,21 @@ import type { RangerPose } from './pose';
 
 export const RANGER_SCALE = 0.44;
 export const RANGER_FEET_OFFSET = 12.5;
+export const RANGER_SINK_DISTANCE = 80;
 export const RANGER_TEXTURE_WIDTH = 128;
 export const RANGER_TEXTURE_HEIGHT = 144;
 export const RANGER_TEXTURE_FEET = 116;
 export const RANGER_ARROW_TEXTURE = 'ranger-arrow';
 export const RANGER_ARROW_TIP_X = 45;
 
-export function paintRangerTexture(texture: Phaser.Textures.CanvasTexture, pose: RangerPose): void {
+export function paintRangerTexture(texture: Phaser.Textures.CanvasTexture, pose: RangerPose, sinkDepth = 0): void {
   const ctx = texture.context;
   ctx.clearRect(0, 0, RANGER_TEXTURE_WIDTH, RANGER_TEXTURE_HEIGHT);
   ctx.save();
-  ctx.translate(RANGER_TEXTURE_WIDTH / 2, RANGER_TEXTURE_FEET);
+  if (sinkDepth > 0) {
+    ctx.beginPath(); ctx.rect(0, 0, RANGER_TEXTURE_WIDTH, RANGER_TEXTURE_FEET); ctx.clip();
+  }
+  ctx.translate(RANGER_TEXTURE_WIDTH / 2, RANGER_TEXTURE_FEET + sinkDepth * RANGER_SINK_DISTANCE);
   drawRanger(ctx, pose);
   ctx.restore();
   texture.refresh();

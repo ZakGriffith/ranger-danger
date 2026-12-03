@@ -45,8 +45,12 @@ Selected December 3, 2026: C, bleached desert, from the sunbaked badlands, red-r
 
 - Repaint the Fissures ground, fissures, cactus variants, and quicksand in the established ink-and-paint style.
 - Quicksand must form continuous, irregular liquid pools with curved banks, like the organic river treatment. Avoid visible tile outlines and square patches.
-- Match the player's blocked area to the visible curved shoreline, including dry coves and corners. Smoothing the art alone over square collision blocks does not meet this requirement.
+- Match quicksand gameplay to the visible curved shoreline, including dry coves and corners. No invisible square boundaries.
 - Preserve quicksand traversal for enemies and maintain navigable dry routes for the ranger.
 - Implemented for Fissures (level 6): pale clay ground with continuous fractures, three blue-green cactus forms with lilac flowers, and slowly animated golden quicksand pools.
-- Shared curved outlines drive painting, build reservations, and player-only Arcade collision strips. Enemies retain quicksand traversal; generation checks starting routes before accepting obstacles.
+- Shared curved outlines drive painting, build reservations, and sinking detection. Quicksand is traversable at 35% ranger speed, with fatal submersion after nine simulated seconds and 1.5-second recovery on solid ground. Enemies remain unaffected; generation preserves dry starting routes.
 - Visual studies live in `scripts/fissures-terrain-study/`; production art lives in `src/assets/art/fissures/`, with placement in `FissuresTerrainSystem`. Later desert levels retain their existing terrain.
+
+## Quicksand — consistent sinking timer
+
+Selected approach A: a consistent nine-second submersion timer throughout desert levels. Movement is 35% of normal while inside; moving and standing sink at the same rate. Dry land restores movement immediately and clears sinking over 1.5 seconds, so briefly stepping out cannot instantly reset danger. Build/menu pauses freeze sinking. A countdown meter, body submersion, and contact ripples show the danger; full submersion causes defeat regardless of remaining HP or hit invulnerability. Building on quicksand remains forbidden.

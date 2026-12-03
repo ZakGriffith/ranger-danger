@@ -1,6 +1,5 @@
 export type Point = readonly [number, number];
 export type QuicksandPool = { x: number; y: number; rx: number; ry: number; angle: number; seed: number };
-export type PoolSlice = { x: number; y: number; width: number; height: number };
 
 const OUTLINES: readonly (readonly Point[])[] = [
   [[-1,-.12],[-.94,-.6],[-.55,-.91],[-.08,-.72],[.3,-.96],[.8,-.75],[1.03,-.23],[.86,.22],[.41,.4],[.17,.78],[-.36,.87],[-.86,.49]],
@@ -68,23 +67,4 @@ export function contourIntersectsRect(contour: readonly Point[], left: number, t
     if (enter <= exit) return true;
   }
   return false;
-}
-
-export function quicksandCollisionSlices(contour: readonly Point[]): PoolSlice[] {
-  const bounds = contourBounds(contour), slices: PoolSlice[] = [];
-  // Arcade Physics supports boxes, not concave polygons. Two-world-pixel strips
-  // approximate the painted curve without leaving tile-sized blocked dry corners.
-  for (let top = bounds.top; top < bounds.bottom; top += 2) {
-    const height = Math.min(2, bounds.bottom - top), scanY = top + height / 2, intersections: number[] = [];
-    for (let i = 0; i < contour.length; i++) {
-      const [ax, ay] = contour[i], [bx, by] = contour[(i + 1) % contour.length];
-      if ((ay > scanY) !== (by > scanY)) intersections.push(ax + (bx - ax) * (scanY - ay) / (by - ay));
-    }
-    intersections.sort((a, b) => a - b);
-    for (let i = 0; i < intersections.length; i += 2) {
-      const width = intersections[i + 1] - intersections[i];
-      if (width > 0) slices.push({ x: (intersections[i] + intersections[i + 1]) / 2, y: scanY, width, height });
-    }
-  }
-  return slices;
 }

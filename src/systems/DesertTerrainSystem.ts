@@ -8,16 +8,7 @@ import type { GameScene } from '../scenes/GameScene';
 type Walker = Enemy | Boss;
 
 export class DesertTerrainSystem {
-  readonly playerBlockers: Phaser.Physics.Arcade.StaticGroup;
-
-  constructor(private scene: GameScene) { this.playerBlockers = scene.physics.add.staticGroup(); }
-
-  blockPlayer(tx: number, ty: number) {
-    const t = CFG.tile;
-    const zone = this.scene.add.zone((tx + .5) * t, (ty + .5) * t, t, t);
-    this.scene.physics.add.existing(zone, true);
-    this.playerBlockers.add(zone);
-  }
+  constructor(private scene: GameScene) {}
 
   clear(x0: number, y0: number, x1: number, y1: number, halfW = 1, halfH = halfW): boolean {
     const dx = x1 - x0, dy = y1 - y0, t = CFG.tile;

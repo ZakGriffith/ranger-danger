@@ -1,5 +1,6 @@
 import { GroundNavigationSystem } from '../systems/GroundNavigationSystem';
 import { FissuresTerrainSystem } from '../systems/FissuresTerrainSystem';
+import { QuicksandSystem } from '../systems/QuicksandSystem';
 import { DesertTerrainSystem } from '../systems/DesertTerrainSystem';
 import { DesertCombatSystem } from '../systems/DesertCombatSystem';
 import { DesertEncounterSystem } from '../systems/DesertEncounterSystem';
@@ -423,6 +424,7 @@ export class GameScene extends Phaser.Scene {
     this.groundNavigation = new GroundNavigationSystem(this);
     this.castleNavigation = new CastleNavigationSystem(this);
     this.desertTerrain = new DesertTerrainSystem(this);
+    this.quicksand = new QuicksandSystem(this);
     this.fissures = new FissuresTerrainSystem(this);
     this.desertCombat = new DesertCombatSystem(this);
     this.desertEncounters = new DesertEncounterSystem(this);
@@ -558,7 +560,6 @@ export class GameScene extends Phaser.Scene {
     this.physics.add.collider(this.player, this.wallGroup);
     this.physics.add.collider(this.player, this.towerGroup);
     this.physics.add.collider(this.player, this.gapBlockers);
-    this.physics.add.collider(this.player, this.desertTerrain.playerBlockers);
     this.physics.add.collider(this.enemies, this.wallGroup, (e, w) => this.enemyBoss.enemyHitsWall(e as Enemy, w as Wall), (_e, _w) => !((_e as Enemy).flying));
     this.physics.add.collider(this.enemies, this.towerGroup, (e, t) => this.enemyBoss.enemyHitsTower(e as Enemy, t as Tower), (_e, _t) => !((_e as Enemy).flying));
     this.physics.add.collider(this.enemies, this.gapBlockers, undefined, (e) => !((e as Enemy).flying));
@@ -895,6 +896,7 @@ export class GameScene extends Phaser.Scene {
   castleNavigation!: CastleNavigationSystem;
   desertTerrain!: DesertTerrainSystem;
   fissures!: FissuresTerrainSystem;
+  quicksand!: QuicksandSystem;
   desertCombat!: DesertCombatSystem;
   desertEncounters!: DesertEncounterSystem;
   hud!: HudSystem;
@@ -993,6 +995,8 @@ export class GameScene extends Phaser.Scene {
     if (this.endState.dying) return;
 
     if (this.biome === 'castle') this.castle.update(time);
+    if (this.endState.dying) return;
+    this.quicksand.update(vd);
     if (this.endState.dying) return;
     this.updatePlayer(time, vd);
     this.combat.updateTowers(time);
@@ -1110,7 +1114,7 @@ export class GameScene extends Phaser.Scene {
     if (moving) {
       const len = Math.hypot(vx, vy);
       vx /= len; vy /= len;
-      const runMult = this.playerUpgrades.multiplier('runSpeed');
+      const runMult = this.playerUpgrades.multiplier('runSpeed') * this.quicksand.state.speedMultiplier;
       this.player.setVelocity(vx * CFG.player.speed * runMult, vy * CFG.player.speed * runMult);
     } else {
       this.player.setVelocity(0, 0);

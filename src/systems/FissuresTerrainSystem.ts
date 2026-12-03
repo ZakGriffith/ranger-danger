@@ -3,7 +3,7 @@ import { CFG } from '../config';
 import type { GameScene } from '../scenes/GameScene';
 import { canReachFromSpawnDirections, gridGet, gridSet } from './Pathfinding';
 import { FISSURES_CACTUS, FISSURES_POOL, fissuresCactusKey, fissuresPoolKey, registerFissuresTextures } from '../assets/art/fissures/textures';
-import { contourBounds, contourIntersectsRect, quicksandCollisionSlices, quicksandContour, type QuicksandPool } from '../assets/art/fissures/quicksandGeometry';
+import { contourBounds, contourIntersectsRect, quicksandContour, type QuicksandPool } from '../assets/art/fissures/quicksandGeometry';
 
 type PoolVisual = { image: Phaser.GameObjects.Image; variant: number; phase: number; frame: number;
   bounds: { left: number; right: number; top: number; bottom: number } };
@@ -77,14 +77,10 @@ export class FissuresTerrainSystem {
         }
       }
       if (tiles.some(p => gridGet(scene.grid, p.x, p.y) !== 0)) continue;
-      // The tile reservation prevents building across water; movement uses only
-      // the curved surface below, so dry portions of a reserved tile stay walkable.
+      // Build reservations remain tiled; sinking follows the painted shoreline.
       for (const p of tiles) gridSet(scene.grid, p.x, p.y, 8);
       if (!this.reachable(cx, cy)) { for (const p of tiles) gridSet(scene.grid, p.x, p.y, 0); continue; }
-      for (const slice of quicksandCollisionSlices(contour)) {
-        const blocker = scene.add.zone(slice.x, slice.y, slice.width, slice.height);
-        scene.physics.add.existing(blocker, true); scene.desertTerrain.playerBlockers.add(blocker);
-      }
+      scene.quicksand.addSurface(contour);
       const image = scene.add.image(pool.x, pool.y, fissuresPoolKey(variant, 0))
         .setScale(pool.rx / FISSURES_POOL.rx / 2, pool.ry / FISSURES_POOL.ry / 2).setRotation(pool.angle).setDepth(1);
       scene.quicksandSprites.push(image);

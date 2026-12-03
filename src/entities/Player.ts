@@ -4,7 +4,7 @@ import { SFX } from '../audio/sfx';
 import { DEBUG } from '../debug.config';
 import { RANGER_AIM_HEIGHT, type RangerPose, type RangerView } from '../assets/art/ranger';
 import {
-  paintRangerTexture, RANGER_FEET_OFFSET, RANGER_SCALE,
+  paintRangerTexture, RANGER_FEET_OFFSET, RANGER_SCALE, RANGER_SINK_DISTANCE,
   RANGER_TEXTURE_FEET, RANGER_TEXTURE_HEIGHT, RANGER_TEXTURE_WIDTH,
 } from '../assets/art/ranger/textures';
 
@@ -18,6 +18,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   kills = 0;
   lastShot = 0;
   invuln = 0;
+  sinkDepth = 0;
   private readonly rangerTexture: Phaser.Textures.CanvasTexture;
   private readonly pose: RangerPose = { view: 'east', phase: 0, run: 0, bob: 0, draw: 0, recoil: 0, angle: 0, loaded: true };
   private lastPaint = -Infinity;
@@ -48,7 +49,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
       + (1 - pose.run) * 0.7 * Math.sin(time * 0.0032);
 
     if (target) {
-      const pivotY = this.y + RANGER_FEET_OFFSET + (pose.bob - RANGER_AIM_HEIGHT) * RANGER_SCALE;
+      const pivotY = this.y + RANGER_FEET_OFFSET + (pose.bob - RANGER_AIM_HEIGHT + this.sinkDepth * RANGER_SINK_DISTANCE) * RANGER_SCALE;
       pose.angle = Math.atan2(target.y - pivotY, target.x - this.x);
     } else if (moving) pose.angle = Math.atan2(vy, vx);
 
@@ -77,7 +78,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
 
   paintPose(time: number): void {
     if (time - this.lastPaint < 1000 / 60) return;
-    paintRangerTexture(this.rangerTexture, this.pose);
+    paintRangerTexture(this.rangerTexture, this.pose, this.sinkDepth);
     this.lastPaint = time;
   }
 

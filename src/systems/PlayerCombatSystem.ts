@@ -1,6 +1,6 @@
 import type Phaser from 'phaser';
 import { RANGER_AIM_HEIGHT, getArrowOrigin } from '../assets/art/ranger';
-import { RANGER_FEET_OFFSET, RANGER_SCALE, RANGER_ARROW_TEXTURE } from '../assets/art/ranger/textures';
+import { RANGER_FEET_OFFSET, RANGER_SCALE, RANGER_ARROW_TEXTURE, RANGER_SINK_DISTANCE } from '../assets/art/ranger/textures';
 import { SFX } from '../audio/sfx';
 import { CFG } from '../config';
 import type { GameScene } from '../scenes/GameScene';
@@ -27,7 +27,7 @@ export class PlayerCombatSystem {
     if (target && time > player.lastShot + interval) {
       const origin = getArrowOrigin(aim);
       const muzzleDistance = Math.hypot(origin.x, origin.y - aim.bob + RANGER_AIM_HEIGHT) * RANGER_SCALE;
-      const pivotY = player.y + RANGER_FEET_OFFSET + (aim.bob - RANGER_AIM_HEIGHT) * RANGER_SCALE;
+      const pivotY = player.y + RANGER_FEET_OFFSET + (aim.bob - RANGER_AIM_HEIGHT + player.sinkDepth * RANGER_SINK_DISTANCE) * RANGER_SCALE;
       const targetDistance = Math.hypot(target.x - player.x, target.y - pivotY);
       // Keep point-blank shots on the near side of the target's collision body.
       const distance = Math.min(muzzleDistance, Math.max(0, targetDistance - 7));

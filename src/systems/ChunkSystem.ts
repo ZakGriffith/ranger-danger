@@ -775,6 +775,7 @@ export class ChunkSystem {
       g.fillStyle(0x97744a, 1);
       for (const s of tileShapes) {
         g.fillRoundedRect(s.tcx - s.w / 2 + s.jx, s.tcy - s.h / 2 + s.jy, s.w, s.h, s.r);
+        scene.quicksand.addRoundedSurface(ox * t + s.tcx - pad + s.jx, oy * t + s.tcy - pad + s.jy, s.w, s.h, s.r);
       }
       g.lineStyle(1, 0x6f4f2a, 0.4);
       for (const tile of tiles) {
@@ -833,7 +834,6 @@ export class ChunkSystem {
         for (const tile of tiles) gridSet(scene.grid, ox + tile.dx, oy + tile.dy, 0);
         continue;
       }
-      for (const tile of tiles) scene.desertTerrain.blockPlayer(ox + tile.dx, oy + tile.dy);
       scene.gridVersion++;
       scene._wallCheckCache.clear();
       drawPool(tiles, ox, oy);
