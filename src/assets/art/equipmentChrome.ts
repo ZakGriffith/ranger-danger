@@ -48,6 +48,27 @@ export function drawEquipmentPaneCanvas(w: number, h: number, sf: number, color:
   return c;
 }
 
+export function drawWaveMarkerCanvas(sf: number, color: number): HTMLCanvasElement {
+  const [c, ctx] = canvasOf(30 * sf, 14 * sf);
+  ctx.scale(sf, sf);
+  ctx.fillStyle = '#172014'; ctx.beginPath(); ctx.roundRect(1, 3, 28, 10, 5); ctx.fill();
+  ctx.beginPath(); ctx.roundRect(1, 1, 28, 10, 5);
+  ctx.fillStyle = `#${color.toString(16).padStart(6, '0')}`; ctx.fill();
+  ctx.save(); ctx.clip();
+  const light = ctx.createLinearGradient(0, 1, 0, 11);
+  light.addColorStop(0, 'rgba(246,225,170,0.36)');
+  light.addColorStop(0.4, 'rgba(246,225,170,0.06)');
+  light.addColorStop(1, 'rgba(14,23,11,0.38)');
+  ctx.fillStyle = light; ctx.fillRect(1, 1, 28, 10);
+  ctx.restore();
+  ctx.strokeStyle = '#27271a'; ctx.lineWidth = 1; ctx.stroke();
+  ctx.beginPath(); ctx.roundRect(2.2, 2.2, 25.6, 7.6, 3.8);
+  ctx.lineWidth = 0.6; ctx.strokeStyle = '#baa16b'; ctx.stroke();
+  ctx.strokeStyle = 'rgba(246,228,186,0.5)'; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(7, 3.3); ctx.lineTo(23, 3.3); ctx.stroke();
+  return c;
+}
+
 export function drawEquipmentKeyCanvas(w: number, sf: number): HTMLCanvasElement {
   const [c, ctx] = canvasOf((w + 4) * sf, 15 * sf); ctx.scale(sf, sf);
   const fill = ctx.createLinearGradient(0, 0, 0, 15);

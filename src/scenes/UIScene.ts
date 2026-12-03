@@ -13,7 +13,7 @@ import type { GameScene } from './GameScene';
 import type { GameEndState } from '../core/registry';
 import type { Biome, Difficulty } from '../levels';
 import type { BossHpPayload, BossSpawnPayload, HudState, LevelUpPayload, XpBreakdown } from '../core/events';
-import { EQUIPMENT, EQUIPMENT_INT, HUD_FONT, drawEquipmentPaneCanvas, drawEquipmentKeyCanvas, drawGoldCoinCanvas, drawHotbarIconCanvas, type HotbarIcon } from '../assets/art/equipmentChrome';
+import { EQUIPMENT, EQUIPMENT_INT, HUD_FONT, drawEquipmentPaneCanvas, drawEquipmentKeyCanvas, drawWaveMarkerCanvas, drawGoldCoinCanvas, drawHotbarIconCanvas, type HotbarIcon } from '../assets/art/equipmentChrome';
 import { menuTexture, menuTextStyle, menuLabelOffset, menuButtonTextKind, drawMenuPanelCanvas, drawMenuButtonCanvas, drawMenuRuleCanvas, type MenuMood, type MenuTextKind, type MenuButtonState } from '../assets/art/menuChrome';
 
 const COUNTDOWN_TINT: Record<string, string> = { '#7cc4ff': EQUIPMENT.cream, '#ffd84a': EQUIPMENT.gold, '#ff6a6a': '#ff9a8a', '#7cf29a': '#9fe3ad' };
@@ -55,7 +55,7 @@ export class UIScene extends Phaser.Scene {
   waveBarGfx!: Phaser.GameObjects.Graphics;
   private waveBarX = 0; private waveBarY = 0; private waveBarW = 0; private waveBarH = 0;
   waveLabel!: Phaser.GameObjects.Text;
-  progressNodes: Phaser.GameObjects.Rectangle[] = [];
+  progressNodes: Phaser.GameObjects.Image[] = [];
   progressLabels: Phaser.GameObjects.Text[] = [];
   /** One Graphics overlay per node — draws a tiny skull (eyes + mouth)
    *  for boss nodes. Avoids the unreliable centering of the ☠ unicode
@@ -443,7 +443,7 @@ export class UIScene extends Phaser.Scene {
         this.progressLines.push(line);
         items.push(line);
       }
-      const segment = this.add.rectangle(nx, nodeY, this.p(26), this.p(8), EQUIPMENT_INT.panel).setStrokeStyle(this.p(1), EQUIPMENT_INT.brass);
+      const segment = this.add.image(nx, nodeY, this.progressTexture(EQUIPMENT_INT.panel)).setDisplaySize(this.p(30), this.p(14));
       this.progressNodes.push(segment);
       items.push(segment);
       // label (number or skull)
@@ -456,7 +456,7 @@ export class UIScene extends Phaser.Scene {
       const waveNum = nodeSpec?.kind === 'wave'
         ? nodeSpec.waveIndex + 1
         : i + 1;
-      const label = this.add.text(nx, nodeY + this.p(11), isBoss ? '' : `${waveNum}`, {
+      const label = this.add.text(nx, nodeY + this.p(13), isBoss ? '' : `${waveNum}`, {
         fontFamily: HUD_FONT, fontSize: this.fs(7.5), fontStyle: 'bold', color: EQUIPMENT.muted,
       }).setOrigin(0.5);
       // Boss icon \u2014 drawn as Graphics so it doesn't depend on the
@@ -887,7 +887,7 @@ export class UIScene extends Phaser.Scene {
       const badgeBw = key.length > 2 ? 22 : 13, badgeW = this.p(badgeBw);
       const badgeBg = this.add.image(-w / 2 + badgeW / 2, -h / 2 + this.p(1), this.canvasTexture(`hud_badge_${badgeBw}`, () => drawEquipmentKeyCanvas(badgeBw, this.sf)))
         .setDisplaySize(badgeW + this.p(4), this.p(15));
-      const badge = this.add.text(-w / 2 + badgeW / 2, -h / 2 + this.p(1.5), key, {
+      const badge = this.add.text(-w / 2 + badgeW / 2, -h / 2, key, {
         fontFamily: HUD_FONT, fontSize: this.fs(7.5), fontStyle: 'bold', color: '#1a1200',
       }).setOrigin(0.5);
       items.push(badgeBg, badge);
@@ -908,6 +908,14 @@ export class UIScene extends Phaser.Scene {
     // when it matches the active build kind.
     c.setSelected = (sel: boolean) => { isSelected = sel; drawSlot(); };
     return c;
+  }
+
+  private progressTexture(color: number): string {
+    return this.canvasTexture(`hud_wave_marker_${color}_${this.sf}`, () => drawWaveMarkerCanvas(this.sf, color));
+  }
+
+  private setProgressNodeColor(index: number, color: number) {
+    this.progressNodes[index].setTexture(this.progressTexture(color));
   }
 
   updateHud(s: HudState) {
@@ -940,37 +948,36 @@ export class UIScene extends Phaser.Scene {
         const w = currentWave + i;
         const isBoss = w % 4 === 0;
         const isCurrent = i === 0;
-        // Boss circles use the Graphics-drawn skull icon; non-boss use
+        // Boss markers use the Graphics-drawn skull icon; non-boss use
         // the text label. Toggle visibility per role.
         this.progressLabels[i].setVisible(!isBoss);
         this.progressIcons[i].setVisible(isBoss);
         if (!isBoss) this.progressLabels[i].setText(`${this.displayWaveNum(w)}`);
-        let iconColor = 0x9d8656a78;
+        let iconColor = 0xb7ad8e;
         if (isCurrent && isBoss && s.bossSpawned) {
-          this.progressNodes[i].setStrokeStyle(this.p(1), EQUIPMENT_INT.brass);
-          this.progressNodes[i].setFillStyle(EQUIPMENT_INT.bossActive);
+
+          this.setProgressNodeColor(i, EQUIPMENT_INT.bossActive);
           this.progressLabels[i].setColor(EQUIPMENT.cream);
           iconColor = 0xfff4d6;
         } else if (isCurrent) {
-          this.progressNodes[i].setStrokeStyle(this.p(1), EQUIPMENT_INT.brass);
-          this.progressNodes[i].setFillStyle(EQUIPMENT_INT.brass);
+
+          this.setProgressNodeColor(i, EQUIPMENT_INT.brass);
           this.progressLabels[i].setColor(EQUIPMENT.cream);
           iconColor = 0xfff4d6;
         } else if (isBoss) {
           // Upcoming boss — dim red so the player can see it coming
-          this.progressNodes[i].setStrokeStyle(this.p(1), EQUIPMENT_INT.brass);
-          this.progressNodes[i].setFillStyle(EQUIPMENT_INT.boss);
+
+          this.setProgressNodeColor(i, EQUIPMENT_INT.boss);
           this.progressLabels[i].setColor(EQUIPMENT.cream);
           iconColor = 0xfff4d6;
         } else {
-          this.progressNodes[i].setStrokeStyle(this.p(1), EQUIPMENT_INT.brass);
-          this.progressNodes[i].setFillStyle(EQUIPMENT_INT.panel);
+
+          this.setProgressNodeColor(i, EQUIPMENT_INT.panel);
           this.progressLabels[i].setColor(EQUIPMENT.muted);
         }
         if (isBoss) this.drawSkullIcon(this.progressIcons[i], iconColor);
         if (i < this.progressLines.length) {
-          // Lines are blue when leading into the current node, dim
-          // otherwise — there's no "completed" past since the strip rolls.
+          // There is no completed past in the rolling endless strip.
           this.progressLines[i].setFillStyle(EQUIPMENT_INT.frame);
         }
       }
@@ -1007,32 +1014,32 @@ export class UIScene extends Phaser.Scene {
         if (isBossNode) {
           let iconColor = 0xfff4d6;
           if (completed) {
-            this.progressNodes[i].setStrokeStyle(this.p(1), EQUIPMENT_INT.brass);
-            this.progressNodes[i].setFillStyle(EQUIPMENT_INT.complete);
+
+            this.setProgressNodeColor(i, EQUIPMENT_INT.complete);
             iconColor = 0xfff4d6;
           } else if (active) {
-            this.progressNodes[i].setStrokeStyle(this.p(1), EQUIPMENT_INT.brass);
-            this.progressNodes[i].setFillStyle(EQUIPMENT_INT.bossActive);
+
+            this.setProgressNodeColor(i, EQUIPMENT_INT.bossActive);
             iconColor = 0xfff4d6;
           } else {
             // Upcoming boss — dim red so the player can see it coming.
-            this.progressNodes[i].setStrokeStyle(this.p(1), EQUIPMENT_INT.brass);
-            this.progressNodes[i].setFillStyle(EQUIPMENT_INT.boss);
+
+            this.setProgressNodeColor(i, EQUIPMENT_INT.boss);
             iconColor = 0xfff4d6;
           }
           this.drawSkullIcon(this.progressIcons[i], iconColor);
         } else if (completed) {
-          this.progressNodes[i].setStrokeStyle(this.p(1), EQUIPMENT_INT.brass);
-          this.progressNodes[i].setFillStyle(EQUIPMENT_INT.complete);
+
+          this.setProgressNodeColor(i, EQUIPMENT_INT.complete);
           this.progressLabels[i].setText('\u2713');
           this.progressLabels[i].setColor(EQUIPMENT.cream);
         } else if (current) {
-          this.progressNodes[i].setStrokeStyle(this.p(1), EQUIPMENT_INT.brass);
-          this.progressNodes[i].setFillStyle(EQUIPMENT_INT.brass);
+
+          this.setProgressNodeColor(i, EQUIPMENT_INT.brass);
           this.progressLabels[i].setColor(EQUIPMENT.cream);
         } else {
-          this.progressNodes[i].setStrokeStyle(this.p(1), EQUIPMENT_INT.brass);
-          this.progressNodes[i].setFillStyle(EQUIPMENT_INT.panel);
+
+          this.setProgressNodeColor(i, EQUIPMENT_INT.panel);
           this.progressLabels[i].setColor(EQUIPMENT.muted);
         }
         if (i < this.progressLines.length) {
@@ -1052,32 +1059,29 @@ export class UIScene extends Phaser.Scene {
         if (isBoss) {
           let iconColor = 0xfff4d6;
           if (s.bossSpawned) {
-            this.progressNodes[i].setStrokeStyle(this.p(1), EQUIPMENT_INT.brass);
-            this.progressNodes[i].setFillStyle(EQUIPMENT_INT.bossActive);
+
+            this.setProgressNodeColor(i, EQUIPMENT_INT.bossActive);
             iconColor = 0xfff4d6;
           } else {
             // Upcoming boss — dim red so the player can see it coming.
-            this.progressNodes[i].setStrokeStyle(this.p(1), EQUIPMENT_INT.brass);
-            this.progressNodes[i].setFillStyle(EQUIPMENT_INT.boss);
+
+            this.setProgressNodeColor(i, EQUIPMENT_INT.boss);
             iconColor = 0xfff4d6;
           }
           this.drawSkullIcon(this.progressIcons[i], iconColor);
         } else if (waveNum < currentWave || (waveNum === currentWave && s.bossSpawned)) {
           // Completed wave - green with checkmark
-          this.progressNodes[i].setStrokeStyle(this.p(1), EQUIPMENT_INT.brass);
-          this.progressNodes[i].setFillStyle(EQUIPMENT_INT.complete);
+          this.setProgressNodeColor(i, EQUIPMENT_INT.complete);
           this.progressLabels[i].setText('\u2713');
           this.progressLabels[i].setColor(EQUIPMENT.cream);
         } else if (waveNum === currentWave) {
-          // Current wave - bright blue highlight
-          this.progressNodes[i].setStrokeStyle(this.p(1), EQUIPMENT_INT.brass);
-          this.progressNodes[i].setFillStyle(EQUIPMENT_INT.brass);
+          // Current wave
+          this.setProgressNodeColor(i, EQUIPMENT_INT.brass);
           this.progressLabels[i].setText(`${waveNum}`);
           this.progressLabels[i].setColor(EQUIPMENT.cream);
         } else {
           // Future wave - dim
-          this.progressNodes[i].setStrokeStyle(this.p(1), EQUIPMENT_INT.brass);
-          this.progressNodes[i].setFillStyle(EQUIPMENT_INT.panel);
+          this.setProgressNodeColor(i, EQUIPMENT_INT.panel);
           this.progressLabels[i].setText(`${waveNum}`);
           this.progressLabels[i].setColor(EQUIPMENT.muted);
         }
