@@ -47,7 +47,8 @@ export class DesertEncounterSystem {
       enemy.play(`${champion.prefix}-move`);
       enemy.setScale(enemy.scaleX * 1.6);
       const body = enemy.body as Phaser.Physics.Arcade.Body;
-      body.setSize(28 / enemy.scaleX, 24 / enemy.scaleY).setOffset(48 - 14 / enemy.scaleX, 60 - 12 / enemy.scaleY);
+      const bodyCenterY = champion.kind === 'scarab' ? 48 : 60;
+      body.setSize(28 / enemy.scaleX, 24 / enemy.scaleY).setOffset(48 - 14 / enemy.scaleX, bodyCenterY - 12 / enemy.scaleY);
       scene.desertTerrain.alignSpawn(enemy);
       enemy.shadow?.destroy();
       enemy.shadow = Shadow.fromSprite(scene, enemy, enemy.texture.key, { contact: enemy.usesContactShadow });

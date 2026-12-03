@@ -197,7 +197,8 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
         const scale = kind === 'sand_mite' ? .38 : kind === 'boss_scorpion' ? .4 : .5;
         const width = kind === 'dune_behemoth' ? 48 : kind === 'scorpion' || kind === 'scarab' ? 38 : 28;
         const height = kind === 'cactus_hopper' || kind === 'temple_guardian' ? 32 : 24;
-        applyEntityVisual(this, kind, 'move', scale, width, height, 48 - width / 2, 60 - height / 2);
+        const bodyCenterY = kind === 'scorpion' || kind === 'boss_scorpion' || kind === 'scarab' ? 48 : 60;
+        applyEntityVisual(this, kind, 'move', scale, width, height, 48 - width / 2, bodyCenterY - height / 2);
         this.play(`${texPrefix}-move`);
         this.flying = kind === 'sun_mote';
         break;

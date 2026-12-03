@@ -26,7 +26,8 @@ const ALL_ART: readonly (readonly [DesertCreature, string, DesertChampionArt])[]
 export function drawDesertCreature(ctx: CanvasRenderingContext2D, kind: DesertCreature, phase: number, attack = false, champion: DesertChampionArt = 'normal') {
   const action = attack ? 'attack' : 'move';
   const scale = kind === 'dune_behemoth' || kind === 'sand_wraith' ? .39 : .43;
-  ctx.save(); ctx.translate(48, 74); ctx.scale(scale, scale); ctx.lineCap = ctx.lineJoin = 'round';
+  const overhead = kind === 'scorpion' || kind === 'boss_scorpion' || kind === 'scarab';
+  ctx.save(); ctx.translate(48, overhead ? 48 : 74); ctx.scale(scale, scale); ctx.lineCap = ctx.lineJoin = 'round';
   switch (kind) {
     case 'scorpion': case 'boss_scorpion': drawScorpion(ctx, action, phase, kind === 'boss_scorpion'); break;
     case 'scarab': drawScarab(ctx, action, phase, champion === 'ironback'); break;

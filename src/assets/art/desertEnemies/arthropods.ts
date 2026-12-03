@@ -2,62 +2,7 @@ import { ink, line, oval, shape, wash, joint, segment, motion, thorn, type Deser
 
 export { drawScorpion } from './scorpion';
 
-function beetleLeg(ctx: CanvasRenderingContext2D, x: number, cycle: number, far: boolean) {
-  const swing = Math.sin(cycle) * 10, lift = Math.max(0, Math.cos(cycle)) * 5;
-  segment(ctx, x, -28, x - 15 + swing * .3, -15 - lift, 7, far ? '#647478' : '#b29d76', '#38454d');
-  joint(ctx, x - 15 + swing * .3, -15 - lift, 4.6, '#67796d');
-  segment(ctx, x - 15 + swing * .3, -15 - lift, x + swing, -3 - lift, 4.8, '#a7b78b', '#3a4a47');
-  line(ctx, ink, 2, p => { p.moveTo(x + swing, -3 - lift); p.lineTo(x + 10 + swing, -lift); p.lineTo(x + 15 + swing, -5 - lift); });
-  for (let j = 0; j < 3; j++) thorn(ctx, x - 14 + swing * .3, -13 - lift + j * 3, 5, -.9, 1.3);
-}
-
-export function drawScarab(ctx: CanvasRenderingContext2D, action: DesertAction, phase: number, ironback = false) {
-  const { cycle, wind, hit } = motion(action, phase);
-  const upper = ironback ? '#bdc4b5' : '#6ccba7', middle = ironback ? '#7e8c88' : '#258c80', deep = '#303e4b';
-  ctx.save(); ctx.translate(-5 - wind * 3 + hit * 7, Math.cos(cycle * 2) * 1.5);
-  for (let i = 0; i < 3; i++) beetleLeg(ctx, -30 + i * 26, cycle + i * 1.7, true);
-  shape(ctx, wash(ctx, -64, -5, [[0, upper], [.3, middle], [1, deep]]), 3, p => {
-    p.moveTo(-57, -21); p.bezierCurveTo(-66, -50, -42, -74, -12, -71);
-    p.bezierCurveTo(17, -70, 36, -48, 30, -23); p.quadraticCurveTo(-10, -1, -57, -21);
-  });
-  shape(ctx, '#b7e3ac', 0, p => { p.moveTo(-52, -47); p.quadraticCurveTo(-39, -68, -12, -67); p.quadraticCurveTo(1, -66, 10, -57); p.quadraticCurveTo(-22, -63, -41, -38); p.lineTo(-48, -25); });
-  shape(ctx, middle, 0, p => { p.moveTo(-11, -65); p.bezierCurveTo(11, -58, 20, -39, 14, -18); p.lineTo(26, -24); p.quadraticCurveTo(27, -50, 7, -61); });
-  line(ctx, '#d2c28d', 2.6, p => { p.moveTo(-55, -21); p.quadraticCurveTo(-18, -5, 26, -22); });
-  line(ctx, '#293d43', 2.2, p => { p.moveTo(-16, -69); p.quadraticCurveTo(-7, -43, -13, -12); });
-  for (let i = 0; i < 4; i++) {
-    const x = -49 + i * 16;
-    line(ctx, '#315952', 1, p => { p.moveTo(x, -51 - Math.sin(i * .5) * 12); p.quadraticCurveTo(x + 4, -35, x - 1, -19); });
-    line(ctx, '#91d4b1', .7, p => { p.moveTo(x + 2, -48 - Math.sin(i * .5) * 12); p.lineTo(x + 3, -38); });
-    oval(ctx, x + 4, -23, .9, 1.4, '#c0b47e');
-  }
-  if (ironback) {
-    for (let i = 0; i < 3; i++) {
-      const x = -42 + i * 19;
-      shape(ctx, wash(ctx, -69, -15, [[0, '#ddd3b4'], [.38, '#a9a89e'], [1, '#59616a']]), 2.2, p => {
-        p.moveTo(x - 6, -59 - i * 3); p.lineTo(x, -67 - i); p.quadraticCurveTo(x + 12, -43, x + 10, -16);
-        p.lineTo(x + 3, -15); p.quadraticCurveTo(x + 5, -39, x - 6, -59 - i * 3);
-      });
-      joint(ctx, x + 6, -24, 2.3, '#d4b47b'); thorn(ctx, x + 1, -63, 13 + i * 2, -.2, 3.5);
-    }
-  }
-  ctx.save(); ctx.translate(28, -33); ctx.rotate(wind * .16 - hit * .17);
-  shape(ctx, wash(ctx, -23, 17, [[0, '#a8aa82'], [.4, middle], [1, deep]]), 2.7, p => {
-    p.moveTo(-9, -21); p.lineTo(10, -25); p.quadraticCurveTo(33, -18, 34, -2);
-    p.lineTo(23, 14); p.lineTo(6, 18); p.quadraticCurveTo(-10, 6, -9, -21);
-  });
-  shape(ctx, wash(ctx, -67, -10, [[0, '#eddbb1'], [.35, '#b6b28d'], [1, '#59676b']]), 2.3, p => {
-    p.moveTo(21, -9); p.quadraticCurveTo(44, -27, 40, -52); p.lineTo(35, -66);
-    p.quadraticCurveTo(58, -48, 51, -23); p.quadraticCurveTo(46, -5, 30, 3);
-  });
-  line(ctx, '#f0deb6', 1.4, p => { p.moveTo(29, -9); p.quadraticCurveTo(46, -26, 43, -45); });
-  shape(ctx, '#38444a', 1.4, p => { p.moveTo(23, -4); p.lineTo(33, -7); p.lineTo(30, 0); p.lineTo(23, 2); });
-  oval(ctx, 28, -3, 3.4, 3.1, '#f2d180'); oval(ctx, 29, -3, 1.4, 2.4, '#26313d'); oval(ctx, 27, -4.5, 1, 1, '#fff1be');
-  line(ctx, '#bcb486', 2.4, p => { p.moveTo(19, 10); p.lineTo(38, 11); p.lineTo(43, 6); });
-  for (let i = 0; i < 3; i++) oval(ctx, i * 6, -13, 1, .75, '#c6c492');
-  ctx.restore();
-  for (let i = 0; i < 3; i++) beetleLeg(ctx, -30 + i * 26, cycle + i * 1.7 + Math.PI, false);
-  ctx.restore();
-}
+export { drawScarab } from './scarab';
 
 export function drawSandMite(ctx: CanvasRenderingContext2D, action: DesertAction, phase: number) {
   const { cycle, hit } = motion(action, phase);

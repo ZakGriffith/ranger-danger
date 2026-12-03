@@ -1,98 +1,110 @@
-import { ink, line, oval, shape, wash, motion, type DesertAction } from './pose';
+import { ink, line, oval, shape, wash, joint, motion, type DesertAction } from './pose';
 
 const amber = { sun: '#ffd18a', light: '#eda452', body: '#c77838', shade: '#8a4540', deep: '#512d3b' };
 const olive = { sun: '#f0db8a', light: '#c5bb61', body: '#8c9345', shade: '#536343', deep: '#343b3c' };
 type Shell = typeof amber;
 
-function claw(ctx: CanvasRenderingContext2D, x: number, y: number, angle: number, hit: number, c: Shell) {
-  ctx.save(); ctx.translate(x, y); ctx.rotate(angle);
-  shape(ctx, wash(ctx, -20, 21, [[0, c.light], [.48, c.body], [1, c.deep]]), 3.1, p => {
-    p.moveTo(-17, -4); p.bezierCurveTo(-24, -21, -4, -29, 13, -19);
-    p.lineTo(34, -6); p.lineTo(40, -11); p.quadraticCurveTo(42, 3, 29, 8);
-    p.lineTo(12, 8); p.quadraticCurveTo(5, 23, -8, 17); p.quadraticCurveTo(-20, 13, -17, -4);
+function claw(ctx: CanvasRenderingContext2D, side: number, hit: number, wind: number, c: Shell) {
+  ctx.save();
+  ctx.translate(51 + hit * 9 - wind * 4, side * (31 + wind * 6 - hit * 4));
+  ctx.scale(1, side); ctx.rotate(-.15 + wind * .16 - hit * .12);
+  shape(ctx, wash(ctx, -18, 22, [[0, c.light], [.45, c.body], [1, c.deep]]), 2.8, p => {
+    p.moveTo(-18, -7); p.bezierCurveTo(-20, -21, -5, -26, 8, -21);
+    p.quadraticCurveTo(23, -18, 34, -8); p.lineTo(24, -8); p.lineTo(12, -12);
+    p.quadraticCurveTo(2, -4, 6, 5); p.lineTo(20, 6); p.lineTo(31, 2);
+    p.quadraticCurveTo(25, 20, 7, 20); p.quadraticCurveTo(-12, 18, -18, 5); p.closePath();
   });
   shape(ctx, c.sun, 0, p => {
-    p.moveTo(-15, -9); p.quadraticCurveTo(-12, -22, 5, -18); p.lineTo(25, -7);
-    p.lineTo(10, -10); p.lineTo(4, -6); p.quadraticCurveTo(-7, -11, -13, -2);
+    p.moveTo(-14, -10); p.quadraticCurveTo(-7, -22, 7, -18); p.lineTo(24, -10);
+    p.lineTo(8, -12); p.quadraticCurveTo(-2, -11, -8, -1); p.lineTo(-13, 1);
   });
-  shape(ctx, c.shade, 0, p => { p.moveTo(-10, 6); p.quadraticCurveTo(5, 13, 14, 0); p.lineTo(28, 2); p.lineTo(13, 7); p.quadraticCurveTo(5, 22, -8, 15); });
-  ctx.save(); ctx.translate(0, 16); ctx.rotate(.12 - hit * .45);
-  shape(ctx, wash(ctx, -2, 14, [[0, c.light], [1, c.shade]]), 2.6, p => {
-    p.moveTo(-8, -3); p.quadraticCurveTo(11, 5, 27, -1); p.lineTo(36, -8);
-    p.quadraticCurveTo(37, 7, 20, 12); p.quadraticCurveTo(0, 19, -8, 8);
+  ctx.save(); ctx.translate(2, 9); ctx.rotate(.16 - hit * .52);
+  shape(ctx, wash(ctx, -5, 12, [[0, c.light], [1, c.shade]]), 2.2, p => {
+    p.moveTo(-9, -3); p.quadraticCurveTo(8, 6, 25, -3); p.lineTo(30, -10);
+    p.quadraticCurveTo(33, 6, 19, 12); p.quadraticCurveTo(1, 18, -9, 6);
   });
-  line(ctx, c.sun, 1.8, p => { p.moveTo(-2, 2); p.quadraticCurveTo(13, 9, 27, 2); });
+  line(ctx, c.sun, 1.7, p => { p.moveTo(-3, 0); p.quadraticCurveTo(10, 7, 23, 0); });
   ctx.restore();
-  line(ctx, c.deep, 1.6, p => { p.moveTo(-12, -1); p.lineTo(-6, -4); p.moveTo(-8, 7); p.lineTo(-2, 8); });
+  line(ctx, c.deep, 1.5, p => { p.moveTo(-12, -3); p.lineTo(-5, -6); p.moveTo(-8, 8); p.lineTo(-1, 11); });
   ctx.restore();
 }
 
-function leg(ctx: CanvasRenderingContext2D, x: number, phase: number, far: boolean, c: Shell) {
-  const stride = Math.sin(phase) * 10, lift = Math.max(0, Math.cos(phase)) * 6;
-  const kneeX = x - 15 + stride * .4, kneeY = far ? -14 : 15;
-  const footX = x + 2 + stride, footY = (far ? -7 : 28) - lift;
-  shape(ctx, far ? c.shade : c.body, 2.6, p => {
-    p.moveTo(x - 5, -1); p.lineTo(kneeX - 5, kneeY - 2); p.lineTo(kneeX - 3, kneeY + 5);
-    p.lineTo(footX - 3, footY + 2); p.lineTo(footX + 10, footY + 2); p.lineTo(footX + 5, footY - 2);
-    p.lineTo(kneeX + 5, kneeY); p.lineTo(x + 5, -4);
+function leg(ctx: CanvasRenderingContext2D, x: number, phase: number, side: number, c: Shell) {
+  const stride = Math.sin(phase) * 8, lift = Math.max(0, Math.cos(phase)) * 4;
+  const kneeX = x - 12 + stride * .35, kneeY = side * (30 - lift * .3);
+  const footX = x - 4 + stride, footY = side * (45 - lift * .4);
+  shape(ctx, side < 0 ? c.shade : c.body, 2.3, p => {
+    p.moveTo(x - 4, side * 11); p.lineTo(kneeX - 4, kneeY); p.lineTo(footX - 4, footY);
+    p.lineTo(footX + 8, footY + side * 1); p.lineTo(footX + 4, footY - side * 4);
+    p.lineTo(kneeX + 4, kneeY - side * 2); p.lineTo(x + 5, side * 12);
   });
-  if (!far) line(ctx, c.light, 2.2, p => { p.moveTo(x - 2, 0); p.lineTo(kneeX, kneeY); p.lineTo(footX, footY); });
+  line(ctx, c.light, 1.7, p => { p.moveTo(x, side * 14); p.lineTo(kneeX, kneeY); p.lineTo(footX, footY - side * 2); });
+  joint(ctx, kneeX, kneeY, 2.6, c.body);
+}
+
+function tail(ctx: CanvasRenderingContext2D, wind: number, hit: number, c: Shell) {
+  ctx.save(); ctx.translate(-42, -1); ctx.rotate(-wind * .15);
+  const points: readonly [number, number][] = [[0, 0], [-16, -4], [-28, -17], [-26, -34], [-10, -43], [8 + hit * 10, -32], [12 + hit * 32, -16 + hit * 3]];
+  line(ctx, ink, 15, p => { p.moveTo(...points[0]); for (const point of points.slice(1)) p.lineTo(...point); });
+  line(ctx, c.shade, 11, p => { p.moveTo(...points[0]); for (const point of points.slice(1)) p.lineTo(...point); });
+  for (let i = 0; i < points.length - 1; i++) {
+    const [x, y] = points[i], [nx, ny] = points[i + 1];
+    const length = Math.hypot(nx - x, ny - y);
+    ctx.save(); ctx.translate(x, y); ctx.rotate(Math.atan2(ny - y, nx - x));
+    shape(ctx, wash(ctx, -7, 7, [[0, c.sun], [.3, c.light], [.65, c.body], [1, c.shade]]), 2, p => {
+      p.moveTo(0, -6); p.quadraticCurveTo(length * .5, -9, length - 1, -5);
+      p.lineTo(length, 5); p.quadraticCurveTo(length * .5, 8, 0, 5);
+    });
+    ctx.restore();
+  }
+  const [tx, ty] = points[points.length - 1];
+  ctx.translate(tx, ty);
+  shape(ctx, wash(ctx, -9, 15, [[0, c.sun], [.4, c.body], [1, c.deep]]), 2.3, p => {
+    p.moveTo(-4, -8); p.quadraticCurveTo(13, -12, 16, 2); p.quadraticCurveTo(16, 12, 7, 17);
+    p.quadraticCurveTo(10, 5, 1, 5); p.quadraticCurveTo(-7, 2, -4, -8);
+  });
+  shape(ctx, '#47303d', 1.2, p => { p.moveTo(10, 9); p.lineTo(7, 17); p.lineTo(14, 12); });
+  ctx.restore();
 }
 
 export function drawScorpion(ctx: CanvasRenderingContext2D, action: DesertAction, phase: number, small = false) {
   const c = small ? olive : amber, { cycle, wind, hit } = motion(action, phase);
-  ctx.save(); ctx.translate(-7 + hit * 5 - wind * 4, -29 + Math.cos(cycle * 2) * 1.8);
-  for (let i = 0; i < 4; i++) leg(ctx, -31 + i * 15, cycle + i * 1.5, true, c);
-  ctx.save(); ctx.translate(-35, -10); ctx.rotate(-wind * .14 + hit * .42);
-  const tail = [[0, 0], [-20, -9], [-32, -29], [-29, -52], [-11, -68], [12, -69], [29, -52]];
-  line(ctx, ink, 17, p => { p.moveTo(...tail[0] as [number, number]); for (const point of tail.slice(1)) p.lineTo(...point as [number, number]); });
-  line(ctx, c.shade, 12, p => { p.moveTo(...tail[0] as [number, number]); for (const point of tail.slice(1)) p.lineTo(...point as [number, number]); });
-  for (let i = 0; i < tail.length - 1; i++) {
-    const [x, y] = tail[i], [nx, ny] = tail[i + 1];
-    ctx.save(); ctx.translate(x, y); ctx.rotate(Math.atan2(ny - y, nx - x));
-    const length = Math.hypot(nx - x, ny - y);
-    shape(ctx, wash(ctx, -8, 8, [[0, c.sun], [.32, c.light], [.6, c.body], [1, c.shade]]), 2.5, p => {
-      p.moveTo(0, -7); p.quadraticCurveTo(length * .6, -11, length - 2, -5);
-      p.lineTo(length - 2, 6); p.quadraticCurveTo(length * .5, 10, 0, 6);
+  ctx.save(); ctx.translate(hit * 4 - wind * 3, Math.cos(cycle * 2) * .8);
+  for (const side of [-1, 1]) for (let i = 0; i < 4; i++) leg(ctx, -32 + i * 16, cycle + i * 1.5 + (side > 0 ? Math.PI : 0), side, c);
+  for (const side of [-1, 1]) {
+    shape(ctx, c.shade, 2.4, p => {
+      p.moveTo(16, side * 14); p.lineTo(33, side * 20); p.lineTo(46, side * 30);
+      p.lineTo(42, side * 37); p.lineTo(27, side * 28); p.lineTo(14, side * 22);
     });
-    ctx.restore();
+    joint(ctx, 35, side * 26, 4, c.body);
   }
-  shape(ctx, wash(ctx, -61, -24, [[0, c.sun], [.4, c.body], [1, c.deep]]), 2.8, p => {
-    p.moveTo(23, -56); p.quadraticCurveTo(37, -66, 44, -51); p.quadraticCurveTo(48, -34, 31, -25);
-    p.quadraticCurveTo(39, -41, 29, -40); p.quadraticCurveTo(19, -43, 23, -56);
+  shape(ctx, c.deep, 2.6, p => {
+    p.moveTo(-48, 5); p.bezierCurveTo(-47, -27, 7, -33, 27, -9);
+    p.quadraticCurveTo(35, 18, 7, 31); p.quadraticCurveTo(-30, 38, -48, 5);
   });
-  shape(ctx, '#47303d', 1.5, p => { p.moveTo(32, -34); p.lineTo(31, -25); p.lineTo(38, -32); });
-  ctx.restore();
-  shape(ctx, wash(ctx, -30, 20, [[0, c.light], [.4, c.body], [1, c.deep]]), 3.3, p => {
-    p.moveTo(-42, -10); p.bezierCurveTo(-49, -30, -20, -38, 8, -28);
-    p.quadraticCurveTo(33, -21, 34, 0); p.quadraticCurveTo(20, 25, -13, 22);
-    p.quadraticCurveTo(-40, 18, -42, -10);
+  shape(ctx, wash(ctx, -30, 28, [[0, c.sun], [.23, c.light], [.65, c.body], [1, c.shade]]), 3, p => {
+    p.moveTo(-49, 0); p.bezierCurveTo(-48, -30, -9, -36, 17, -22);
+    p.quadraticCurveTo(34, -12, 27, 12); p.quadraticCurveTo(7, 35, -29, 25); p.quadraticCurveTo(-46, 19, -49, 0);
   });
   for (let i = 0; i < 4; i++) {
-    const x = -38 + i * 15;
-    shape(ctx, wash(ctx, -30, 13, [[0, c.sun], [.28, c.light], [.65, c.body], [1, c.shade]]), 2.2, p => {
-      p.moveTo(x, -19); p.quadraticCurveTo(x + 6, -34, x + 17, -22);
-      p.quadraticCurveTo(x + 23, -2, x + 10, 14); p.lineTo(x - 2, 10); p.quadraticCurveTo(x + 6, -5, x, -19);
-    });
-    shape(ctx, c.sun, 0, p => { p.moveTo(x + 4, -20); p.quadraticCurveTo(x + 10, -26, x + 14, -18); p.lineTo(x + 15, -10); p.lineTo(x + 8, -13); });
+    const x = -43 + i * 16;
+    line(ctx, c.deep, 2.3, p => { p.moveTo(x, -20); p.bezierCurveTo(x + 10, -12, x + 11, 12, x + 1, 22); });
+    line(ctx, c.sun, 1.8, p => { p.moveTo(x + 3, -19); p.quadraticCurveTo(x + 9, -10, x + 9, -2); });
   }
-  for (const far of [true, false]) {
-    const y = far ? -15 : 19;
-    shape(ctx, c.shade, 2.7, p => { p.moveTo(19, y - 6); p.lineTo(39, y - 9); p.lineTo(49, y + 3); p.lineTo(42, y + 11); p.lineTo(24, y + 6); });
-    claw(ctx, 48 + hit * 6, y + (far ? -10 : 12), far ? -.2 : .14, hit, c);
-    if (far) {
-      shape(ctx, wash(ctx, -26, 18, [[0, c.light], [.45, c.body], [1, c.shade]]), 3, p => {
-        p.moveTo(8, -20); p.quadraticCurveTo(24, -32, 37, -16); p.lineTo(42, 0);
-        p.lineTo(35, 16); p.lineTo(19, 20); p.lineTo(9, 9);
-      });
-      for (const [x, y] of [[22, -12], [35, -7]]) {
-        oval(ctx, x, y, 6, 5.2, c.deep); oval(ctx, x + 1, y, 3.5, 3.6, '#ffdc83'); oval(ctx, x + 2, y + .3, 1.6, 2.7, ink);
-        oval(ctx, x, y - 1.5, 1.1, 1, '#fff0c5');
-      }
-      line(ctx, c.sun, 3.2, p => { p.moveTo(15, -18); p.lineTo(24, -16); p.moveTo(30, -14); p.lineTo(40, -11); });
-      line(ctx, c.deep, 2.1, p => { p.moveTo(30, 8); p.lineTo(40, 4); p.moveTo(36, 12); p.lineTo(44, 9); });
-    }
+  shape(ctx, c.sun, 0, p => {
+    p.moveTo(-41, -13); p.quadraticCurveTo(-27, -29, -8, -25); p.lineTo(6, -17);
+    p.quadraticCurveTo(-19, -23, -37, -4);
+  });
+  shape(ctx, wash(ctx, -22, 23, [[0, c.sun], [.4, c.body], [1, c.shade]]), 2.7, p => {
+    p.moveTo(10, -17); p.quadraticCurveTo(28, -27, 43, -11); p.lineTo(47, 0);
+    p.lineTo(41, 15); p.quadraticCurveTo(24, 27, 10, 16); p.lineTo(17, 0);
+  });
+  for (const side of [-1, 1]) {
+    oval(ctx, 35, side * 9, 6, 4.8, c.deep); oval(ctx, 36, side * 9, 3.8, 3.5, '#ffda81');
+    oval(ctx, 38, side * 9, 1.7, 2.5, ink); oval(ctx, 35, side * 9 - 1.4, 1.1, 1, '#fff1bc');
+    line(ctx, c.sun, 2.1, p => { p.moveTo(23, side * 17); p.lineTo(33, side * 18); p.lineTo(40, side * 13); });
+    claw(ctx, side, hit, wind, c);
   }
-  for (let i = 0; i < 4; i++) leg(ctx, -31 + i * 15, cycle + i * 1.5 + Math.PI, false, c);
+  tail(ctx, wind, hit, c);
   ctx.restore();
 }
