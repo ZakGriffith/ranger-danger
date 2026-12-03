@@ -38,3 +38,15 @@ These intermediate targets are a proposal, not approved balance values:
 - `src/systems/SpawnSystem.ts`: spawn cadence, wave-end pressure, quotas, and boss transitions.
 - `src/state/WaveState.ts`: wave lifecycle.
 - `src/entities/Enemy.ts`, `src/systems/CoinSystem.ts`, and `src/systems/DesertEncounterSystem.ts`: enemy rewards, coin collection, and desert guardian bounties.
+
+## Fissures terrain overhaul — C implemented
+
+Selected December 3, 2026: C, bleached desert, from the sunbaked badlands, red-rock desert, and bleached desert studies.
+
+- Repaint the Fissures ground, fissures, cactus variants, and quicksand in the established ink-and-paint style.
+- Quicksand must form continuous, irregular liquid pools with curved banks, like the organic river treatment. Avoid visible tile outlines and square patches.
+- Match the player's blocked area to the visible curved shoreline, including dry coves and corners. Smoothing the art alone over square collision blocks does not meet this requirement.
+- Preserve quicksand traversal for enemies and maintain navigable dry routes for the ranger.
+- Implemented for Fissures (level 6): pale clay ground with continuous fractures, three blue-green cactus forms with lilac flowers, and slowly animated golden quicksand pools.
+- Shared curved outlines drive painting, build reservations, and player-only Arcade collision strips. Enemies retain quicksand traversal; generation checks starting routes before accepting obstacles.
+- Visual studies live in `scripts/fissures-terrain-study/`; production art lives in `src/assets/art/fissures/`, with placement in `FissuresTerrainSystem`. Later desert levels retain their existing terrain.

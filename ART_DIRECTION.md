@@ -37,6 +37,10 @@ Enlarged painted studies must render from the drawing code at sufficient resolut
 
 The repainted Desert roster was approved for the Desert levels. The Fungal Brute with its fast one-arm punch was approved as the infected turtle replacement. Keep these approved designs as biome references alongside the Forest bear.
 
+## Fissures — bleached desert
+
+The user selected **C, Bleached desert**, from `scripts/fissures-terrain-study/`. Use pale clay, continuous muted fractures, sparse blue-green saguaro/barrel/prickly-pear cacti with lilac flowers, and warm golden sinking pools with soft curved banks. Keep ground detail quiet beneath enemies and the ranger. Quicksand outlines also define player collision; preserve walkable dry coves and enemy traversal. This treatment applies to Fissures (level 6). Art lives in `src/assets/art/fissures/`.
+
 ## Menus — Illustrated Field Journal
 
 The user selected **A, Illustrated Field Journal**, from `scripts/journal-menu-study/` for the game menus. Keep olive cloth binding, a leather spine, clean ivory pages, a small burgundy ribbon, Georgia titles, and readable sans-serif labels. Use forest green primary actions, pale green selected rows, and restrained bronze achievement marks; avoid stained parchment, repeated wax seals, and heavy double borders.

@@ -116,11 +116,7 @@ export class ChunkSystem {
       // Generate trees for this chunk if forest biome
       if (scene.biome === 'forest' || scene.biome === 'infected') this.placeTreesInChunk(ccx, ccy);
       if (scene.biome === 'castle') scene.castle.generateChunk(ccx, ccy);
-      if (scene.biome === 'desert') {
-        this.placeCactusInChunk(ccx, ccy);
-        this.placeQuicksandInChunk(ccx, ccy);
-        if (scene.levelId === 8) this.placeTempleBlocksInChunk(ccx, ccy);
-      }
+      if (scene.biome === 'desert') this.placeDesertTerrainInChunk(ccx, ccy);
       // Generate river terrain blockers
       if (scene.biome === 'river') this.placeRiverInChunk(ccx, ccy);
       processed++;
@@ -678,6 +674,13 @@ export class ChunkSystem {
       placed++;
     }
     if (placed > 0) { scene.gridVersion++; scene._wallCheckCache.clear(); }
+  }
+
+  placeDesertTerrainInChunk(cx: number, cy: number) {
+    if (this.scene.levelId === 6) { this.scene.fissures.generateChunk(cx, cy); return; }
+    this.placeCactusInChunk(cx, cy);
+    this.placeQuicksandInChunk(cx, cy);
+    if (this.scene.levelId === 8) this.placeTempleBlocksInChunk(cx, cy);
   }
 
   placeQuicksandInChunk(cx: number, cy: number) {

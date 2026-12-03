@@ -1,4 +1,5 @@
 import { GroundNavigationSystem } from '../systems/GroundNavigationSystem';
+import { FissuresTerrainSystem } from '../systems/FissuresTerrainSystem';
 import { DesertTerrainSystem } from '../systems/DesertTerrainSystem';
 import { DesertCombatSystem } from '../systems/DesertCombatSystem';
 import { DesertEncounterSystem } from '../systems/DesertEncounterSystem';
@@ -422,6 +423,7 @@ export class GameScene extends Phaser.Scene {
     this.groundNavigation = new GroundNavigationSystem(this);
     this.castleNavigation = new CastleNavigationSystem(this);
     this.desertTerrain = new DesertTerrainSystem(this);
+    this.fissures = new FissuresTerrainSystem(this);
     this.desertCombat = new DesertCombatSystem(this);
     this.desertEncounters = new DesertEncounterSystem(this);
     this.hud = new HudSystem(this);
@@ -547,9 +549,7 @@ export class GameScene extends Phaser.Scene {
     if (this.biome === 'desert') {
       this.generatedChunks.forEach(key => {
         const [cx, cy] = key.split(',').map(Number);
-        this.chunkSystem.placeCactusInChunk(cx, cy);
-        this.chunkSystem.placeQuicksandInChunk(cx, cy);
-        if (this.levelId === 8) this.chunkSystem.placeTempleBlocksInChunk(cx, cy);
+        this.chunkSystem.placeDesertTerrainInChunk(cx, cy);
       });
     }
 
@@ -894,6 +894,7 @@ export class GameScene extends Phaser.Scene {
   groundNavigation!: GroundNavigationSystem;
   castleNavigation!: CastleNavigationSystem;
   desertTerrain!: DesertTerrainSystem;
+  fissures!: FissuresTerrainSystem;
   desertCombat!: DesertCombatSystem;
   desertEncounters!: DesertEncounterSystem;
   hud!: HudSystem;
@@ -974,6 +975,7 @@ export class GameScene extends Phaser.Scene {
 
     // River squiggle animation
     if (this.biome === 'river') this.chunkSystem.updateRiverFlow(delta);
+    if (this.biome === 'desert' && this.levelId === 6) this.fissures.update(delta);
 
     // Redraw grid overlay around the camera if building
     if (this.buildState.kind !== 'none') this.build.redrawGridOverlay();
