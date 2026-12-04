@@ -1,3 +1,4 @@
+import { ForestLandmarkSystem } from '../systems/ForestLandmarkSystem';
 import { GroundNavigationSystem } from '../systems/GroundNavigationSystem';
 import { FissuresTerrainSystem } from '../systems/FissuresTerrainSystem';
 import { SandDunesSystem } from '../systems/SandDunesSystem';
@@ -422,6 +423,7 @@ export class GameScene extends Phaser.Scene {
     this.pathing = new PathingSystem(this);
     this.depthSort = new DepthSortSystem(this);
     this.chunkSystem = new ChunkSystem(this);
+    this.forestLandmarks = new ForestLandmarkSystem(this);
     this.castle = new CastleSystem(this);
     this.groundNavigation = new GroundNavigationSystem(this);
     this.castleNavigation = new CastleNavigationSystem(this);
@@ -895,6 +897,7 @@ export class GameScene extends Phaser.Scene {
   pathing!: PathingSystem;
   depthSort!: DepthSortSystem;
   chunkSystem!: ChunkSystem;
+  forestLandmarks!: ForestLandmarkSystem;
   castle!: CastleSystem;
   groundNavigation!: GroundNavigationSystem;
   castleNavigation!: CastleNavigationSystem;

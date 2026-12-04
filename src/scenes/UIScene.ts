@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { getRegistry } from '../core/registry';
 import { getEvents } from '../core/events';
 import { CFG } from '../config';
-import { saveMedal, LEVELS } from '../levels';
+import { saveMedal, LEVELS, isWaveOnlyLevel } from '../levels';
 import { SFX } from '../audio/sfx';
 import { VirtualJoystick } from '../ui/VirtualJoystick';
 import { UpgradePanel } from '../ui/UpgradePanel';
@@ -151,6 +151,8 @@ export class UIScene extends Phaser.Scene {
   levelId = 1;
   difficulty: Difficulty = 'easy';
   biome: Biome = 'grasslands';
+  private waveOnly = false;
+  private levelWaveCount = CFG.spawn.waveCount;
 
   /** Scale factor for native resolution rendering */
   private sf = 1;
@@ -271,6 +273,8 @@ export class UIScene extends Phaser.Scene {
     this.difficulty = data?.difficulty ?? 'easy';
     const levelDef = LEVELS.find(l => l.id === this.levelId);
     this.biome = levelDef?.biome ?? 'grasslands';
+    this.waveOnly = this.difficulty !== 'endless' && isWaveOnlyLevel(this.levelId);
+    this.levelWaveCount = levelDef?.waveCount ?? CFG.spawn.waveCount;
     this.endPanel = undefined;
     this.pauseMenu = undefined;
     this.menuButton = undefined;
@@ -436,7 +440,7 @@ export class UIScene extends Phaser.Scene {
     const twoBossProgressNodes = this.twoBossProgressNodes();
     const totalNodes = this.difficulty === 'endless' ? 6
       : twoBossProgressNodes ? twoBossProgressNodes.length
-      : CFG.spawn.waveCount + 1;
+      : this.levelWaveCount + (this.waveOnly ? 0 : 1);
     const nodeSpacing = this.p(36);
     const totalW = (totalNodes - 1) * nodeSpacing;
     const startX = (W - totalW) / 2;
@@ -459,7 +463,7 @@ export class UIScene extends Phaser.Scene {
       // Endless: labels are dynamic \u2014 placeholder, updateHud sets them
       const isBoss = this.difficulty === 'endless' ? false
         : twoBossProgressNodes ? twoBossProgressNodes[i].kind === 'boss'
-        : i === totalNodes - 1;
+        : !this.waveOnly && i === totalNodes - 1;
       const nodeSpec = twoBossProgressNodes?.[i];
       const waveNum = nodeSpec?.kind === 'wave'
         ? nodeSpec.waveIndex + 1
@@ -651,10 +655,7 @@ export class UIScene extends Phaser.Scene {
     // Destroy previous boss bar if any (for multi-boss levels like Castle)
     this.hideBossBar();
 
-    // First time the player ever sees a boss spawn (always the meadow's
-    // Ancient Ram, even during the tutorial), pop a quick warning so they
-    // know bosses are dangerous and will smash structures.
-    if (s?.biome === 'grasslands' && localStorage.getItem('td_seen_first_boss_intro') !== 'true') {
+    if (localStorage.getItem('td_seen_first_boss_intro') !== 'true') {
       this.showFirstBossIntroToast();
       localStorage.setItem('td_seen_first_boss_intro', 'true');
     }
@@ -1066,9 +1067,9 @@ export class UIScene extends Phaser.Scene {
         }
       }
     } else {
-      const waveCount = CFG.spawn.waveCount;
+      const waveCount = this.levelWaveCount;
       for (let i = 0; i < this.progressNodes.length; i++) {
-        const isBoss = i === waveCount;
+        const isBoss = !this.waveOnly && i === waveCount;
         const waveNum = i + 1; // 1-indexed wave for this node
         // Boss nodes show the Graphics skull; everything else shows text.
         this.progressLabels[i].setVisible(!isBoss);

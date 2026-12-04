@@ -1,0 +1,164 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const { test } = require('node:test');
+const ts = require('typescript');
+const { createCanvas } = require('canvas');
+const cache = new Map();
+function load(file) {
+  file = path.resolve(__dirname, '..', file);
+  if (cache.has(file)) return cache.get(file);
+  const exports = {}; cache.set(file, exports);
+  const code = ts.transpileModule(fs.readFileSync(file, 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true },
+  }).outputText;
+  vm.runInNewContext(code, { exports, console, document: { createElement: () => createCanvas(1,1) }, require(id) {
+    if (id === 'phaser') return { Textures: { FilterMode: { LINEAR: 1 } } };
+    if (id.includes('/entities/')) return {};
+    if (id.endsWith('/audio/sfx')) return { SFX: { play() {} } };
+    if (id.endsWith('/debug.config')) return { DEBUG: {} };
+    if (id.endsWith('/viewport') || id.endsWith('/state/xpAwards')) return {};
+    return load(path.resolve(path.dirname(file), id + '.ts'));
+  } });
+  return exports;
+}
+const { LEVELS, isLevelUnlocked, campaignPosition } = load('src/levels.ts');
+const { forestLandmarkTile, isForestLandmarkSolid } = load('src/terrain/forestLandmarks.ts');
+const { SpawnSystem } = load('src/systems/SpawnSystem.ts');
+const { EndSystem } = load('src/systems/EndSystem.ts');
+const { EndState } = load('src/state/EndState.ts');
+const { WaveState } = load('src/state/WaveState.ts');
+const { PathingSystem } = load('src/systems/PathingSystem.ts');
+const { GroundNavigationSystem } = load('src/systems/GroundNavigationSystem.ts');
+
+test('six ordered chapters have four unique levels and a final boss slot', () => {
+  assert.equal(LEVELS.length, 24);
+  assert.equal(new Set(LEVELS.map(l => l.id)).size, 24);
+  const chapters = ['woodlands', 'river', 'desert', 'infected', 'ice', 'lava'];
+  chapters.forEach((chapter, i) => {
+    const levels = LEVELS.slice(i * 4, i * 4 + 4);
+    assert.ok(levels.every(l => l.chapter === chapter));
+    assert.equal(levels.filter(l => l.boss).length, 1);
+    assert.ok(levels[3].boss);
+  });
+  LEVELS.forEach((l, i) => assert.equal(l.connectsTo[0], LEVELS[i + 1]?.id));
+  assert.equal(LEVELS.find(l => l.id === 9).biome, 'infected');
+  assert.equal(LEVELS.find(l => l.id === 6).name, 'Fissures');
+  assert.equal(LEVELS.find(l => l.id === 7).name, 'Sand Dunes');
+  assert.equal(LEVELS.find(l => l.id === 8).name, 'Desert Temple');
+});
+
+test('Deepwood props stream out and return without duplicates or recreating shared textures', () => {
+  const { ForestLandmarkSystem } = load('src/systems/ForestLandmarkSystem.ts');
+  const textures=new Set(), images=[];
+  const scene={levelId:18, textures:{exists:key=>textures.has(key), addCanvas(key) { textures.add(key); return {setFilter(){}}; }},
+    add:{image(x,y,key) {
+      const image={x,y,key,active:true,setOrigin(){return this;},setDisplaySize(){return this;},setDepth(){return this;},destroy(){this.active=false;}};
+      images.push(image); return image;
+    }} };
+  const system=new ForestLandmarkSystem(scene);
+  const live=()=>images.filter(image=>image.active);
+  system.refreshAround(0,0);
+  const first=live().length;
+  assert.equal(first,37);
+  system.refreshAround(0,0); assert.equal(images.length,first);
+  system.refreshAround(12,12); assert.equal(live().length,36);
+  system.refreshAround(0,0); assert.equal(live().length,first);
+  assert.equal(textures.size,4);
+  assert.equal(new Set(live().map(image=>`${image.x},${image.y},${image.key}`)).size,first);
+});
+
+test('Deepwood roads and decoration join across independently rendered chunk edges', () => {
+  const { createDeepwoodGroundCanvas } = load('src/assets/art/deepwood/ground.ts');
+  const full=createDeepwoodGroundCanvas(-32,-192,64), joined=createCanvas(128,128), c=joined.getContext('2d');
+  for(let y=0;y<2;y++) for(let x=0;x<2;x++) c.drawImage(createDeepwoodGroundCanvas(-32+x*32,-192+y*32,32),x*64,y*64);
+  const a=full.getContext('2d').getImageData(0,0,128,128).data, b=c.getImageData(0,0,128,128).data;
+  let total=0,max=0;
+  for(let i=0;i<a.length;i++) { const delta=Math.abs(a[i]-b[i]); total+=delta; max=Math.max(max,delta); }
+  assert.ok(total/a.length<.2,`average seam difference ${total/a.length}`);
+  assert.ok(max<=6,`maximum seam difference ${max}`);
+});
+
+test('unlocks follow the campaign route while existing medals retain their level identity', () => {
+  const medals = { 1: { easy: true }, 2: { easy: true }, 6: { hard: true } };
+  assert.equal(isLevelUnlocked(medals, 18), true);
+  assert.equal(isLevelUnlocked(medals, 19), false);
+  assert.equal(isLevelUnlocked(medals, 4), false);
+  medals[18] = { easy: true };
+  assert.equal(isLevelUnlocked(medals, 19), true);
+  medals[19] = { easy: true };
+  assert.equal(isLevelUnlocked(medals, 4), true);
+  assert.equal(isLevelUnlocked(medals, 6), true);
+  assert.equal(isLevelUnlocked(medals, 7), true);
+  assert.equal(isLevelUnlocked(medals, 999), false);
+  assert.equal(campaignPosition(18), 3);
+  assert.equal(campaignPosition(6), 9);
+});
+
+function finalWave(levelId, live = 0) {
+  const scene = {
+    levelId, biome: LEVELS.find(l => l.id === levelId).biome, difficulty: 'easy',
+    levelWaveSize: 10, levelWaveCount: 4, vTime: 1000,
+    endState: new EndState(), waveState: new WaveState(), bossState: { endlessBossesCleared: 0 },
+    hud: { syncCountdown() {}, pushHud() {} },
+    enemies: { children: { iterate(callback) { for (let i = 0; i < live; i++) callback({ active: true }); } } },
+  };
+  Object.assign(scene.waveState, { wave: 3, waveStartAt: 0, waveBreakUntil: 0, waveSpawned: 10, waveKills: 10 });
+  scene.spawn = new SpawnSystem(scene);
+  return scene;
+}
+
+test('Meadow, Forest and Deepwood end after the last wave, without spawning another wave or boss', () => {
+  for (const id of [1, 2, 18]) {
+    const scene = finalWave(id);
+    scene.spawn.updateSpawning(1000, 16);
+    assert.equal(scene.endState.winDelayUntil, 13000);
+    assert.equal(scene.waveState.wave, 3);
+    assert.equal(scene.waveState.bossCountdownUntil, 0);
+    scene.spawn.updateSpawning(1100, 16);
+    assert.equal(scene.endState.winDelayUntil, 13000);
+    scene.coins = { countActive: () => 0 };
+    const end = new EndSystem(scene);
+    let won = false; end.win = () => { won = true; };
+    end.checkEndConditions();
+    assert.equal(won, false);
+    scene.vTime = 3100; end.checkEndConditions();
+    assert.equal(won, true);
+  }
+});
+
+test('living stragglers prevent victory; Grove and endless still enter boss preparation', () => {
+  const scene = finalWave(18, 1); scene.spawn.updateSpawning(1000, 16);
+  assert.equal(scene.endState.winDelayUntil, 0);
+  for (const [id, difficulty] of [[19, 'easy'], [1, 'endless']]) {
+    const bossScene = finalWave(id); bossScene.difficulty = difficulty;
+    bossScene.spawn.updateSpawning(1000, 16);
+    assert.ok(bossScene.waveState.bossCountdownUntil > 1000);
+    assert.equal(bossScene.endState.winDelayUntil, 0);
+  }
+});
+
+test('ruins and grove remain reachable by large ground enemies from all four sides', () => {
+  for (const id of [18, 19]) for (const [sx, sy] of [[16, 0], [-16, 0], [0, 16], [0, -16], [-7, -8], [7, -10]]) {
+    const scene = { grid: new Map(), gridVersion: 0, towers: [], gapBlockers: { getChildren: () => [] },
+      player: { body: { center: { x: 16, y: 16 } } } };
+    for (let y = -30; y <= 30; y++) for (let x = -30; x <= 30; x++) {
+      if (isForestLandmarkSolid(forestLandmarkTile(id, x, y))) scene.grid.set(`${x},${y}`, 10);
+    }
+    scene.pathing = new PathingSystem(scene);
+    const navigation = new GroundNavigationSystem(scene);
+    const actor = { x: (sx + .5) * 32, y: (sy + .5) * 32, speed: 80, path: [], pathIdx: 0, lastPath: -Infinity,
+      body: { width: 28, height: 24, center: {} } };
+    let reached = false;
+    for (let time = 1000; time < 31000; time += 16) {
+      Object.assign(actor.body.center, { x: actor.x, y: actor.y });
+      const v = navigation.velocity(actor, time, 16);
+      const nx = actor.x + v.x * .016, ny = actor.y + v.y * .016;
+      assert.equal(scene.pathing.bodyLineBlocked(actor.x, actor.y, nx, ny, 14, 12), false);
+      actor.x = nx; actor.y = ny;
+      if (Math.hypot(nx - 16, ny - 16) < 2) { reached = true; break; }
+    }
+    assert.ok(reached, `level ${id}: approach ${sx},${sy}`);
+  }
+});

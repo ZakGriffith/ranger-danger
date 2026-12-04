@@ -5,7 +5,7 @@ import { CFG } from '../config';
 import { SFX } from '../audio/sfx';
 import { computeViewport } from '../viewport';
 import {
-  LEVELS, LevelDef, Difficulty, DIFFICULTY_ORDER, DIFFICULTY_LABELS, BIOME_LABELS, BIOME_NOTES,
+  previousLevel, campaignPosition, CHAPTER_LABELS, LEVELS, LevelDef, Difficulty, DIFFICULTY_ORDER, DIFFICULTY_LABELS, BIOME_LABELS, BIOME_NOTES,
   MEDAL_COLORS, BIOME_COLORS, loadMedals, totalMedals, isLevelUnlocked, MedalStore
 } from '../levels';
 import { isTutorialNeeded, markTutorialDone } from './TutorialScene';
@@ -23,7 +23,7 @@ import {
  *  so it survives reloads. Not exposed in the production build path; the
  *  checkbox is just a small label on the map. */
 const TEST_UNLOCK_KEY = 'td_test_unlock_all';
-const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII', 'XIII', 'XIV', 'XV', 'XVI'];
+const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII', 'XIII', 'XIV', 'XV', 'XVI', 'XVII', 'XVIII', 'XIX', 'XX', 'XXI', 'XXII', 'XXIII', 'XXIV'];
 
 function loadTestUnlock(): boolean {
   try { return localStorage.getItem(TEST_UNLOCK_KEY) === 'true'; }
@@ -529,8 +529,7 @@ export class LevelSelectScene extends Phaser.Scene {
         // During tutorial, only the Meadow node is clickable
         if (getRegistry(this.game).get('tutorialStep') === 'ls_click_meadow' && level.id !== 1) return;
         if (!unlocked) {
-          const prevLevel = LEVELS.find(l => l.id === level.id - 1);
-          const prevName = prevLevel ? prevLevel.name : `Level ${level.id - 1}`;
+          const prevName = previousLevel(level.id)!.name;
           this.showTooltip(cx, cy - R - this.p(14), `Complete ${prevName} first`);
           return;
         }
@@ -660,7 +659,7 @@ export class LevelSelectScene extends Phaser.Scene {
     const biome = BIOME_COLORS[level.biome];
     const contentCx = this.p((inset.l - inset.r) / 2);
     const title = this.add.text(contentCx, -ph / 2 + this.p(isMobile ? 40 : 30), level.name, menuTextStyle('title', this.fs(24), bs)).setOrigin(0.5);
-    const tag = this.add.text(contentCx, -ph / 2 + this.p(isMobile ? 66 : 50), biome.label.toUpperCase(), menuTextStyle('muted', this.fs(isMobile ? 12 : 10), bs)).setOrigin(0.5);
+    const tag = this.add.text(contentCx, -ph / 2 + this.p(isMobile ? 66 : 50), CHAPTER_LABELS[level.chapter].toUpperCase(), menuTextStyle('muted', this.fs(isMobile ? 12 : 10), bs)).setOrigin(0.5);
 
     const dividerY = -ph / 2 + this.p(isMobile ? 92 : 68);
 
@@ -850,7 +849,7 @@ export class LevelSelectScene extends Phaser.Scene {
     if (overlay) {
       const lvl = this.selectedLevel;
       const setText = (id: string, text: string) => { const el = document.getElementById(id); if (el) el.textContent = text; };
-      setText('loadEntry', `Field journal \u00b7 Entry ${ROMAN[lvl.id - 1] ?? String(lvl.id)}`);
+      setText('loadEntry', `Field journal \u00b7 Entry ${ROMAN[campaignPosition(lvl.id) - 1] ?? String(campaignPosition(lvl.id))}`);
       setText('loadName', lvl.name);
       setText('loadSub', `${DIFFICULTY_LABELS[this.selectedDiff]} \u00b7 ${BIOME_LABELS[lvl.biome]}`);
       setText('loadNotes', BIOME_NOTES[lvl.biome]);

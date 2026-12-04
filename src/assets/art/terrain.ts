@@ -1,3 +1,6 @@
+import { paintForestLandmarks } from './forestLandmarks';
+import { createDeepwoodGroundCanvas } from './deepwood/ground';
+import { DEEPWOOD_RUINS_ID } from '../../levels';
 // All terrain art: ground tiles per biome, river/rocks, tree clusters,
 // castle spikes, infected-plant clusters, and the tower foundation pad.
 // Also exports the TREE/SPIKE pattern arrays consumed by ChunkSystem.
@@ -800,9 +803,15 @@ export function createGroundChunk(scene: Phaser.Scene, chunkX: number, chunkY: n
   const sceneLevelId = (scene as any).levelId ?? 1;
   // the River's ground depends on the run's seeded network, so its textures carry the seed
   const riverNet = (scene as any).riverNet as RiverNet | null | undefined;
-  const terrainKey = biome === 'desert' ? `${biome}_${sceneLevelId}` : biome === 'river' ? `river_${riverNet?.seed ?? 0}` : biome;
+  const terrainKey = biome === 'desert' || biome === 'forest' ? `${biome}_${sceneLevelId}` : biome === 'river' ? `river_${riverNet?.seed ?? 0}` : biome;
   const key = `gnd_chunk_${terrainKey}_${chunkX}_${chunkY}`;
   if (scene.textures.exists(key)) return key;
+  if (biome === 'forest' && sceneLevelId === DEEPWOOD_RUINS_ID) {
+    const extent = chunkSize * tileSize;
+    scene.textures.addCanvas(key, createDeepwoodGroundCanvas(chunkX * extent, chunkY * extent, extent))!
+      .setFilter(Phaser.Textures.FilterMode.LINEAR);
+    return key;
+  }
   if (biome === 'desert' && (sceneLevelId === 6 || sceneLevelId === 7 || sceneLevelId === 8)) {
     const extent = chunkSize * tileSize;
     const paint = sceneLevelId === 6 ? createFissuresGroundCanvas : sceneLevelId === 7 ? createDunesGroundCanvas : createTempleGroundCanvas;
@@ -825,6 +834,7 @@ export function createGroundChunk(scene: Phaser.Scene, chunkX: number, chunkY: n
     const imageData = ctx.createImageData(pxSize, pxSize);
     hd.draw(imageData.data, pxSize, chunkX * pxSize, chunkY * pxSize);
     ctx.putImageData(imageData, 0, 0);
+    if (biome === 'forest') paintForestLandmarks(ctx, sceneLevelId, chunkX, chunkY, chunkSize, hd.tilePx);
     scene.textures.addCanvas(key, canvas);
     return key;
   }

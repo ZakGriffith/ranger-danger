@@ -1,3 +1,5 @@
+import { forestLandmarkTile } from '../terrain/forestLandmarks';
+import { DEEPWOOD_RUINS_ID } from '../levels';
 import Phaser from 'phaser';
 import { CFG } from '../config';
 import {
@@ -39,6 +41,7 @@ export class ChunkSystem {
     if (!force && cx === scene.lastChunkCx && cy === scene.lastChunkCy) return;
     scene.lastChunkCx = cx;
     scene.lastChunkCy = cy;
+    if (scene.biome === 'forest') scene.forestLandmarks.refreshAround(cx, cy);
     const cs2 = CFG.chunkSize;
     const tile2 = CFG.tile;
     const chunkPx = cs2 * tile2;
@@ -113,6 +116,7 @@ export class ChunkSystem {
       const texKey = createGroundChunk(scene, ccx, ccy, cs, 32, scene.biome);
       this.addChunkImages(ccx, ccy, texKey);
       // Generate trees for this chunk if forest biome
+      if (scene.biome === 'forest') scene.forestLandmarks.generateChunk(ccx, ccy);
       if (scene.biome === 'forest' || scene.biome === 'infected') this.placeTreesInChunk(ccx, ccy);
       if (scene.biome === 'castle') scene.castle.generateChunk(ccx, ccy);
       if (scene.biome === 'desert') this.placeDesertTerrainInChunk(ccx, ccy);
@@ -125,7 +129,7 @@ export class ChunkSystem {
   /** The biome part of ground texture keys; the River's carries the run's layout seed. */
   private terrainKey(): string {
     const scene = this.scene;
-    return scene.biome === 'desert' ? `${scene.biome}_${scene.levelId}`
+    return scene.biome === 'desert' || scene.biome === 'forest' ? `${scene.biome}_${scene.levelId}`
          : scene.biome === 'river' ? `river_${scene.riverNet?.seed ?? 0}`
          : scene.biome;
   }
@@ -405,7 +409,7 @@ export class ChunkSystem {
 
     const t = CFG.tile;
     const cs = CFG.chunkSize; // tiles per chunk
-    const clustersPerChunk = 2; // target clusters per chunk
+    const clustersPerChunk = scene.levelId === DEEPWOOD_RUINS_ID ? 3 : 2;
     const maxAttempts = clustersPerChunk * 6;
 
     // Deterministic RNG for this chunk (same treeSeed + chunk coords = same trees)
@@ -437,6 +441,7 @@ export class ChunkSystem {
       let blocked = false;
       for (const tile of pattern.tiles) {
         const gx = ox + tile.dx, gy = oy + tile.dy;
+        if (scene.biome === 'forest' && forestLandmarkTile(scene.levelId, gx, gy) !== 'forest') { blocked = true; break; }
         if (gridGet(scene.grid, gx, gy) !== 0) { blocked = true; break; }
         if (Math.abs(gx - ptx) <= 1 && Math.abs(gy - pty) <= 1) { blocked = true; break; }
       }

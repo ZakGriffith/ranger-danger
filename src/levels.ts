@@ -1,10 +1,20 @@
 export type Difficulty = 'easy' | 'medium' | 'hard' | 'oneHP' | 'endless';
 export type Biome = 'grasslands' | 'forest' | 'infected' | 'river' | 'castle' | 'desert' | 'tundra' | 'volcanic';
+export type Chapter = 'woodlands' | 'river' | 'desert' | 'infected' | 'ice' | 'lava';
+export const CHAPTER_LABELS: Record<Chapter, string> = {
+  woodlands: 'Meadow / Forest', river: 'River', desert: 'Desert',
+  infected: 'Infected', ice: 'Ice', lava: 'Lava Mountain',
+};
+
+export const DEEPWOOD_RUINS_ID = 18;
+export const WENDIGO_GROVE_ID = 19;
 
 export interface LevelDef {
   id: number;
   name: string;
   biome: Biome;
+  chapter: Chapter;
+  completion?: 'waves';
   x: number;
   y: number;
   connectsTo: number[];
@@ -20,37 +30,79 @@ export interface LevelDef {
   waveCount?: number;    // campaign waves including boss waves
 }
 
+// IDs identify saved medals and terrain; campaign position comes from this array.
 export const LEVELS: LevelDef[] = [
-  // Grasslands — top-left (castle & forest area)
-  { id: 1,  name: 'Meadow',        biome: 'grasslands', x: 150, y: 320, connectsTo: [2],    unlockCost: 0,  implemented: true,
+  { id: 1, name: "Meadow", biome: 'grasslands', chapter: 'woodlands', x: 130, y: 350,
+    connectsTo: [2], unlockCost: 0, implemented: true, completion: 'waves',
     rampFactor: 0.93, minInterval: 350, waveSize: 100, clusterMax: 4 },
-  { id: 2,  name: 'Forest',        biome: 'forest',     x: 265, y: 425, connectsTo: [3],    unlockCost: 1,  implemented: true,
+  { id: 2, name: "Forest", biome: 'forest', chapter: 'woodlands', x: 175, y: 445,
+    connectsTo: [18], unlockCost: 1, implemented: true, completion: 'waves',
     rampFactor: 0.91, minInterval: 320, waveSize: 110, clusterMax: 3 },
-  { id: 3,  name: 'Infected',      biome: 'infected', x: 410, y: 320, connectsTo: [4],    unlockCost: 3,  implemented: true,
-    rampFactor: 0.88, minInterval: 250, waveSize: 120, clusterMax: 3 },
-  { id: 4,  name: 'Rivers',        biome: 'river',      x: 168, y: 200, connectsTo: [5],    unlockCost: 4,  implemented: true,
+  { id: 18, name: "Deepwood Ruins", biome: 'forest', chapter: 'woodlands', x: 285, y: 500,
+    connectsTo: [19], unlockCost: 2, implemented: true, completion: 'waves',
+    rampFactor: 0.9, minInterval: 300, waveSize: 115, clusterMax: 3 },
+  { id: 19, name: "Wendigo's Grove", biome: 'forest', chapter: 'woodlands', x: 295, y: 365,
+    connectsTo: [4], unlockCost: 3, implemented: true, boss: 'biome',
+    rampFactor: 0.89, minInterval: 280, waveSize: 120, clusterMax: 3 },
+  { id: 4, name: "Rivers", biome: 'river', chapter: 'river', x: 180, y: 255,
+    connectsTo: [20], unlockCost: 4, implemented: true,
     rampFactor: 0.86, minInterval: 220, waveSize: 130, clusterMax: 2 },
-  { id: 5,  name: 'The Castle',    biome: 'castle',     x: 125, y: 95, connectsTo: [6],    unlockCost: 5,  implemented: true, boss: 'biome',
-    rampFactor: 0.90, minInterval: 300, waveSize: 90, clusterMax: 3 },
-  // Desert — top-center/right (ruins & dunes), ending in the blight creeping out of the infected trees
-  { id: 6,  name: 'Fissures',      biome: 'desert',     x: 395, y: 165, connectsTo: [7],    unlockCost: 7,  implemented: true,
+  { id: 20, name: "River - Level 2", biome: 'river', chapter: 'river', x: 265, y: 185,
+    connectsTo: [21], unlockCost: 5, implemented: false },
+  { id: 21, name: "River - Level 3", biome: 'river', chapter: 'river', x: 230, y: 95,
+    connectsTo: [5], unlockCost: 6, implemented: false },
+  { id: 5, name: "The Castle", biome: 'castle', chapter: 'river', x: 120, y: 95,
+    connectsTo: [6], unlockCost: 7, implemented: true, boss: 'biome',
+    rampFactor: 0.9, minInterval: 300, waveSize: 90, clusterMax: 3 },
+  { id: 6, name: "Fissures", biome: 'desert', chapter: 'desert', x: 385, y: 125,
+    connectsTo: [7], unlockCost: 8, implemented: true,
     rampFactor: 0.89, minInterval: 280, waveSize: 95, clusterMax: 4, waveCount: 6 },
-  { id: 7,  name: 'Sand Dunes',    biome: 'desert',     x: 540, y: 110, connectsTo: [8],    unlockCost: 9,  implemented: true,
+  { id: 7, name: "Sand Dunes", biome: 'desert', chapter: 'desert', x: 520, y: 90,
+    connectsTo: [8], unlockCost: 9, implemented: true,
     rampFactor: 0.87, minInterval: 240, waveSize: 105, clusterMax: 4, waveCount: 6 },
-  { id: 8,  name: 'Desert Temple', biome: 'desert',     x: 620, y: 200, connectsTo: [9],    unlockCost: 12, implemented: true,
+  { id: 8, name: "Desert Temple", biome: 'desert', chapter: 'desert', x: 620, y: 165,
+    connectsTo: [22], unlockCost: 10, implemented: true,
     rampFactor: 0.85, minInterval: 220, waveSize: 110, clusterMax: 3, waveCount: 6 },
-  { id: 9,  name: 'Blighted Sands', biome: 'desert',    x: 522, y: 282, connectsTo: [10],   unlockCost: 14, implemented: false, boss: 'biome' },
-  // Tundra — bottom-center (caves & the frozen lake), ending in a boss level by the lower caves
-  { id: 10, name: 'Ice Cavern',    biome: 'tundra',     x: 402, y: 428, connectsTo: [11],   unlockCost: 16, implemented: false },
-  { id: 11, name: 'Frozen Lake',   biome: 'tundra',     x: 440, y: 552, connectsTo: [12],   unlockCost: 19, implemented: false },
-  { id: 12, name: 'Blizzard Peak', biome: 'tundra',     x: 560, y: 402, connectsTo: [13],   unlockCost: 22, implemented: false },
-  { id: 13, name: 'Glacial Depths', biome: 'tundra',    x: 625, y: 548, connectsTo: [14],   unlockCost: 25, implemented: false, boss: 'biome' },
-  // Volcanic — right side (lava & the dark castle), ending with the final boss in the castle itself
-  { id: 14, name: 'Ashen Path',    biome: 'volcanic',   x: 652, y: 368, connectsTo: [15],   unlockCost: 28, implemented: false },
-  { id: 15, name: 'Lava Fields',   biome: 'volcanic',   x: 720, y: 255, connectsTo: [16],   unlockCost: 31, implemented: false },
-  { id: 16, name: "Dragon's Maw",  biome: 'volcanic',   x: 748, y: 378, connectsTo: [17],   unlockCost: 34, implemented: false },
-  { id: 17, name: 'The Dark Citadel', biome: 'volcanic', x: 812, y: 330, connectsTo: [],    unlockCost: 38, implemented: false, boss: 'final' },
+  { id: 22, name: "Desert - Boss", biome: 'desert', chapter: 'desert', x: 550, y: 240,
+    connectsTo: [9], unlockCost: 11, implemented: false, boss: 'biome' },
+  { id: 9, name: "Blighted Sands", biome: 'infected', chapter: 'infected', x: 430, y: 265,
+    connectsTo: [3], unlockCost: 12, implemented: false },
+  { id: 3, name: "Infected", biome: 'infected', chapter: 'infected', x: 430, y: 350,
+    connectsTo: [23], unlockCost: 13, implemented: true,
+    rampFactor: 0.88, minInterval: 250, waveSize: 120, clusterMax: 3 },
+  { id: 23, name: "Infected - Level 3", biome: 'infected', chapter: 'infected', x: 540, y: 330,
+    connectsTo: [24], unlockCost: 14, implemented: false },
+  { id: 24, name: "The Blighted One", biome: 'infected', chapter: 'infected', x: 615, y: 300,
+    connectsTo: [10], unlockCost: 15, implemented: false, boss: 'biome' },
+  { id: 10, name: "Ice Cavern", biome: 'tundra', chapter: 'ice', x: 405, y: 430,
+    connectsTo: [11], unlockCost: 16, implemented: false },
+  { id: 11, name: "Frozen Lake", biome: 'tundra', chapter: 'ice', x: 420, y: 555,
+    connectsTo: [12], unlockCost: 17, implemented: false },
+  { id: 12, name: "Blizzard Peak", biome: 'tundra', chapter: 'ice', x: 535, y: 420,
+    connectsTo: [13], unlockCost: 18, implemented: false },
+  { id: 13, name: "Glacial Depths", biome: 'tundra', chapter: 'ice', x: 600, y: 550,
+    connectsTo: [14], unlockCost: 19, implemented: false, boss: 'biome' },
+  { id: 14, name: "Ashen Path", biome: 'volcanic', chapter: 'lava', x: 680, y: 440,
+    connectsTo: [15], unlockCost: 20, implemented: false },
+  { id: 15, name: "Lava Fields", biome: 'volcanic', chapter: 'lava', x: 735, y: 240,
+    connectsTo: [16], unlockCost: 21, implemented: false },
+  { id: 16, name: "Dragon's Maw", biome: 'volcanic', chapter: 'lava', x: 820, y: 440,
+    connectsTo: [17], unlockCost: 22, implemented: false },
+  { id: 17, name: "The Dark Citadel", biome: 'volcanic', chapter: 'lava', x: 820, y: 325,
+    connectsTo: [], unlockCost: 23, implemented: false, boss: 'final' },
 ];
+
+export function previousLevel(levelId: number): LevelDef | undefined {
+  return LEVELS.find(level => level.connectsTo.includes(levelId));
+}
+
+export function campaignPosition(levelId: number): number {
+  return LEVELS.findIndex(level => level.id === levelId) + 1;
+}
+
+export function isWaveOnlyLevel(levelId: number): boolean {
+  return LEVELS.find(level => level.id === levelId)?.completion === 'waves';
+}
 
 export const DIFFICULTY_ORDER: Difficulty[] = ['easy', 'medium', 'hard', 'oneHP', 'endless'];
 
@@ -155,8 +207,9 @@ export function hasMedal(store: MedalStore, levelId: number): boolean {
 }
 
 export function isLevelUnlocked(store: MedalStore, levelId: number): boolean {
-  if (levelId <= 1) return true;
-  return hasMedal(store, levelId - 1);
+  if (levelId === LEVELS[0].id || hasMedal(store, levelId)) return true;
+  const previous = previousLevel(levelId);
+  return previous !== undefined && hasMedal(store, previous.id);
 }
 
 export function totalMedals(store?: MedalStore): number {

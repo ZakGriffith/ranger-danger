@@ -95,6 +95,8 @@ export class EndSystem {
           });
         }
       }
+    }
+    if (scene.endState.winDelayUntil > 0) {
       const remaining = Math.max(0, Math.ceil((this.scene.endState.winDelayUntil - scene.vTime) / 1000));
       scene.hud.syncCountdown(`VICTORY! Collect your loot! ${remaining}s`, '#7cf29a');
       if (scene.vTime >= this.scene.endState.winDelayUntil) {

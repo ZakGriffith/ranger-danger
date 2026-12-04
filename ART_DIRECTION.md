@@ -37,6 +37,16 @@ Enlarged painted studies must render from the drawing code at sufficient resolut
 
 The repainted Desert roster was approved for the Desert levels. The Fungal Brute with its fast one-arm punch was approved as the infected turtle replacement. Keep these approved designs as biome references alongside the Forest bear.
 
+## Forest chapter landmarks
+
+The opening progression is Meadow, Forest, Deepwood Ruins, then Wendigo's Grove. Deepwood Ruins is a **castle approach**, with its own muted olive verges and exposed-earth terrain, a broad winding wagon road with muddy ruts, and clustered remnants of old cobblestone paving. A weathered twin-tower gatehouse anchors the northern approach; a roofless guard hall, collapsed bastion, and broken retaining walls flank the roads. Forest frames the edges. Avoid reusing the Forest ground with a few props, square paved courtyards, or thin translucent trails. Preserve broad fighting space and an open passage through the gate.
+
+Deepwood ground art lives in `src/assets/art/deepwood/ground.ts`; raised architecture in `src/assets/art/deepwoodRuins.ts` shares painting helpers in `src/assets/art/deepwood/`. Layout and collision footprints live in `src/terrain/deepwoodRuins.ts`. Structures stream separately from the ground so their height and draw order remain readable. Inspect a smooth enlarged study rendered from the drawing code as well as the actual gameplay view.
+
+The castle-approach roads are approved. Keep their width, route, and earth treatment. Rubble uses varied chipped masonry and fractured slabs, with small debris clustered at damaged foundations and collapsed timbers. Use restrained highlights, tight contact shadows, and occasional mortar or moss. Surviving paving sits partly buried in the dirt; avoid bright floating rectangles, identical faceted rocks, or uniformly scattered rubble.
+
+Wendigo's Grove uses an open fighting clearing with weathered antler-carved standing stones. Keep the established Forest roster and painted palette. Grove art lives in `src/assets/art/forestLandmarks.ts`; `src/terrain/forestLandmarks.ts` routes the two levels' terrain layouts.
+
 ## Fissures — bleached desert
 
 The user selected **C, Bleached desert**, from `scripts/fissures-terrain-study/`. Use pale clay, continuous muted fractures, sparse blue-green saguaro/barrel/prickly-pear cacti with lilac flowers, and warm golden sinking pools with soft curved banks. Keep ground detail quiet beneath enemies and the ranger. Quicksand outlines define the sinking surface; dry coves remain safe and enemies traverse normally. This treatment applies to Fissures (level 6). Art lives in `src/assets/art/fissures/`.

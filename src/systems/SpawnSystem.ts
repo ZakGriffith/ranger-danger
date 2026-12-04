@@ -6,7 +6,7 @@ import { Enemy, EnemyKind } from '../entities/Enemy';
 import { Boss, BossKind } from '../entities/Boss';
 import { Projectile } from '../entities/Projectile';
 import { SFX } from '../audio/sfx';
-import { Biome } from '../levels';
+import { Biome, isWaveOnlyLevel } from '../levels';
 import { computeViewport, viewportWorldSize } from '../viewport';
 import { DEBUG } from '../debug.config';
 import { gridGet } from './Pathfinding';
@@ -554,7 +554,7 @@ export class SpawnSystem {
 
   updateSpawning(time: number, delta: number) {
     const scene = this.scene;
-    if (DEBUG.pauseWaveSpawns) return;
+    if (DEBUG.pauseWaveSpawns || scene.endState.winDelayUntil > 0) return;
     // initial build phase — show countdown, don't spawn anything yet
     if (time < scene.waveState.waveStartAt) {
       if (scene.waveState.waveStartAt === Infinity) {
@@ -570,13 +570,14 @@ export class SpawnSystem {
     const isEndless = scene.difficulty === 'endless';
     const totalWaves = isEndless ? 4 : (scene.biome === 'castle' ? 4 : scene.levelWaveCount);
     const lastWaveIdx = totalWaves - 1;
-    const isBossWave = isEndless
+    const waveOnly = !isEndless && isWaveOnlyLevel(scene.levelId);
+    const isBossWave = !waveOnly && (isEndless
       ? scene.waveState.wave % 4 === 3
       : scene.biome === 'castle'
         ? (scene.bossState.castlePhase === 0 && scene.waveState.wave === 1) || (scene.bossState.castlePhase === 2 && scene.waveState.wave === 3)
         : scene.biome === 'desert'
           ? (scene.bossState.desertPhase === 0 && scene.waveState.wave === 2) || (scene.bossState.desertPhase === 2 && scene.waveState.wave === 5)
-        : scene.waveState.wave >= lastWaveIdx;
+        : scene.waveState.wave >= lastWaveIdx);
 
     // Castle mid-boss phase: waiting for queen to die before resuming waves
     if (!isEndless && scene.biome === 'castle' && scene.bossState.castlePhase === 1) {
@@ -712,6 +713,10 @@ export class SpawnSystem {
         const wb = endlessWaveXp(scene.waveState.wave);
         scene.endlessWaveXpEarned += wb.total;
         awardXp(scene, wb);
+      }
+      if (waveOnly && scene.waveState.wave >= lastWaveIdx) {
+        if (this.liveEnemyCount() === 0) scene.endState.startLootWindow(time, 12000);
+        return;
       }
       scene.waveState.enterWaveBreak(time, CFG.spawn.waveBreak);
       return;
