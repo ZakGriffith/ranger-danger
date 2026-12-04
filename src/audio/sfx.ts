@@ -83,6 +83,7 @@ class SfxManager {
   /** Pre-decoded AudioBuffers for instant playback */
   private buffers: Partial<Record<SfxKey, AudioBuffer>> = {};
   private ctx: AudioContext | null = null;
+  private masterGain: GainNode | null = null;
   private gainNode: GainNode | null = null;
   private _volume = 0.32;
   private _muted = false;
@@ -126,27 +127,49 @@ class SfxManager {
    *  pitch, >1 = higher. */
   private rates: Partial<Record<SfxKey, number>> = {};
 
+  private createContext() {
+    const ctx = this.ctx = new AudioContext();
+    const master = this.masterGain = ctx.createGain();
+    master.gain.value = this._muted ? 0 : 1;
+    master.connect(ctx.destination);
+    this.gainNode = ctx.createGain();
+    this.gainNode.gain.value = this._volume;
+    this.gainNode.connect(master);
+    this.bgmGain = ctx.createGain();
+    this.bgmGain.gain.value = this._bgmVolume;
+    this.bgmGain.connect(master);
+    return ctx;
+  }
+
+  async playStartSound(buffer: ArrayBuffer) {
+    const ctx = this.ctx, master = this.masterGain;
+    if (!ctx || !master || this._muted) return;
+    const decoded = await ctx.decodeAudioData(buffer.slice(0));
+    if (this._muted) return;
+    const source = ctx.createBufferSource();
+    source.buffer = decoded;
+    source.playbackRate.value = 2;
+    const gain = ctx.createGain();
+    gain.gain.value = .11;
+    source.connect(gain);
+    gain.connect(master);
+    source.onended = () => gain.disconnect();
+    source.start(0, .12);
+  }
+
   /** SYNCHRONOUS — must be called from inside a user-gesture handler (e.g. the
    *  Play button click). Creates the AudioContext, primes it with a silent
    *  buffer, and starts the silent-loop hack to bypass the iOS mute switch.
    *  Safe to call multiple times — only the first call does work. */
   unlock() {
-    if (!this.ctx) {
-      this.ctx = new AudioContext();
-      this.gainNode = this.ctx.createGain();
-      this.gainNode.gain.value = this._volume;
-      this.gainNode.connect(this.ctx.destination);
-      this.bgmGain = this.ctx.createGain();
-      this.bgmGain.gain.value = this._bgmVolume;
-      this.bgmGain.connect(this.ctx.destination);
-    }
-    if (this.ctx.state === 'suspended') this.ctx.resume();
+    const ctx = this.ctx ?? this.createContext();
+    if (ctx.state === 'suspended') ctx.resume();
 
     // Play a one-sample silent buffer to fully unlock iOS WebAudio.
-    const silentBuf = this.ctx.createBuffer(1, 1, 22050);
-    const silentSrc = this.ctx.createBufferSource();
+    const silentBuf = ctx.createBuffer(1, 1, 22050);
+    const silentSrc = ctx.createBufferSource();
     silentSrc.buffer = silentBuf;
-    silentSrc.connect(this.ctx.destination);
+    silentSrc.connect(ctx.destination);
     silentSrc.start(0);
 
     // iOS mute-switch bypass: a looping <audio> element forces Safari to use
@@ -176,17 +199,7 @@ class SfxManager {
   /** ASYNC — fetches/decodes all sound assets. Requires `unlock()` to have
    *  been called first so an AudioContext exists. */
   async loadAssets() {
-    if (!this.ctx) {
-      // Fallback: create a context now (decoding works on a suspended context,
-      // though playback won't until unlock() is called from a user gesture).
-      this.ctx = new AudioContext();
-      this.gainNode = this.ctx.createGain();
-      this.gainNode.gain.value = this._volume;
-      this.gainNode.connect(this.ctx.destination);
-      this.bgmGain = this.ctx.createGain();
-      this.bgmGain.gain.value = this._bgmVolume;
-      this.bgmGain.connect(this.ctx.destination);
-    }
+    if (!this.ctx) this.createContext();
 
     const loads: Promise<void>[] = [];
     for (const key of SFX_KEYS) {
@@ -383,12 +396,9 @@ class SfxManager {
   }
 
   get muted() { return this._muted; }
-  set muted(m: boolean) { this._muted = m; }
-
-  toggle() {
-    this._muted = !this._muted;
-    // Mute/unmute BGM along with SFX
-    if (this.bgmGain) this.bgmGain.gain.value = this._muted ? 0 : this._bgmVolume;
+  set muted(muted: boolean) {
+    this._muted = muted;
+    if (this.masterGain) this.masterGain.gain.value = muted ? 0 : 1;
   }
 
   // ---- Background music ----
@@ -451,7 +461,7 @@ class SfxManager {
     if (this.ctx.state === 'suspended') this.ctx.resume();
     // Restore gain in case a previous fadeOutBgm left it at 0
     this.bgmGain.gain.cancelScheduledValues(this.ctx.currentTime);
-    this.bgmGain.gain.setValueAtTime(this._muted ? 0 : this._bgmVolume, this.ctx.currentTime);
+    this.bgmGain.gain.setValueAtTime(this._bgmVolume, this.ctx.currentTime);
     this.bgmSource = this.ctx.createBufferSource();
     this.bgmSource.buffer = this.bgmBuffers[key];
     this.bgmSource.loop = true;
@@ -485,15 +495,13 @@ class SfxManager {
     const src = this.bgmSource;
     setTimeout(() => {
       if (this.bgmSource === src) this.stopBgm();
-      // Restore gain so future playBgm calls aren't silent
-      if (this.bgmGain) this.bgmGain.gain.value = this._muted ? 0 : this._bgmVolume;
     }, durationMs + 50);
   }
 
   get bgmVolume() { return this._bgmVolume; }
   set bgmVolume(v: number) {
     this._bgmVolume = Math.max(0, Math.min(1, v));
-    if (this.bgmGain && !this._muted) this.bgmGain.gain.value = this._bgmVolume;
+    if (this.bgmGain) this.bgmGain.gain.value = this._bgmVolume;
   }
 }
 
