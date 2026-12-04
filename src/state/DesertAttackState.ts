@@ -1,4 +1,4 @@
-export type DesertAttack = 'sting' | 'charge' | 'needles' | 'lunge' | 'ambush' | 'slam' | 'solar' | 'quake';
+export type DesertAttack = 'sting' | 'charge' | 'needles' | 'lunge' | 'sand_hand' | 'slam' | 'solar' | 'quake';
 
 export class DesertAttackState {
   phase: 'pursuit' | 'windup' | 'active' | 'recovery' = 'pursuit';

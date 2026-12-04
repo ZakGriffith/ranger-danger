@@ -14,9 +14,9 @@ function hand(ctx: CanvasRenderingContext2D, x: number, y: number, rotation: num
   ctx.restore();
 }
 
-function arm(ctx: CanvasRenderingContext2D, side: number, sway: number, hit: number, far: boolean) {
+function arm(ctx: CanvasRenderingContext2D, side: number, sway: number, hit: number, far: boolean, press = 0) {
   const elbowX = side * (35 + hit * 11), elbowY = -58 - hit * 12;
-  const wristX = side * (43 + hit * 17), wristY = -37 - hit * 28 + sway * side;
+  const wristX = side * (43 + hit * 17 - press * 14), wristY = -37 - hit * 28 + sway * side + press * 29;
   shape(ctx, wash(ctx, -90, -37, [[0, far ? '#958980' : '#c0ae8b'], [.55, '#8c7e77'], [1, '#545365']]), 2.5, p => {
     p.moveTo(side * 13, -94); p.quadraticCurveTo(side * 36, -87, elbowX + side * 5, elbowY);
     p.lineTo(wristX + side * 6, wristY); p.lineTo(wristX, wristY + 9); p.lineTo(elbowX - side * 7, elbowY + 10);
@@ -32,6 +32,7 @@ function arm(ctx: CanvasRenderingContext2D, side: number, sway: number, hit: num
 export function drawWraith(ctx: CanvasRenderingContext2D, action: DesertAction, phase: number) {
   const { cycle, wind, hit } = motion(action, phase), sway = Math.sin(cycle) * 4;
   ctx.save(); ctx.translate(hit * 5, Math.cos(cycle) * 3);
+  ctx.scale(1, 1 - hit * .18);
   arm(ctx, -1, sway, hit, true);
   shape(ctx, wash(ctx, -105, 7, [[0, '#bc9b7c'], [.32, '#8f6576'], [.75, '#654d73'], [1, '#39334f']]), 2.8, p => {
     p.moveTo(-27, -90); p.quadraticCurveTo(-9, -118, 22, -94); p.lineTo(25, -66);
@@ -83,7 +84,7 @@ export function drawWraith(ctx: CanvasRenderingContext2D, action: DesertAction, 
   shape(ctx, '#baa476', 1.4, p => { p.moveTo(15, -15); p.lineTo(28, -12); p.lineTo(32, -3); p.lineTo(24, 4); p.lineTo(18, -2); });
   line(ctx, '#6c6068', 1.2, p => { p.moveTo(26, 3); p.lineTo(28 + sway, 32); p.lineTo(20 + sway, 42); });
   ctx.restore();
-  arm(ctx, 1, sway, hit, false);
+  arm(ctx, 1, sway, 0, false, hit);
   for (let i = 0; i < 4; i++) {
     line(ctx, i % 2 ? '#ab977a80' : '#d1bc9280', 1.2, p => {
       p.moveTo(-30 + i * 12, 1); p.quadraticCurveTo(-25 + i * 15 + sway, 10, -39 + i * 16 + sway, 10 + i % 2 * 4);

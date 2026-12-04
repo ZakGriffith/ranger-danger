@@ -7,6 +7,7 @@ import { UIScene } from './scenes/UIScene';
 import { TutorialScene } from './scenes/TutorialScene';
 import { DebugGalleryScene, isDebugGalleryRequested } from './scenes/DebugGalleryScene';
 import { SFX } from './audio/sfx';
+import { installMuteButton } from './ui/MuteButton';
 import { installViewportResizeListener } from './viewport';
 import { getRegistry } from './core/registry';
 import { getEvents } from './core/events';
@@ -14,6 +15,9 @@ import { PlayerProgressState } from './state/PlayerProgressState';
 
 const overlay = document.getElementById('overlay') as HTMLDivElement;
 const startBtn = document.getElementById('startBtn') as HTMLButtonElement;
+
+const intro = document.querySelector<HTMLAudioElement>('#introMusic')!;
+installMuteButton(document.querySelector<HTMLButtonElement>('#muteButton')!, intro);
 
 let started = false;
 
@@ -66,32 +70,12 @@ function start() {
   // instantly on this gesture (no fetch/decode delay). It keeps playing
   // through level-select; LevelSelectScene.startMission stops it so the
   // biome track can take over.
-  const intro = document.getElementById('introMusic') as HTMLAudioElement | null;
-  if (intro) {
-    intro.volume = 0.07;
-    intro.play().catch((err) => {
-      console.warn('intro audio play() rejected:', err);
-    });
-  }
+  intro.volume = 0.07;
+  intro.play().catch((err) => {
+    console.warn('intro audio play() rejected:', err);
+  });
 
-  // Castle-door whoosh: play the preloaded buffer with the same rate +
-  // offset that LevelSelectScene uses for its level/difficulty/start
-  // clicks, so the sound is identical across init + map screens. Gain is
-  // tuned to match the level-select clicks' effective volume after they
-  // pass through the SFX manager's master gain (volume * 0.32).
-  if (playBtnBuffer) {
-    const ctx = new AudioContext();
-    ctx.decodeAudioData(playBtnBuffer.slice(0)).then(audioBuf => {
-      const src = ctx.createBufferSource();
-      src.buffer = audioBuf;
-      src.playbackRate.value = 2.0;
-      const g = ctx.createGain();
-      g.gain.value = 0.11;
-      src.connect(g);
-      g.connect(ctx.destination);
-      src.start(0, 0.12);
-    });
-  }
+  if (playBtnBuffer) void SFX.playStartSound(playBtnBuffer).catch(err => console.warn('Start sound unavailable:', err));
 
   // Hide overlay immediately — level select appears fast since art is deferred
   overlay.classList.add('hidden');
