@@ -1,12 +1,12 @@
 import { desertHash as hash, desertNoise as noise } from '../desertNoise';
 import { CFG } from '../../../config';
-import { templeMosaicTile } from './layout';
+import { templeMosaicTile, templeRoom } from './layout';
 
 export function createTempleGroundCanvas(x0: number, y0: number, width: number, height = width): HTMLCanvasElement {
   const pad = 12, left = x0 - pad, top = y0 - pad, w = width + pad * 2, h = height + pad * 2;
   const canvas = document.createElement('canvas'); canvas.width = w * 2; canvas.height = h * 2;
   const ctx = canvas.getContext('2d')!; ctx.scale(2, 2); ctx.translate(-left, -top);
-  ctx.fillStyle = '#c7b486'; ctx.fillRect(left, top, w, h);
+  ctx.fillStyle = '#aca083'; ctx.fillRect(left, top, w, h);
   const sx = 80, sy = 64;
   for (let gy = Math.floor(top / sy) - 1; gy <= Math.ceil((top + h) / sy); gy++) {
     for (let gx = Math.floor(left / sx) - 1; gx <= Math.ceil((left + w) / sx); gx++) {
@@ -33,6 +33,30 @@ export function createTempleGroundCanvas(x0: number, y0: number, width: number, 
   const chunkWidth = CFG.chunkSize * CFG.tile;
   for (let cy = Math.floor(top / chunkWidth) - 1; cy <= Math.ceil((top + h) / chunkWidth); cy++) {
     for (let cx = Math.floor(left / chunkWidth) - 1; cx <= Math.ceil((left + w) / chunkWidth); cx++) {
+      const room = templeRoom(cx, cy), t = CFG.tile;
+      const ox = cx * chunkWidth, oy = cy * chunkWidth;
+      ctx.fillStyle = '#5d503324';
+      ctx.fillRect(ox + t * 3, oy + t * 3, t * 10, t * 10);
+      ctx.fillStyle = room.kind === 'burial' ? '#826c6040' : room.mosaic ? '#dac78a3b' : '#d4c8a633';
+      ctx.fillRect(ox + t * 4, oy + t * 4, t * 8, t * 8);
+      ctx.strokeStyle = '#e6d5a772'; ctx.lineWidth = 2;
+      ctx.strokeRect(ox + t * 4 + 3, oy + t * 4 + 3, t * 8 - 6, t * 8 - 6);
+      ctx.fillStyle = '#ead6a52d';
+      for (const [tx, ty, tw, th] of [[6, 0, 4, 4], [6, 12, 4, 4], [0, 6, 4, 4], [12, 6, 4, 4]]) {
+        ctx.fillRect(ox + tx * t, oy + ty * t, tw * t, th * t);
+      }
+      for (const vent of room.vents) {
+        const vx = ox + (vent.x + .5) * t, vy = oy + (vent.y + .5) * t;
+        const soot = ctx.createRadialGradient(vx, vy, 4, vx, vy, 24);
+        soot.addColorStop(0, '#41332583'); soot.addColorStop(1, '#41332500');
+        ctx.fillStyle = soot; ctx.fillRect(vx - 24, vy - 24, 48, 48);
+      }
+      if (room.kind === 'burial') {
+        ctx.fillStyle = '#a998704d';
+        ctx.fillRect(ox + 6 * t, oy + 5 * t, 4 * t, 6 * t);
+        ctx.strokeStyle = '#786b5570'; ctx.strokeRect(ox + 6 * t, oy + 5 * t, 4 * t, 6 * t);
+      }
+      if (!room.mosaic) continue;
       const mosaic = templeMosaicTile(cx, cy);
       const x = (mosaic.x + .5) * CFG.tile, y = (mosaic.y + .5) * CFG.tile;
       ctx.save(); ctx.translate(x, y);
@@ -44,12 +68,6 @@ export function createTempleGroundCanvas(x0: number, y0: number, width: number, 
       ctx.closePath(); ctx.fill(); ctx.strokeStyle = '#f0dfb470'; ctx.lineWidth = 1.4; ctx.stroke();
       ctx.beginPath(); ctx.arc(0, 0, 68, 0, Math.PI * 2); ctx.strokeStyle = '#987e5655'; ctx.lineWidth = 3; ctx.stroke();
       ctx.restore();
-      for (let i = 0; i < 3; i++) {
-        const px = (cx + hash(cx * 3 + i, cy, 511)) * chunkWidth;
-        const py = (cy + hash(cx, cy * 3 + i, 513)) * chunkWidth;
-        const g = ctx.createRadialGradient(px, py, 4, px, py, 72); g.addColorStop(0, '#e6ce9b80'); g.addColorStop(1, '#e6ce9b00');
-        ctx.fillStyle = g; ctx.fillRect(px - 72, py - 72, 144, 144);
-      }
     }
   }
   const result = document.createElement('canvas'); result.width = width * 2; result.height = height * 2;

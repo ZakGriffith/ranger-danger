@@ -26,6 +26,7 @@ const { TempleBeamSystem, templeBeamReach, templeBeamRectHit } = load('src/syste
 const { CombatSystem } = load('src/systems/CombatSystem.ts');
 const { TempleDartSystem, templeDartHits, templeDartAdvance } = load('src/systems/TempleDartSystem.ts');
 const { createTempleGroundCanvas } = load('src/assets/art/desertTemple/ground.ts');
+const { templeRoom } = load('src/assets/art/desertTemple/layout.ts');
 const { PathingSystem } = load('src/systems/PathingSystem.ts');
 const { GroundNavigationSystem } = load('src/systems/GroundNavigationSystem.ts');
 const { canReachFromSpawnDirections } = load('src/systems/Pathfinding.ts');
@@ -138,16 +139,28 @@ function target(x, y, hp, width = 14, height = width) {
 for (const seed of [17, 93417, 59321]) {
   const s = fixture(seed), temple = new DesertTempleSystem(s);
   for (let cy = -3; cy <= 3; cy++) for (let cx = -3; cx <= 3; cx++) temple.generateChunk(cx, cy);
-  assert.ok(temple.hazards.vents.length >= 20); assert.ok(temple.hazards.beams.emitters.length > 5);
-  const mosaicCenters = new Set();
+  const point = (x, y) => `${x},${y}`;
+  const vents = new Set(temple.hazards.vents.map(({ x, y }) => point(x, y)));
+  const beams = new Set(temple.hazards.beams.emitters.map(({ x, y }) => point(x, y)));
+  const darts = new Set(temple.hazards.darts.launchers.map(({ x, y }) => point(x, y)));
+  let quietRooms = 0, decorativeStars = 0;
   for (let cy = -3; cy <= 3; cy++) for (let cx = -3; cx <= 3; cx++) {
-    mosaicCenters.add(`${cx * 512 + 272},${cy * 512 + 272}`);
+    const room = templeRoom(cx, cy);
+    const at = (x, y) => point(cx * 512 + (x + .5) * 32, cy * 512 + (y + .5) * 32);
+    if (room.kind === 'quiet') quietRooms++;
+    if (room.mosaic && !room.beam) decorativeStars++;
+    if (room.beam) assert.ok(beams.delete(at(8, 8)), 'A beam must sit at the star center');
+    for (const vent of room.vents) {
+      assert.ok(vents.delete(at(vent.x, vent.y)));
+      assert.ok(room.kind === 'burial' ? vent.y === 12 : room.kind === 'shrine' && vent.x === 3, 'Vents belong at important thresholds');
+    }
+    for (const wall of room.walls.filter(wall => wall.dart !== undefined)) {
+      assert.ok(darts.delete(at(wall.x, wall.y)));
+      assert.equal(s.grid.get(`${cx * 16 + wall.x},${cy * 16 + wall.y}`), 9, 'Darts belong inside solid corridor walls');
+    }
   }
-  for (const beam of temple.hazards.beams.emitters) {
-    assert.ok(mosaicCenters.delete(`${beam.x},${beam.y}`), 'Each emitter must sit on a distinct star center');
-  }
-  assert.ok(mosaicCenters.size > 49 / 2, 'Most stars should remain decorative');
-  assert.ok(temple.hazards.darts.launchers.length > 10, 'Dart launchers must replace quicksand as an additional indoor hazard');
+  assert.equal(vents.size + beams.size + darts.size, 0, 'All hazards must belong to a room plan');
+  assert.ok(quietRooms >= 12 && decorativeStars > 0);
   assert.equal(s.quicksandSprites.length, 0, 'Indoor temple must not generate quicksand');
   assert.equal([...s.grid.values()].includes(8), false, 'Removed quicksand must leave dry, unreserved floor');
   assert.ok(canReachFromSpawnDirections(s.grid, 0, 0, 18, 3));
