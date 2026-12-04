@@ -17,6 +17,7 @@ import { drawTreeClusterCanvasHD } from './forestTrees';
 import { RIVER_TILE_PX, drawRiverChunk } from './groundRiver';
 import { createFissuresGroundCanvas } from './fissures/ground';
 import { createDunesGroundCanvas } from './sandDunes/ground';
+import { createTempleGroundCanvas } from './desertTemple/ground';
 import type { RiverNet } from './riverGeometry';
 
 // ==================================================================
@@ -802,9 +803,9 @@ export function createGroundChunk(scene: Phaser.Scene, chunkX: number, chunkY: n
   const terrainKey = biome === 'desert' ? `${biome}_${sceneLevelId}` : biome === 'river' ? `river_${riverNet?.seed ?? 0}` : biome;
   const key = `gnd_chunk_${terrainKey}_${chunkX}_${chunkY}`;
   if (scene.textures.exists(key)) return key;
-  if (biome === 'desert' && (sceneLevelId === 6 || sceneLevelId === 7)) {
+  if (biome === 'desert' && (sceneLevelId === 6 || sceneLevelId === 7 || sceneLevelId === 8)) {
     const extent = chunkSize * tileSize;
-    const paint = sceneLevelId === 6 ? createFissuresGroundCanvas : createDunesGroundCanvas;
+    const paint = sceneLevelId === 6 ? createFissuresGroundCanvas : sceneLevelId === 7 ? createDunesGroundCanvas : createTempleGroundCanvas;
     scene.textures.addCanvas(key, paint(chunkX * extent, chunkY * extent, extent))!
       .setFilter(Phaser.Textures.FilterMode.LINEAR);
     return key;

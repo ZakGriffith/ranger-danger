@@ -4,7 +4,6 @@ import {
   createGroundChunk,
   TREE_PATTERNS,
   CACTUS_VARIANT_COUNT,
-  TEMPLE_BLOCK_VARIANT_COUNT,
 } from '../assets/generateArt';
 import { RIVER_TILE_BRIDGE, RIVER_TILE_WATER, RIVER_TILE_WOODS } from '../assets/art/riverGeometry';
 import { drawRiverWoodsChunk } from '../assets/art/riverWoods';
@@ -679,9 +678,9 @@ export class ChunkSystem {
   placeDesertTerrainInChunk(cx: number, cy: number) {
     if (this.scene.levelId === 6) { this.scene.fissures.generateChunk(cx, cy); return; }
     if (this.scene.levelId === 7) { this.scene.sandDunes.generateChunk(cx, cy); return; }
+    if (this.scene.levelId === 8) { this.scene.desertTemple.generateChunk(cx, cy); return; }
     this.placeCactusInChunk(cx, cy);
     this.placeQuicksandInChunk(cx, cy);
-    if (this.scene.levelId === 8) this.placeTempleBlocksInChunk(cx, cy);
   }
 
   placeQuicksandInChunk(cx: number, cy: number) {
@@ -842,56 +841,4 @@ export class ChunkSystem {
     }
   }
 
-  placeTempleBlocksInChunk(cx: number, cy: number) {
-    const scene = this.scene;
-    const chunkKey = `${cx},${cy}`;
-    if (scene.templeChunksGenerated.has(chunkKey)) return;
-    scene.templeChunksGenerated.add(chunkKey);
-
-    const t = CFG.tile;
-    const cs = CFG.chunkSize;
-    const chunkTileX = cx * cs;
-    const chunkTileY = cy * cs;
-    let seed = ((scene.treeSeed * 747796405 + cx * 73856093 + cy * 19349669 + 9919) >>> 0) || 1;
-    const rng = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
-    const ptx = Math.floor(scene.player.x / t);
-    const pty = Math.floor(scene.player.y / t);
-    const nearSpawn = Math.abs(cx * cs) < scene.spawnDist + cs && Math.abs(cy * cs) < scene.spawnDist + cs;
-    const candidates: { gx: number; gy: number }[] = [];
-    for (let ty = 1; ty < cs - 1; ty++) {
-      for (let tx = 1; tx < cs - 1; tx++) {
-        const gx = chunkTileX + tx;
-        const gy = chunkTileY + ty;
-        if (Math.abs(gx) < 4 && Math.abs(gy) < 4) continue;
-        const corridor = ((gx + Math.floor(gy / 2)) % 6 === 0) || ((gy + Math.floor(gx / 3)) % 7 === 0);
-        if (corridor && rng() < 0.72) candidates.push({ gx, gy });
-      }
-    }
-    let placed = 0;
-    for (const { gx, gy } of candidates) {
-      if (placed >= 34) break;
-      if (gridGet(scene.grid, gx, gy) !== 0) continue;
-      if (Math.abs(gx - ptx) <= 1 && Math.abs(gy - pty) <= 1) continue;
-      gridSet(scene.grid, gx, gy, 9);
-      if (nearSpawn && !canReachFromSpawnDirections(scene.grid, ptx, pty, scene.spawnDist, 3)) {
-        gridSet(scene.grid, gx, gy, 0);
-        continue;
-      }
-      const wx = gx * t + t / 2;
-      const wy = gy * t + t / 2;
-      const blocker = scene.add.zone(wx, wy, t, t);
-      scene.physics.add.existing(blocker, true);
-      (blocker.body as Phaser.Physics.Arcade.StaticBody).setSize(t, t);
-      (blocker.body as Phaser.Physics.Arcade.StaticBody).position.set(wx - t / 2, wy - t / 2);
-      scene.wallGroup.add(blocker);
-      scene.pathing.syncWallTile(gx, gy, true);
-      const spr = scene.add.image(wx, wy, `temple_block_${Math.floor(rng() * TEMPLE_BLOCK_VARIANT_COUNT)}`)
-        .setDepth(100 + wy * 0.1);
-      (spr as any)._gx = gx;
-      (spr as any)._gy = gy;
-      scene.templeBlockSprites.push(spr);
-      placed++;
-    }
-    if (placed > 0) { scene.gridVersion++; scene._wallCheckCache.clear(); }
-  }
 }

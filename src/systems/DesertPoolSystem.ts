@@ -21,8 +21,9 @@ export class DesertPoolSystem {
     return !nearSpawn || canReachFromSpawnDirections(scene.grid, Math.floor(scene.player.x / CFG.tile), Math.floor(scene.player.y / CFG.tile), scene.spawnDist, 3);
   }
 
-  generateChunk(cx: number, cy: number, random: () => number, dunes = false) {
+  generateChunk(cx: number, cy: number, random: () => number, profile: 'fissures' | 'dunes' = 'fissures') {
     const scene = this.scene, t = CFG.tile, extent = CFG.chunkSize * t;
+    const dunes = profile !== 'fissures';
     const poolKey = dunes ? dunesPoolKey : fissuresPoolKey;
     const target = dunes ? 2 : random() < .6 ? 1 : 0;
     let placed = 0;

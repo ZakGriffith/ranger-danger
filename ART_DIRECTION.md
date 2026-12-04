@@ -45,6 +45,10 @@ The user selected **C, Bleached desert**, from `scripts/fissures-terrain-study/`
 
 Continue the Fissures ink-and-paint treatment with warmer golden sand, broad softly shaded dunes, fine wind ripples, blue-green cacti, dry brush, bones, and sandstone strata. Rock clusters and broken pillars/walls are solid obstacles for ground actors; flyers pass over them. Larger elongated quicksand pools create risky shortcuts around connected dry routes. Keep the same sinking rules as Fissures. Sparse ruins foreshadow Desert Temple. Fissures now introduces the hazard with smaller, less frequent pools. Dunes art lives in `src/assets/art/sandDunes/`; the pool painter is shared in `desertQuicksand.ts`.
 
+## Desert Temple — ruined sandstone courtyards
+
+Continue the painted desert palette with cooler worn limestone paving, faded sage mosaics, settled sand, turquoise column bands, broken walls, and occasional sealed stone entrances. Keep the indoor chambers broad and visibly connected, with dry floors throughout and no quicksand. Flame grates glow and vent dust before firing. Sun pedestals telegraph quick half-circle beam sweeps with a countdown, charging ring, starting ray, and curved direction arrow; dormant guides are faint sage and active beams are bright warm gold. Carved stone dart ports use small bronze openings, turquoise accents, and rust-colored dashed warning lanes with direction arrows. Stonework and towers provide cover from beams and darts. Avoid modern neon or metallic sci-fi styling. Art lives in `src/assets/art/desertTemple/`.
+
 ## Menus — Illustrated Field Journal
 
 The user selected **A, Illustrated Field Journal**, from `scripts/journal-menu-study/` for the game menus. Keep olive cloth binding, a leather spine, clean ivory pages, a small burgundy ribbon, Georgia titles, and readable sans-serif labels. Use forest green primary actions, pale green selected rows, and restrained bronze achievement marks; avoid stained parchment, repeated wax seals, and heavy double borders.

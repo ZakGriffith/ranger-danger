@@ -1,0 +1,57 @@
+import type Phaser from 'phaser';
+import type { GameScene } from '../scenes/GameScene';
+import { TempleHazardState, TEMPLE_HAZARDS } from '../state/TempleHazardState';
+import { TEMPLE_VENT, templeVentKey } from '../assets/art/desertTemple/textures';
+import { TempleDartSystem } from './TempleDartSystem';
+import { TempleBeamSystem } from './TempleBeamSystem';
+
+type Vent = { x: number; y: number; state: TempleHazardState; image: Phaser.GameObjects.Image };
+export class TempleHazardSystem {
+  private vents: Vent[] = [];
+  private beams: TempleBeamSystem;
+  private elapsed = 0;
+  private nextDamageAt = 0;
+  private darts: TempleDartSystem;
+  constructor(private scene: GameScene) { this.darts = new TempleDartSystem(scene); this.beams = new TempleBeamSystem(scene); }
+
+  addVent(x: number, y: number, delay: number) {
+    const image = this.scene.add.image(x, y, templeVentKey('dormant'))
+      .setDisplaySize(TEMPLE_VENT.width, TEMPLE_VENT.height).setOrigin(.5, TEMPLE_VENT.feetY / TEMPLE_VENT.height)
+      .setDepth(100 + y * .1 + .1);
+    this.vents.push({ x, y, image, state: new TempleHazardState('vent', delay) });
+  }
+
+  addEmitter(x: number, y: number, angle: number, direction: number, delay: number, image: Phaser.GameObjects.Image) {
+    this.beams.addEmitter(x, y, angle, direction, delay, image);
+  }
+
+  addLauncher(x: number, y: number, direction: number, delay: number, image: Phaser.GameObjects.Image) {
+    this.darts.addLauncher(x, y, direction, delay, image);
+  }
+
+  update(delta: number) {
+    const scene = this.scene;
+    if (scene.physics.world.isPaused || scene.endState.dying || scene.endState.gameOver) return;
+    this.elapsed += delta;
+    const time = this.elapsed, view = scene.cameras.main.worldView, body = scene.player.body as Phaser.Physics.Arcade.Body;
+    let damage = 0;
+    for (const vent of this.vents) {
+      const visible = vent.x >= view.left - 80 && vent.x <= view.right + 80 && vent.y >= view.top - 80 && vent.y <= view.bottom + 80;
+      vent.image.setVisible(visible);
+      if (!visible) continue;
+      vent.state.reveal(time);
+      const { phase } = vent.state.sample(time), frame = phase === 'active' ? Math.floor(time / 100) % 8 : 0;
+      const key = templeVentKey(phase, frame);
+      if (vent.image.texture.key !== key) vent.image.setTexture(key);
+      if (phase === 'active' && body.right > vent.x - 12 && body.left < vent.x + 12
+        && body.bottom > vent.y - 11 && body.top < vent.y + 11) damage = TEMPLE_HAZARDS.vent.damage;
+    }
+    damage = Math.max(damage, this.beams.update(time, delta));
+    damage = Math.max(damage, this.darts.update(time, delta));
+    if (damage && time >= this.nextDamageAt) {
+      this.nextDamageAt = time + TEMPLE_HAZARDS.damageInterval;
+      scene.player.hurt(damage, scene); scene.hud.pushHud();
+      if (scene.player.hp <= 0) scene.end.lose();
+    }
+  }
+}

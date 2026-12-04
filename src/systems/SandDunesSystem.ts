@@ -18,7 +18,7 @@ export class SandDunesSystem {
     registerDunesTextures(scene); registerFissuresCactusTextures(scene);
     let seed = ((Math.imul(scene.treeSeed, 1103515245) + Math.imul(cx, 73856093) + Math.imul(cy, 19349669) + 22117) >>> 0) || 1;
     const random = () => { seed = seed * 16807 % 2147483647; return seed / 2147483647; };
-    this.pools.generateChunk(cx, cy, random, true);
+    this.pools.generateChunk(cx, cy, random, 'dunes');
     // Empty chunk borders form connected dry routes, including far from spawn.
     for (let group = 0; group < 4; group++) {
       const cactus = group === 3, ruin = group === 2;

@@ -337,16 +337,23 @@ export class CombatSystem {
     if (!pr.active || !b.active || b.dying) return;
     // Cannonballs ignore direct hits — they explode on reaching their ground target
     if (pr.groundTarget) return;
-    SFX.play('hit');
-    const dmgApplied = Math.min(pr.damage, Math.max(0, b.hp));
-    const mirageActive = !!(b as any)._mirageActive;
-    const mirageLethal = mirageActive && pr.damage >= b.hp;
-    b.hurt(pr.damage);
-    scene.runStats.damageDealt += dmgApplied;
+    const damage = pr.damage;
     const spark = scene.add.sprite(pr.x, pr.y, 'fx_hit_0').setDepth(15).setScale(0.5);
     spark.play('fx-hit');
     spark.once('animationcomplete', () => spark.destroy());
     pr.destroy();
+    this.applyDamageToBoss(b, damage);
+  }
+
+  applyDamageToBoss(b: Boss, damage: number) {
+    const scene = this.scene;
+    if (!b.active || b.dying) return;
+    SFX.play('hit');
+    const dmgApplied = Math.min(damage, Math.max(0, b.hp));
+    const mirageActive = !!(b as any)._mirageActive;
+    const mirageLethal = mirageActive && damage >= b.hp;
+    b.hurt(damage);
+    scene.runStats.damageDealt += dmgApplied;
     if (mirageLethal) {
       scene.enemyBoss.resolveMirageDeath(b);
       return;
