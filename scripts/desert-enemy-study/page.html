@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ranger Danger · Desert Enemy Preview</title>
+  <style>
+    :root{color-scheme:dark;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#17191a;color:#ece6db;--panel:#222528;--line:#3d4142;--muted:#b9b7ac;--gold:#e7c68b}
+    *{box-sizing:border-box}body{margin:0}main{max-width:1440px;margin:auto;padding:38px 28px 64px}header{display:flex;justify-content:space-between;gap:24px;align-items:end;margin-bottom:26px}.eyebrow{color:var(--gold);font-size:14px;letter-spacing:.12em;text-transform:uppercase;margin:0 0 9px}h1{font-size:clamp(28px,4vw,46px);font-weight:650;letter-spacing:-.035em;margin:0 0 10px}p{color:var(--muted);font-size:16px;line-height:1.5;margin:0}nav{display:flex;gap:20px;white-space:nowrap}a{color:var(--gold);text-underline-offset:4px}
+    .controls{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:18px;flex-wrap:wrap;padding:16px 20px;border:1px solid var(--line);background:#222528f5;backdrop-filter:blur(12px);border-radius:10px;margin-bottom:34px}button,select{font:inherit;color:inherit;border:1px solid #55594f;border-radius:6px;background:#303532;padding:9px 13px;cursor:pointer;min-height:42px}button:hover,select:hover{border-color:var(--gold)}button:focus-visible,select:focus-visible{outline:2px solid var(--gold);outline-offset:3px}select{appearance:none;padding-right:32px;background-image:url("data:image/svg+xml,%3Csvg width='12' height='8' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='m1 1 5 5 5-5' fill='none' stroke='%23e7c68b' stroke-width='1.6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 10px center}label{display:flex;align-items:center;gap:9px;font-size:14px;color:var(--muted)}.hint{margin-left:auto;font-size:14px}h2{font-size:24px;letter-spacing:-.02em;margin:0 0 8px}.section-top{margin:32px 0 18px}.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}.guardians{grid-template-columns:repeat(3,minmax(0,1fr))}.references{grid-template-columns:repeat(3,minmax(0,1fr))}.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden}.card header{display:block;padding:19px 19px 0;margin:0}.card h3{font-size:18px;margin:0 0 4px;font-weight:600}.role{font-size:14px;color:var(--gold)}canvas{display:block;width:100%;height:auto;image-rendering:auto}.card footer{padding:0 19px 20px;min-height:75px}.card footer p{font-size:14px}.badge{display:inline-block;margin-top:8px;color:#adb39f;font-size:13px}#error{padding:18px;border:1px solid #df8d7d;color:#efb2a8;margin-bottom:20px}#loading{color:var(--gold);padding:20px 0}section{scroll-margin-top:110px}.note{border-top:1px solid var(--line);padding-top:20px;margin-top:36px;font-size:14px}
+    @media(min-width:1200px){.grid.regular{grid-template-columns:repeat(5,minmax(0,1fr))}}@media(max-width:850px){header{display:block}nav{margin-top:18px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.guardians,.references{grid-template-columns:repeat(3,minmax(0,1fr))}.hint{display:none}.controls{gap:12px;padding:12px}main{padding:25px 16px 40px}}@media(max-width:560px){.guardians,.references{grid-template-columns:1fr}.controls label{font-size:13px;gap:5px}.controls{gap:8px}select{max-width:145px}nav{gap:16px;font-size:14px}.card header{padding:14px 14px 0}.card footer{padding:0 14px 16px}.card h3{font-size:16px}}
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <div><p class="eyebrow">Ranger Danger · Art review</p><h1>Desert enemies</h1><p>Kingdom Rush ink &amp; paint direction: bold silhouettes, warm light, and sculpted color shapes.</p><p><a href="/scripts/out/bear-style-studies/">Original six-bear study · selected style: Ink &amp; paint</a></p></div>
+    <nav aria-label="Preview sections"><a href="#guardians">Mini-bosses</a><a href="#roster">Enemy roster</a><a href="#references">Existing art</a></nav>
+  </header>
+  <div class="controls" aria-label="Preview controls">
+    <button id="pause" type="button" aria-pressed="false">Pause</button>
+    <label>Animation <select id="action" aria-label="Animation"><option value="cycle">Walk + attack</option><option value="move">Walk</option><option value="attack">Attack</option></select></label>
+    <label>Zoom <select id="zoom" aria-label="Zoom"><option value="2">2×</option><option value="3" selected>3×</option></select></label>
+    <label>Backdrop <select id="backdrop" aria-label="Backdrop"><option value="dark">Dark</option><option value="sand">Sand</option></select></label>
+    <p class="hint">Small sprites show their game-world size.</p>
+  </div>
+  <p id="loading" role="status">Loading painted enemy art…</p>
+  <p id="error" role="alert" hidden></p>
+  <section id="guardians"><div class="section-top"><h2>Wave guardians</h2><p>Slow, durable mini-bosses that finish ordinary waves and drop a gold bounty.</p></div><div class="grid guardians" id="guardian-grid"></div></section>
+  <section id="roster"><div class="section-top"><h2>Desert roster</h2><p>Fissures introduces the core creatures. Later levels add burrowing ambushes and stronger ranged pressure.</p></div><div class="grid regular" id="enemy-grid"></div></section>
+  <section id="references"><div class="section-top"><h2>Existing art references</h2><p>The approved Forest bear anchors this direction. Painted previews use smooth curves; the small version checks readability at game size.</p></div><div class="grid references" id="reference-grid"></div></section>
+  <p class="note">Enlarged desert previews are painted at higher resolution from the game’s drawing code, as in the original bear study. Attack labels describe their in-game behavior; combat hitboxes, projectiles, and damage are not simulated here.</p>
+</main>
+<script type="module" src="./viewer.js"></script>
+</body>
+</html>

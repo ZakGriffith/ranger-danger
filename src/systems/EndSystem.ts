@@ -116,7 +116,7 @@ export class EndSystem {
     scene.hud.pushHud();
   }
 
-  lose() {
+  lose(cause: 'combat' | 'quicksand' = 'combat') {
     const scene = this.scene;
     if (!scene.endState.enterDying()) return;
 
@@ -126,45 +126,45 @@ export class EndSystem {
 
     scene.tweens.killTweensOf(scene.player);
 
-    scene.cameras.main.shake(300, 0.012);
+    scene.cameras.main.shake(300, cause === 'quicksand' ? .003 : .012);
 
     const deathX = scene.player.x;
     const deathY = scene.player.y;
 
     scene.player.setVisible(false);
-    scene.player.bow.setVisible(false);
 
-    const flash = scene.add.circle(deathX, deathY, 30, 0xffffff, 0.95).setDepth(19);
-    scene.tweens.add({
-      targets: flash,
-      scale: 2.5,
-      alpha: 0,
-      duration: 350,
-      ease: 'Cubic.Out',
-      onComplete: () => flash.destroy()
-    });
-
-    for (let i = 0; i < 20; i++) {
-      const a = (i / 20) * Math.PI * 2 + Phaser.Math.FloatBetween(-0.2, 0.2);
-      const d = Phaser.Math.Between(28, 60);
-      const col = [0xff4040, 0xff8060, 0x4a90e2, 0xf2c79a, 0xffffff, 0xffcc40][i % 6];
-      const sz = Phaser.Math.Between(3, 6);
-      const p = scene.add.rectangle(deathX, deathY, sz, sz, col, 1).setDepth(20);
+    if (cause === 'combat') {
+      const flash = scene.add.circle(deathX, deathY, 30, 0xffffff, 0.95).setDepth(19);
       scene.tweens.add({
-        targets: p,
-        x: deathX + Math.cos(a) * d,
-        y: deathY + Math.sin(a) * d - Phaser.Math.Between(5, 20),
-        alpha: { from: 1, to: 0 },
-        angle: Phaser.Math.Between(-360, 360),
-        duration: Phaser.Math.Between(500, 800),
+        targets: flash,
+        scale: 2.5,
+        alpha: 0,
+        duration: 350,
         ease: 'Cubic.Out',
-        onComplete: () => p.destroy()
+        onComplete: () => flash.destroy()
       });
-    }
 
+      for (let i = 0; i < 20; i++) {
+        const a = (i / 20) * Math.PI * 2 + Phaser.Math.FloatBetween(-0.2, 0.2);
+        const d = Phaser.Math.Between(28, 60);
+        const col = [0xff4040, 0xff8060, 0x4a90e2, 0xf2c79a, 0xffffff, 0xffcc40][i % 6];
+        const sz = Phaser.Math.Between(3, 6);
+        const p = scene.add.rectangle(deathX, deathY, sz, sz, col, 1).setDepth(20);
+        scene.tweens.add({
+          targets: p,
+          x: deathX + Math.cos(a) * d,
+          y: deathY + Math.sin(a) * d - Phaser.Math.Between(5, 20),
+          alpha: { from: 1, to: 0 },
+          angle: Phaser.Math.Between(-360, 360),
+          duration: Phaser.Math.Between(500, 800),
+          ease: 'Cubic.Out',
+          onComplete: () => p.destroy()
+        });
+      }
+    }
     scene.cameras.main.zoomTo(1.3 * scene.sf, 800);
 
-    setTimeout(() => {
+    if (cause === 'combat') setTimeout(() => {
       if (!scene.scene.isActive()) return;
 
       const grave = scene.add.container(deathX, deathY + 4).setDepth(10);

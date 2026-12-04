@@ -2,6 +2,9 @@ import Phaser from 'phaser';
 import { Biome } from '../levels';
 import { CFG } from '../config';
 import { applyEntityVisual } from '../assets/spriteOverrides';
+import { MEADOW_RAM_ART } from '../assets/art/meadowRam';
+import { FOREST_WENDIGO_ART } from '../assets/art/forestEnemies/wendigo';
+import { GALECLAW_CANVAS_SIZE } from '../assets/art/riverEnemies/griffin';
 import { Shadow } from './Shadow';
 import { measureOpaqueBounds } from './spriteBounds';
 import { DEBUG } from '../debug.config';
@@ -12,6 +15,7 @@ export type BossState =
   | 'slam_wind'
   | 'charge_wind'
   | 'charging'
+  | 'goo_throw'
   | 'dying';
 
 export type BossKind = '' | 'queen' | 'dragon' | 'fissure_burrower' | 'desert_scorpion' | 'sandstorm_beast' | 'dune_wraith' | 'temple_construct' | 'sun_priest';
@@ -28,9 +32,10 @@ export class Boss extends Phaser.Physics.Arcade.Sprite {
   nextBirth = 0;
   nextCharge = 0;
   nextBoulder = 0;
+  nextGooThrow = 0;
   contactCd = 0;
   dying = false;
-  flying = false;  // queen + fog phantom hover; controls shadow altitude
+  flying = false;
 
   chargeDirX = 1;
   chargeDirY = 0;
@@ -87,12 +92,16 @@ export class Boss extends Phaser.Physics.Arcade.Sprite {
     // ~22px and bosses keep fitting through 1-tile wall gaps.
     const bodyComp = 0.5 / CFG.bossScale;
     const bw = Math.round(44 * bodyComp);
+    const griffin = prefix === 'rboss';
+    const bodyCenterOffset = Math.round(((griffin ? GALECLAW_CANVAS_SIZE : 128) - bw) / 2);
     applyEntityVisual(
       this, folder, 'move', CFG.bossScale,
       bw, bw,
-      Math.round((128 - bw) / 2),     // recentre horizontally
-      Math.round(96 - bw),            // keep the box anchored at the feet
+      bodyCenterOffset,
+      griffin ? bodyCenterOffset : Math.round(96 - bw),
+      prefix === 'ram' ? MEADOW_RAM_ART : prefix === 'fboss' ? FOREST_WENDIGO_ART : undefined,
     );
+    if ((scene as GameScene).biome === 'castle' && !this.flying) (scene as GameScene).castleNavigation.alignSpawn(this);
     this.play(`${prefix}-idle`);
 
     // Measure where the visible boss ends so the HP bar sits just below the
@@ -103,7 +112,7 @@ export class Boss extends Phaser.Physics.Arcade.Sprite {
     // Shadow uses the same visible-pixel measurement under the hood, picking
     // up the boss's actual silhouette width and feet location regardless of
     // transparent padding.
-    this.shadow = Shadow.fromSprite(scene, this, `${prefix}_idle0`, { flying: this.flying });
+    this.shadow = Shadow.fromSprite(scene, this, `${prefix}_idle0`, { flying: this.flying, contact: bossKind === 'desert_scorpion' });
     this.shadow.update(this);
 
     this.hpBar = scene.add.graphics().setDepth(20);
@@ -113,6 +122,17 @@ export class Boss extends Phaser.Physics.Arcade.Sprite {
     this.nextCharge = now + 7500;
     this.nextSlam = now + 1500;
     this.nextBoulder = now + 3000;
+    this.nextGooThrow = now + CFG.infected.lanternMawThrowFirstDelay;
+  }
+
+  beginGooThrow(until: number, nextThrow: number): void {
+    this.state = 'goo_throw';
+    this.stateEnd = until;
+    this.nextGooThrow = nextThrow;
+  }
+
+  finishGooThrow(): void {
+    this.state = 'chase';
   }
 
   /** Cached values from the last bar repaint — skip the Graphics rebuild
@@ -135,7 +155,7 @@ export class Boss extends Phaser.Physics.Arcade.Sprite {
     const bounds = measureOpaqueBounds(this.scene, textureKey);
     if (!bounds) return 45;
     const padding = 8;
-    return (bounds.bottom - bounds.sourceH / 2) * this.scaleY + padding;
+    return (bounds.bottom - this.displayOriginY) * this.scaleY + padding;
   }
 
   drawHpBar() {

@@ -25,6 +25,7 @@ The codebase was split out of a few mega-files in 2026-Q2 (see `REFACTOR_PLAN.md
 - **Per-feature systems** in `src/systems/<X>System.ts`. Each is a class taking `(scene: GameScene)` in its constructor. Add a new system rather than growing GameScene. Reference: `src/systems/CoinSystem.ts`.
 - **State machines** in `src/state/<X>State.ts` (`WaveState`, `BuildState`, `BossState`, `EndState`). Every state transition is a named method — no scattered flag mutations like `this.bossSpawned = true`. Reference: `src/state/WaveState.ts`.
 - **Art generation** in `src/assets/art/<topic>.ts` (`canvas`, `player`, `enemies`, `bear`, `bosses`, `towers`, `projectiles`, `fx`, `terrain`, `ui`). `src/assets/generateArt.ts` is a thin orchestrator — do not add new `drawXxx` functions there. Reference: `src/assets/art/towers.ts`.
+- **Art direction:** Read `ART_DIRECTION.md` before drawing or reworking art. The selected Kingdom Rush ink & paint Forest bear is the reference, including smooth painted studies and a separate game-size check.
 - **Tutorial steps** in `src/tutorial/steps/<stepName>.ts`, registered in `src/tutorial/registry.ts`. Class-based step for stateful counters; plain object for stateless. Do not grow the dispatcher in `TutorialScene.ts`. Reference: `src/tutorial/steps/gameKill.ts`.
 - **Cross-scene contracts** go through the typed wrappers in `src/core/registry.ts` and `src/core/events.ts`. No `game.registry.set('foo', ...)` or `game.events.emit('bar', ...)` with raw strings — add the key/event to the schema first.
 

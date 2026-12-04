@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ranger Danger — Ranger Equipment HUD Preview</title><link rel="stylesheet" href="./style.css"><link rel="stylesheet" href="./equipment.css"></head>
+<body><main class="stage" aria-label="Field journal HUD concept over Forest gameplay art">
+<canvas id="world" width="1280" height="720" aria-label="Animated Forest battlefield using Ranger Danger artwork"></canvas>
+<header class="health paper"><div class="ranger-heading"><span>Ranger</span><small>RANK 6</small></div><div class="health-track"><i></i></div><div class="health-caption"><span>Health</span><strong>84 / 100</strong></div></header>
+<section class="wave paper" aria-label="Wave progress"><div class="wave-heading"><span>Wave 3 <small>/ 6</small></span><span class="biome">Forest · Easy</span></div><div class="wave-track"><i class="done"></i><i class="done"></i><i class="current"></i><i></i><i></i><i class="boss" title="Boss wave">♜</i></div><div class="wave-caption">WAVE IN PROGRESS</div></section>
+<aside class="resources"><button id="upgrades" class="paper action">Upgrades <kbd>U</kbd></button><div class="coins paper"><span class="coin">✦</span><div><small>COINS</small><strong>245</strong></div></div></aside>
+<div class="build-hint" hidden>Choose a tile within build range <span>Right-click or Esc to cancel</span></div>
+<footer class="bottom"><button class="paper menu-button" id="menu"><span class="hamburger">☰</span> Menu <kbd>M</kbd></button><div class="hotbar paper" aria-label="Build items">
+<button class="slot" data-kind="arrow" aria-label="Select Arrow Tower"><kbd>1</kbd><span class="icon" data-icon="arrow"></span><strong>Arrow</strong><span class="price">60 coins</span></button>
+<button class="slot" data-kind="cannon" aria-label="Select Cannon Tower"><kbd>2</kbd><span class="icon" data-icon="cannon"></span><strong>Cannon</strong><span class="price">60 coins</span></button>
+<button class="slot locked" disabled aria-label="Mage Tower locked"><kbd>3</kbd><span class="locked-icon">♜</span><strong>Mage</strong><span class="price">Locked</span></button>
+<button class="slot" data-kind="wall" aria-label="Select Wall"><kbd>4</kbd><span class="icon" data-icon="wall"></span><strong>Wall</strong><span class="price">3 coins</span></button>
+<span class="slot-divider"></span><button class="slot speed" id="speed" aria-label="Change preview speed"><kbd>Space</kbd><span class="speed-symbol">1×</span><strong>Speed</strong><span class="price">Normal</span></button>
+</div><span class="preview-label">RANGER EQUIPMENT · HUD STUDY</span></footer>
+<dialog id="preview-dialog" class="journal"><button class="close" aria-label="Close dialog">×</button><span class="ribbon"></span><h1></h1><div class="dialog-content"></div></dialog>
+</main><script type="module" src="./preview.js"></script></body></html>

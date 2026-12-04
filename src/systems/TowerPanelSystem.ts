@@ -6,6 +6,7 @@ import { SFX } from '../audio/sfx';
 import { UNLOCKS, type UnlockId } from '../state/unlocks';
 import type { GameScene } from '../scenes/GameScene';
 import type { TowerKind } from '../entities/Tower';
+import { menuTexture, menuTextStyle, menuLabelOffset, menuButtonTextKind, drawMenuPanelCanvas, drawMenuButtonCanvas, type MenuButtonState, type MenuTextKind } from '../assets/art/menuChrome';
 
 /** Lookup table: which player-level unlock gates the NEXT upgrade for
  *  a tower of the given kind sitting at the given level. Absent
@@ -127,41 +128,30 @@ export class TowerPanelSystem {
     panel.setVisible(true);
     scene.towerPanelBounds = { x: px - W / 2, y: py - H / 2, w: W, h: H };
 
-    // Themed accent — same blue accent the HUD uses for info/wave bars.
-    const accent = 0x4a8acc;
-    const panelR = 8 * ms;
+    // The note is drawn in base px at the camera's effective resolution so it
+    // stays crisp whatever the zoom, then shown at world size.
+    const res = Math.max(1, Math.round(scene.sf * (scene.cameras.main.zoom || 1) * 2) / 2) * ms;
+    const bw = Math.round(W / ms), bh = Math.round(H / ms);
+    const shadow = scene.add.graphics();
+    shadow.fillStyle(0x000000, 0.35); shadow.fillRect(-W / 2 + 2 * ms, -H / 2 + 3 * ms, W, H);
+    panel.add(shadow);
+    const panelImg = scene.add.image(0, 0, menuTexture(scene, `menu_card_${bw}x${bh}_${res}`, () => drawMenuPanelCanvas(bw, bh, res, 'neutral', 'card'))).setDisplaySize(W, H);
+    panel.add(panelImg);
 
-    // Rounded panel — matches Victory/Defeat language: dark navy fill,
-    // subtle inner stroke, themed outer stroke.
-    const panelG = scene.add.graphics();
-    panelG.fillStyle(0x11172a, 0.97);
-    panelG.fillRoundedRect(-W / 2, -H / 2, W, H, panelR);
-    panelG.lineStyle(1 * ms, 0x2a3760, 0.7);
-    panelG.strokeRoundedRect(-W / 2 + 3 * ms, -H / 2 + 3 * ms, W - 6 * ms, H - 6 * ms, panelR - 2 * ms);
-    panelG.lineStyle(2 * ms, accent, 0.85);
-    panelG.strokeRoundedRect(-W / 2, -H / 2, W, H, panelR);
-    panel.add(panelG);
-
-    // Pointer nub — drawn with Graphics rather than the Triangle Shape so
-    // it (a) lands centered horizontally on the panel (Phaser's Triangle
-    // Shape uses Math.max(x1,x2,x3) for its width, which throws centering
-    // off when vertex coords straddle 0), and (b) has its base flush with
-    // the panel edge so the nub and panel touch with no visible gap.
+    // Pointer nub, flush with the panel edge, in the note's own material.
     const nubHalfW = 6 * ms;
     const nubH = 8 * ms;
     const baseY = nubAtBottom ? H / 2 : -H / 2;
     const apexY = nubAtBottom ? baseY + nubH : baseY - nubH;
     const nubG = scene.add.graphics();
-    nubG.fillStyle(0x11172a, 1);
+    nubG.fillStyle(nubAtBottom ? 0xeee6cf : 0xfbf6e6, 1);
     nubG.beginPath();
     nubG.moveTo(-nubHalfW, baseY);
     nubG.lineTo(nubHalfW, baseY);
     nubG.lineTo(0, apexY);
     nubG.closePath();
     nubG.fillPath();
-    // Stroke only the two slanted sides — the base sits on top of the
-    // panel's outline, so a base stroke would just double-draw it.
-    nubG.lineStyle(1 * ms, accent, 1);
+    nubG.lineStyle(0.8 * ms, 0xd5c9a9, 1);
     nubG.beginPath();
     nubG.moveTo(-nubHalfW, baseY);
     nubG.lineTo(0, apexY);
@@ -169,27 +159,35 @@ export class TowerPanelSystem {
     nubG.strokePath();
     panel.add(nubG);
 
-    // Title
     const tr = scene.sf;
-    const title = scene.add.text(-W / 2 + 10 * ms, -H / 2 + 7 * ms, `${t.kind.toUpperCase()}  LVL ${t.level + 1}`, {
-      fontFamily: 'monospace', fontSize: `${12 * ms}px`, fontStyle: 'bold', color: '#7cc4ff',
-      stroke: '#0b0f1a', strokeThickness: 2 * ms
-    }).setResolution(tr);
-    panel.add(title);
+    const text = (x: number, y: number, s: string, kind: MenuTextKind, size: number) =>
+      scene.add.text(x, y, s, menuTextStyle(kind, `${size * ms}px`, ms)).setResolution(tr);
+    panel.add(text(-W / 2 + 10 * ms, -H / 2 + 7 * ms, `${t.kind.toUpperCase()}  LVL ${t.level + 1}`, 'title', 11));
 
     const sellVal = Math.floor(t.totalSpent * 0.5);
-
-    // Stats
     const st = t.stats();
     const splashLine = st.splashRadius > 0 ? `  AOE ${st.splashRadius}` : '';
-    const stats = scene.add.text(-W / 2 + 10 * ms, -H / 2 + 24 * ms,
-      `DMG ${st.damage}  RNG ${st.range}${splashLine}\nFIRE ${(1000 / st.fireRate).toFixed(1)}/s  HP ${t.hp}/${t.maxHp}`,
-      { fontFamily: 'monospace', fontSize: `${10 * ms}px`, color: '#ccd' }).setResolution(tr);
-    panel.add(stats);
+    panel.add(text(-W / 2 + 10 * ms, -H / 2 + 26 * ms,
+      `DMG ${st.damage}  RNG ${st.range}${splashLine}\nFIRE ${(1000 / st.fireRate).toFixed(1)}/s  HP ${t.hp}/${t.maxHp}`, 'muted', 9.5));
 
-    // ---- Buttons — rounded, themed strokes (green=affordable, red=can't / sell)
-    const btnW = 80 * ms, btnH = 22 * ms, btnR = 5 * ms;
+    const btnW = 80 * ms, btnH = 22 * ms;
     const btnY = H / 2 - btnH / 2 - 6 * ms;
+    const btnTex = (state: MenuButtonState) => menuTexture(scene, `menu_btn_${state}_80x22_${res}`, () => drawMenuButtonCanvas(80, 22, res, state));
+    const button = (cx: number, label: string, idle: MenuButtonState, hot: MenuButtonState, enabled: boolean, onClick: () => void) => {
+      const img = scene.add.image(cx, btnY, btnTex(idle)).setDisplaySize(btnW, btnH);
+      const txt = scene.add.text(cx + menuLabelOffset(idle, 80) * ms, btnY + 0.5 * ms, label,
+        menuTextStyle(enabled ? menuButtonTextKind(idle) : 'onButtonDisabled', `${9.5 * ms}px`, ms)).setOrigin(0.5).setResolution(tr);
+      panel.add([img, txt]);
+      if (!enabled) return;
+      const hit = scene.add.rectangle(cx, btnY, btnW, btnH, 0x000000, 0).setInteractive({ useHandCursor: true });
+      hit.on('pointerdown', (_p: Phaser.Input.Pointer, _lx: number, _ly: number, ev: Phaser.Types.Input.EventData) => {
+        ev?.stopPropagation?.();
+        onClick();
+      });
+      hit.on('pointerover', () => { img.setTexture(btnTex(hot)).setDisplaySize(btnW, btnH); txt.setX(cx + menuLabelOffset(hot, 80) * ms); });
+      hit.on('pointerout', () => { img.setTexture(btnTex(idle)).setDisplaySize(btnW, btnH); txt.setX(cx + menuLabelOffset(idle, 80) * ms); });
+      panel.add(hit);
+    };
 
     // Upgrade — selected tier jumps may be gated behind a player-level unlock.
     const tierGate = tierUnlockInfo(scene, t);
@@ -200,64 +198,11 @@ export class TowerPanelSystem {
     const upLabel = tierLocked
       ? `LVL ${tierGate!.required} TO UNLOCK`
       : canUp ? `UPGRADE $${upCost}` : 'MAX LEVEL';
-    const upStroke = tierLocked ? 0x6a5fb0
-      : !canUp ? 0x556677
-      : affordable ? 0x4ad96a : 0xd94a4a;
-    const upTextColor = tierLocked ? '#b4a8ff'
-      : !canUp ? '#888'
-      : affordable ? '#7cf29a' : '#ff9a9a';
-    const upX = -W / 2 + 8 * ms, upCX = upX + btnW / 2;
-    const upG = scene.add.graphics();
-    let upHover = false;
-    const drawUp = () => {
-      upG.clear();
-      upG.fillStyle(upHover && canUp ? 0x1a2238 : 0x0b0f1a, 0.95);
-      upG.fillRoundedRect(upX, btnY - btnH / 2, btnW, btnH, btnR);
-      upG.lineStyle(1.5 * ms, upStroke, upHover && canUp ? 1 : 0.85);
-      upG.strokeRoundedRect(upX, btnY - btnH / 2, btnW, btnH, btnR);
-    };
-    drawUp();
-    const upTxt = scene.add.text(upCX, btnY, upLabel, {
-      fontFamily: 'monospace', fontSize: `${10 * ms}px`, fontStyle: 'bold', color: upTextColor,
-      stroke: '#0b0f1a', strokeThickness: 2 * ms
-    }).setOrigin(0.5).setResolution(tr);
-    panel.add([upG, upTxt]);
-    if (canUp) {
-      const upHit = scene.add.rectangle(upCX, btnY, btnW, btnH, 0x000000, 0).setInteractive({ useHandCursor: true });
-      upHit.on('pointerdown', (_p: Phaser.Input.Pointer, _lx: number, _ly: number, ev: Phaser.Types.Input.EventData) => {
-        ev?.stopPropagation?.();
-        this.doUpgradeSelected();
-      });
-      upHit.on('pointerover', () => { upHover = true; drawUp(); });
-      upHit.on('pointerout',  () => { upHover = false; drawUp(); });
-      panel.add(upHit);
-    }
-
-    // Sell
-    const sellX = W / 2 - 8 * ms - btnW, sellCX = sellX + btnW / 2;
-    const sellG = scene.add.graphics();
-    let sellHover = false;
-    const drawSell = () => {
-      sellG.clear();
-      sellG.fillStyle(sellHover ? 0x1a2238 : 0x0b0f1a, 0.95);
-      sellG.fillRoundedRect(sellX, btnY - btnH / 2, btnW, btnH, btnR);
-      sellG.lineStyle(1.5 * ms, 0xd94a4a, sellHover ? 1 : 0.85);
-      sellG.strokeRoundedRect(sellX, btnY - btnH / 2, btnW, btnH, btnR);
-    };
-    drawSell();
-    const sellTxt = scene.add.text(sellCX, btnY, `SELL $${sellVal}`, {
-      fontFamily: 'monospace', fontSize: `${10 * ms}px`, fontStyle: 'bold', color: '#ffd6c0',
-      stroke: '#0b0f1a', strokeThickness: 2 * ms
-    }).setOrigin(0.5).setResolution(tr);
-    const sellHit = scene.add.rectangle(sellCX, btnY, btnW, btnH, 0x000000, 0).setInteractive({ useHandCursor: true });
-    sellHit.on('pointerdown', (_p: Phaser.Input.Pointer, _lx: number, _ly: number, ev: Phaser.Types.Input.EventData) => {
-      ev?.stopPropagation?.();
+    button(-W / 2 + 8 * ms + btnW / 2, upLabel, affordable ? 'primary' : canUp ? 'idle' : 'disabled', affordable ? 'primaryHover' : 'hover', canUp, () => this.doUpgradeSelected());
+    button(W / 2 - 8 * ms - btnW / 2, `SELL $${sellVal}`, 'idle', 'hover', true, () => {
       if (getRegistry(scene.game).get('tutorialActive')) return;
       this.doSellSelected();
     });
-    sellHit.on('pointerover', () => { sellHover = true; drawSell(); });
-    sellHit.on('pointerout',  () => { sellHover = false; drawSell(); });
-    panel.add([sellG, sellTxt, sellHit]);
   }
 
   doUpgradeSelected() {

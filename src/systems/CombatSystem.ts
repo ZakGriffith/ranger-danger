@@ -7,13 +7,22 @@ import { Boss } from '../entities/Boss';
 import { Coin } from '../entities/Coin';
 import { Projectile } from '../entities/Projectile';
 import { SFX } from '../audio/sfx';
-import { playerFrameBob } from '../assets/art/player';
-import {
-  CANNON_DIRECTION_COUNT, CANNON_GROUND_Y, CANNON_HEIGHT_Y,
-  CANNON_BARREL_HEIGHT, CANNON_MUZZLE_DISTANCE,
-} from '../assets/art/cannon';
+import { ARROW_TOWER_RELEASE } from '../assets/art/arrowTower/archer';
+import { ARROW_TOWER_AIM_Y, ARROW_TOWER_PROJECTILE_TEXTURE, getArrowTowerArcherShot } from '../assets/art/arrowTower/rig';
+import { ARROW_TOWER_ART_SCALE } from '../assets/art/arrowTower/textures';
+import { CANNON_TOWER_BALL_RADIUS } from '../assets/art/cannonTower/ball';
+import { CANNON_TOWER_WEAPON_SCALE } from '../assets/art/cannonTower/base';
+import { CANNON_TOWER_RECOIL_DURATION, CANNON_TOWER_RELEASE } from '../assets/art/cannonTower/gun';
+import { getCannonTowerAim, getCannonTowerShot } from '../assets/art/cannonTower/rig';
 import type { Tower } from '../entities/Tower';
 import type { GameScene } from '../scenes/GameScene';
+
+const CANNON_IMPACT_RADIUS = 14;
+const CANNON_NORTH_ARC_HEIGHT = 40;
+const CANNON_SOUTH_ARC_HEIGHT = 24;
+const CANNON_FULL_ARC_DISTANCE = 150;
+const CANNON_SHOT_MS = 840;
+const CANNON_FUSE_MS = 180;
 
 /**
  * Tower firing logic, target selection (nearest, most-threatening,
@@ -32,117 +41,96 @@ export class CombatSystem {
       // Walls keep blocking enemies until the timer completes (handled by
       // the grid still containing them until executeSell).
       if (scene.sellTimers.has(tower)) {
-        tower.muzzleFlash?.setVisible(false);
+        if (tower.kind === 'cannon') tower.poseCannon(0);
         continue;
       }
-      const st = tower.stats();
 
-      if (st.splashRadius > 0) {
-        // Cannon: aim at the spot that hits the most enemies
-        const aim = this.findBestCannonTarget(tower.x, tower.y, st.range, st.splashRadius, st.projectileSpeed);
-        if (!aim) continue;
-        const muzzle = this.aimCannon(tower, aim.x, aim.y);
-        if (time > tower.lastShot + st.fireRate) {
-          tower.lastShot = time;
-          SFX.play('cannonShoot');
-          tower.muzzleFlash!.play('c-muzzle-flash');
-          const cScale = 0.5 + tower.level * 0.15;
-          this.spawnProjectile(muzzle.x, muzzle.y, aim.x, aim.y, st.projectileSpeed, st.damage, st.splashRadius, cScale);
-        }
+      if (tower.kind === 'cannon') {
+        this.updateCannonTower(tower, time);
       } else {
-        // Arrow: shoot at nearest enemy with lead targeting
-        const tgt = this.findNearestEnemy(tower.x, tower.y, st.range);
-        if (!tgt) {
-          // Hold the last aim; the archer keeps breathing and the bow rides the bob
-          this.aimArcher(tower, tower.top.rotation);
-          continue;
-        }
-        let aimX = tgt.x, aimY = tgt.y;
-        if (tgt.body) {
-          const dist = Math.hypot(tgt.x - tower.x, tgt.y - tower.y) || 1;
-          const travelTime = dist / st.projectileSpeed;
-          const tb = tgt.body as Phaser.Physics.Arcade.Body;
-          aimX = tgt.x + tb.velocity.x * travelTime;
-          aimY = tgt.y + tb.velocity.y * travelTime;
-        }
-        // Aim from the archer, not the base center
-        const archer = tower.stand ?? tower.top;
-        const angle = Math.atan2(aimY - archer.y, aimX - archer.x);
-        this.aimArcher(tower, angle);
-        if (time > tower.lastShot + st.fireRate) {
-          tower.lastShot = time;
-          SFX.play('arrowShoot');
-          const bow = tower.top, nock = tower.nockedArrow;
-          const shoot = `${tower.bowAnim}-shoot`;
-          bow.play(shoot, true);
-          nock?.setVisible(false);
-          bow.once(`animationcomplete-${shoot}`, () => {
-            bow.play(`${tower.bowAnim}-idle`);
-            nock?.setVisible(true);
-          });
-          const aScale = 0.5 + tower.level * 0.12;
-          const aTint = tower.level === 2 ? 0xffd67a : tower.level === 1 ? 0x9fd9ff : 0;
-          // Spawn at the nocked-arrow position so the shot emanates from the bow
-          const spawnX = bow.x + Math.cos(angle) * 15;
-          const spawnY = bow.y + Math.sin(angle) * 15;
-          this.spawnProjectile(spawnX, spawnY, aimX, aimY, st.projectileSpeed, st.damage, 0, aScale, aTint, tgt);
-        }
+        this.updateArrowTower(tower, time);
       }
     }
   }
 
-  private aimCannon(tower: Tower, aimX: number, aimY: number): { x: number; y: number } {
-    const top = tower.top;
-    const centerY = top.y - CANNON_BARREL_HEIGHT * CANNON_HEIGHT_Y * top.scaleY;
-    // The visual arc starts with tangent (dx, dy - 22π). Invert the ground
-    // projection before choosing a frame so the lit barrel follows that tangent.
-    const yaw = Math.atan2(
-      (aimY - centerY - 22 * Math.PI) / (CANNON_GROUND_Y * top.scaleY),
-      (aimX - top.x) / top.scaleX,
-    );
-    tower.cannonDirection = Phaser.Math.Wrap(Math.round(yaw / (Math.PI * 2) * CANNON_DIRECTION_COUNT), 0, CANNON_DIRECTION_COUNT);
-    top.setFrame(tower.cannonDirection).setRotation(0);
-    const heading = tower.cannonDirection / CANNON_DIRECTION_COUNT * Math.PI * 2;
-    const dx = Math.cos(heading) * top.scaleX;
-    const dy = Math.sin(heading) * CANNON_GROUND_Y * top.scaleY;
-    const muzzle = { x: top.x + CANNON_MUZZLE_DISTANCE * dx, y: centerY + CANNON_MUZZLE_DISTANCE * dy };
-    tower.muzzleFlash!.setPosition(muzzle.x, muzzle.y).setRotation(Math.atan2(dy, dx)).setScale(top.scaleX, top.scaleY);
-    return muzzle;
+  private updateCannonTower(tower: Tower, time: number) {
+    const elapsed = time - tower.lastShot;
+    const recovery = elapsed / CANNON_SHOT_MS;
+    if (tower.lastShot > 0 && recovery < CANNON_TOWER_RECOIL_DURATION) {
+      tower.poseCannon(CANNON_TOWER_RELEASE + recovery);
+      return;
+    }
+
+    const { range, fireRate, projectileSpeed, damage, splashRadius } = tower.stats();
+    const aim = this.findBestCannonTarget(tower.x, tower.y, range, splashRadius, projectileSpeed);
+    if (!aim) {
+      tower.poseCannon(0);
+      return;
+    }
+
+    const { angle, launchLift } = getCannonTowerAim(tower.top, aim.x, aim.y);
+    tower.cannonAim = angle;
+    if (elapsed <= fireRate) {
+      const fuse = Phaser.Math.Clamp(1 - (fireRate - elapsed) / CANNON_FUSE_MS, 0, .999);
+      tower.poseCannon(CANNON_TOWER_RELEASE * fuse);
+      return;
+    }
+
+    tower.lastShot = time;
+    tower.poseCannon(CANNON_TOWER_RELEASE);
+    const tier = tower.level as 0 | 1 | 2;
+    const muzzle = getCannonTowerShot(tower.top, tier, tower.cannonAim);
+    const scale = CANNON_TOWER_WEAPON_SCALE * (1 + tier / CANNON_TOWER_BALL_RADIUS);
+    SFX.play('cannonShoot');
+    const projectile = this.spawnProjectile(muzzle.x, muzzle.y, aim.x, aim.y, projectileSpeed, damage, splashRadius, scale);
+    const flightDistance = Math.max(0, projectile.totalDist - CANNON_IMPACT_RADIUS);
+    const groundAngle = Math.atan2(aim.y - tower.y, aim.x - tower.x);
+    const southward = (1 + Math.sin(groundAngle)) / 2;
+    const maxHeight = Phaser.Math.Linear(CANNON_NORTH_ARC_HEIGHT, CANNON_SOUTH_ARC_HEIGHT, southward);
+    projectile.arcPeakHeight = maxHeight * Math.min(1, flightDistance / CANNON_FULL_ARC_DISTANCE);
+    // The curve ends at the impact radius, so scale its initial lift to preserve the barrel's slope.
+    projectile.arcLaunchLift = launchLift * flightDistance / projectile.totalDist;
   }
 
-  /**
-   * Pose the arrow tower's archer the way GameScene poses the ranger: the body
-   * faces and tilts toward the aim, the bow (which carries the arms) swings
-   * around the shoulders and rides the breathing bob, and aiming up-screen
-   * puts the bow behind the body. Mirrors GameScene's player bow offsets.
-   */
-  private aimArcher(tower: Tower, angle: number) {
-    const stand = tower.stand, bow = tower.top, nock = tower.nockedArrow;
-    if (!stand) return;
-    const facingLeft = Math.abs(angle) > Math.PI / 2;
-    const vert = Math.sin(angle); // negative = aiming up-screen
-    const pose = vert < -0.45 ? 'up' : vert > 0.45 ? 'down' : 'level';
-    const behind = vert < -0.3;
+  private updateArrowTower(tower: Tower, time: number) {
+    const { range, fireRate, projectileSpeed, damage } = tower.stats();
+    const target = this.findNearestEnemy(tower.x, tower.y, range);
+    const elapsed = time - tower.lastShot;
+    const recoveryMs = 120;
+    const drawMs = 145;
+    const recovery = tower.lastShot > 0 && elapsed < recoveryMs
+      ? ARROW_TOWER_RELEASE + (1 - ARROW_TOWER_RELEASE) * elapsed / recoveryMs : 0;
 
-    stand.setFlipX(facingLeft);
-    const anim = `${tower.archerAnim}-idle` + (pose === 'level' ? '' : `-${pose}`);
-    if (stand.anims.currentAnim?.key !== anim) stand.play(anim);
-
-    const bob = playerFrameBob(stand.anims.currentFrame?.textureKey ?? '');
-    const offset = 6 + Math.abs(Math.cos(angle)) * 5;
-    const anchorY = pose === 'up' ? 0 : pose === 'down' ? 4 : 2;
-    // Depths ride on the body's y-sorted depth (DepthSortSystem.applyTowerDepth
-    // puts it a tenth above the tower base): the bow tucks just behind the body
-    // when aiming up-screen and sits in front otherwise, but either way stays
-    // above the base so it never disappears behind the tower. The nocked arrow
-    // matches projectile depth so it reads as the arrow about to fly.
-    const d = stand.depth;
-    bow.setRotation(angle).setFlipY(facingLeft).setDepth(d + (behind ? -0.05 : 0.1));
-    bow.setPosition(stand.x + Math.cos(angle) * offset, stand.y + anchorY + bob + Math.sin(angle) * offset);
-    if (nock) {
-      nock.setRotation(angle).setDepth(behind ? d - 0.04 : d + 4.9);
-      nock.setPosition(bow.x + Math.cos(angle) * 15, bow.y + Math.sin(angle) * 15);
+    if (!target) {
+      tower.poseArcher(recovery);
+      return;
     }
+
+    const travelTime = Math.hypot(target.x - tower.x, target.y - tower.y) / projectileSpeed;
+    const body = target.body as Phaser.Physics.Arcade.Body | null;
+    const aimX = target.x + (body?.velocity.x ?? 0) * travelTime;
+    const aimY = target.y + (body?.velocity.y ?? 0) * travelTime;
+    const pivotY = tower.top.y + ARROW_TOWER_AIM_Y * tower.top.scaleY / ARROW_TOWER_ART_SCALE;
+    tower.archerAim = Math.atan2(aimY - pivotY, aimX - tower.top.x);
+
+    if (elapsed <= fireRate) {
+      const pull = Math.max(0, 1 - (fireRate - elapsed) / drawMs);
+      tower.poseArcher(recovery || ARROW_TOWER_RELEASE * Math.min(.999, pull));
+      return;
+    }
+
+    tower.lastShot = time;
+    tower.poseArcher(ARROW_TOWER_RELEASE);
+    const tip = getArrowTowerArcherShot(tower.top, tower.archerAim);
+    const muzzleDistance = Math.hypot(tip.x - tower.top.x, tip.y - pivotY);
+    const targetDistance = Math.hypot(target.x - tower.top.x, target.y - pivotY);
+    const ratio = muzzleDistance > 0 ? Math.min(1, Math.max(0, targetDistance - 7) / muzzleDistance) : 0;
+    const x = Phaser.Math.Linear(tower.top.x, tip.x, ratio);
+    const y = Phaser.Math.Linear(pivotY, tip.y, ratio);
+    const scale = .5 + tower.level * .12;
+    const tint = tower.level === 2 ? 0xffd67a : tower.level === 1 ? 0x9fd9ff : 0;
+    SFX.play('arrowShoot');
+    this.spawnProjectile(x, y, aimX, aimY, projectileSpeed, damage, 0, scale, tint, target, ARROW_TOWER_PROJECTILE_TEXTURE);
   }
 
   /**
@@ -271,11 +259,12 @@ export class CombatSystem {
     return best;
   }
 
-  spawnProjectile(x: number, y: number, tx: number, ty: number, speed: number, dmg: number, splashRadius = 0, scale = 0.5, tint = 0, homingTarget: Phaser.GameObjects.Sprite | null = null) {
+  spawnProjectile(x: number, y: number, tx: number, ty: number, speed: number, dmg: number, splashRadius = 0, scale = 0.5, tint = 0, homingTarget: Phaser.Physics.Arcade.Sprite | null = null, arrowTexture?: string) {
     const scene = this.scene;
     const pr = new Projectile(scene, x, y);
     scene.projectiles.add(pr);
-    pr.fire(tx, ty, speed, dmg, splashRadius, scale, tint, homingTarget);
+    pr.fire(tx, ty, speed, dmg, splashRadius, scale, tint, homingTarget, arrowTexture);
+    return pr;
   }
 
   updateProjectiles(time: number) {
@@ -288,8 +277,9 @@ export class CombatSystem {
       // Homing arrows: steer toward target each frame
       if (p.homingTarget && !p.groundTarget) {
         if (p.homingTarget.active && !(p.homingTarget as any).dying) {
-          const dx = p.homingTarget.x - p.x;
-          const dy = p.homingTarget.y - p.y;
+          const targetBody = p.homingTarget.body as Phaser.Physics.Arcade.Body;
+          const dx = targetBody.center.x - p.x;
+          const dy = targetBody.center.y - p.y;
           const d = Math.hypot(dx, dy) || 1;
           const angle = Math.atan2(dy, dx);
           p.setVelocity((dx / d) * p.speed, (dy / d) * p.speed);
@@ -306,25 +296,33 @@ export class CombatSystem {
 
         // Check arrival at ground target
         const d = Math.hypot(p.groundX - p.x, p.groundY - p.y);
-        if (d < 14) {
+        if (d <= CANNON_IMPACT_RADIUS) {
           p.arcOffset = 0;
           this.cannonExplode(p.groundX, p.groundY, p.splashRadius, p.damage);
           p.destroy();
           return true;
         }
 
-        // Arc: parabolic height based on flight progress
-        const traveled = Math.hypot(p.x - p.startX, p.y - p.startY);
-        const t = Math.min(traveled / p.totalDist, 1);
-        const arcHeight = Math.sin(t * Math.PI) * 22;
+        // Arcade applies the body's movement to the sprite after the scene update.
+        const body = p.body as Phaser.Physics.Arcade.Body;
+        const flightX = p.x + (body.position.x - body.prevFrame.x);
+        const flightY = p.y + (body.position.y - body.prevFrame.y);
+        const traveled = Math.hypot(flightX - p.startX, flightY - p.startY);
+        const flightDistance = p.totalDist - CANNON_IMPACT_RADIUS;
+        const t = Math.min(traveled / flightDistance, 1);
+        const flightCurve = Math.sin(t * Math.PI);
+        // Match the barrel at launch and the ground at impact regardless of the chosen peak.
+        const launchSlope = p.arcLaunchLift / (Math.PI * p.arcPeakHeight);
+        const arcHeight = p.arcPeakHeight * flightCurve * (launchSlope + flightCurve)
+          / (1 + launchSlope * flightCurve);
         p.arcOffset = arcHeight;
 
         // Shadow follows on the ground
         if (p.shadow) {
-          p.shadow.setPosition(p.x, p.y);
-          const shadowScale = 0.2 + Math.sin(t * Math.PI) * 0.25;
+          p.shadow.setPosition(flightX, flightY);
+          const shadowScale = 0.2 + flightCurve * 0.25;
           p.shadow.setScale(shadowScale);
-          p.shadow.setAlpha(0.4 - Math.sin(t * Math.PI) * 0.2);
+          p.shadow.setAlpha(0.4 - flightCurve * 0.2);
         }
 
         // Visually shift the ball upward (arc)
@@ -339,16 +337,23 @@ export class CombatSystem {
     if (!pr.active || !b.active || b.dying) return;
     // Cannonballs ignore direct hits — they explode on reaching their ground target
     if (pr.groundTarget) return;
-    SFX.play('hit');
-    const dmgApplied = Math.min(pr.damage, Math.max(0, b.hp));
-    const mirageActive = !!(b as any)._mirageActive;
-    const mirageLethal = mirageActive && pr.damage >= b.hp;
-    b.hurt(pr.damage);
-    scene.runStats.damageDealt += dmgApplied;
+    const damage = pr.damage;
     const spark = scene.add.sprite(pr.x, pr.y, 'fx_hit_0').setDepth(15).setScale(0.5);
     spark.play('fx-hit');
     spark.once('animationcomplete', () => spark.destroy());
     pr.destroy();
+    this.applyDamageToBoss(b, damage);
+  }
+
+  applyDamageToBoss(b: Boss, damage: number) {
+    const scene = this.scene;
+    if (!b.active || b.dying) return;
+    SFX.play('hit');
+    const dmgApplied = Math.min(damage, Math.max(0, b.hp));
+    const mirageActive = !!(b as any)._mirageActive;
+    const mirageLethal = mirageActive && damage >= b.hp;
+    b.hurt(damage);
+    scene.runStats.damageDealt += dmgApplied;
     if (mirageLethal) {
       scene.enemyBoss.resolveMirageDeath(b);
       return;
@@ -380,7 +385,7 @@ export class CombatSystem {
         : b.bossKind === 'sun_priest' ? 'sunPriest'
         : b.animPrefix === 'fboss' ? 'wendigo'
         : b.animPrefix === 'iboss' ? 'blighted'
-        : b.animPrefix === 'rboss' ? 'fog'
+        : b.animPrefix === 'rboss' ? 'griffin'
         : 'ram';
       scene.runStats.bossesByKind[bucket] = (scene.runStats.bossesByKind[bucket] ?? 0) + 1;
     }

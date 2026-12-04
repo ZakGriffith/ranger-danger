@@ -4,21 +4,41 @@ import { Enemy, EnemyKind } from '../entities/Enemy';
 import { Boss } from '../entities/Boss';
 import { Wall } from '../entities/Wall';
 import { Tower } from '../entities/Tower';
-import { findPath, gridGet, gridSet } from './Pathfinding';
+import { gridGet } from './Pathfinding';
+import { LanternMawTossSystem } from './LanternMawTossSystem';
+import { GaleclawCombat } from './GaleclawCombat';
 import type { GameScene } from '../scenes/GameScene';
 import { getEvents } from '../core/events';
 import { getRegistry } from '../core/registry';
 import { DEBUG } from '../debug.config';
+import { POISON_SMOKE_DEPTH, POISON_SMOKE_GROUND_Y, POISON_SMOKE_RADIUS } from '../assets/art/poisonSmoke';
+import { FUNGAL_BRUTE_IMPACT_FRAME } from '../assets/art/infectedEnemies/fungalBrute';
+import { RIVER_MOSQUITO_MUZZLE } from '../assets/art/riverEnemies/textures';
+import {
+  LANTERN_MAW_GAS_FIRST_FRAME, LANTERN_MAW_WAKE_MS,
+  LANTERN_MAW_WAKE_SCALE, LANTERN_MAW_WAKE_VARIANTS, lanternMawWakeKey,
+} from '../assets/art/infectedEnemies/lanternMawSmoke';
+
+const BOSS_GAS_RADIUS = 36;
+const MELEE_ENTER_RADIUS = 30;
+const MELEE_EXIT_RADIUS = 40;
 
 /**
  * Combined enemy + boss AI / abilities / projectile lifecycle. EnemySystem
  * (basic enemies, mosquito darts, toad globs, web slow) and BossSystem
  * (boss AI, abilities, charge / slam / boulder, castle queen+dragon
- * projectiles, gas clouds, bird poop) were planned as two systems but share
+ * projectiles, gas clouds) were planned as two systems but share
  * so much surface area that a single class keeps the call graph readable.
  */
 export class EnemyBossSystem {
-  constructor(private scene: GameScene) {}
+  private readonly lanternMawToss: LanternMawTossSystem;
+  private readonly galeclawCombat: GaleclawCombat;
+  private readonly pendingFungalPunches = new WeakSet<Enemy>();
+
+  constructor(private scene: GameScene) {
+    this.lanternMawToss = new LanternMawTossSystem(scene);
+    this.galeclawCombat = new GaleclawCombat(scene);
+  }
   /** vTime of the last DEBUG_STUCK snapshot. Throttles the per-enemy
    *  state log to once every 3 seconds when the flag is on. */
   private _lastStuckSnapshotAt = 0;
@@ -98,6 +118,8 @@ export class EnemyBossSystem {
       }
     }
     e.setPosition(nx, ny);
+    if (scene.biome === 'castle' && !e.flying) scene.castleNavigation.alignSpawn(e);
+    if (scene.biome === 'desert' && !e.flying) scene.desertTerrain.alignSpawn(e);
     if (e.body && (e.body as any).enable) e.setVelocity(0, 0);
     e.path = [];
     e.pathIdx = 0;
@@ -180,7 +202,12 @@ export class EnemyBossSystem {
         }
       }
 
-      if (e.kind === 'infected_heavy' && e.anims.currentAnim?.key === 'eih-atk' && e.anims.isPlaying) {
+      const punchFrame = this.fungalBruteAttackFrame(e);
+      if (punchFrame) {
+        // Phaser indexes frames from 1; the art identifies the strike by its zero-based texture suffix.
+        if (punchFrame.index > FUNGAL_BRUTE_IMPACT_FRAME && this.pendingFungalPunches.delete(e)) {
+          this.resolveFungalPunch(e);
+        }
         e.setVelocity(0, 0);
         (e as any)._attacking = true;
         // A planted strike must not count toward terrain-stuck recovery.
@@ -281,7 +308,9 @@ export class EnemyBossSystem {
       // clamped to vel=0 — treating that as "stuck" would fire Stage 2
       // perpendicular nudges every 600ms, producing the visible "wolves
       // jiggling in place where the player just was" oscillation.
-      const skipsStuckCheck = e.kind === 'toad' || e.kind === 'warlock' || e.flying || (e as any)._attacking === true;
+      const warlockCanCast = e.kind === 'warlock' && dist2 < CFG.castle.warlockRange ** 2
+        && this.enemyOnScreen(e) && scene.pathing.hasLineOfSight(e.x, e.y, tx, ty);
+      const skipsStuckCheck = scene.desertCombat.isActing(e) || e.kind === 'toad' || warlockCanCast || e.flying || (e as any)._attacking === true;
       const wasStuckMsec = e.stuckMsec;
       if (!skipsStuckCheck && movedDist < STUCK_MOVE_THRESH) {
         e.stuckMsec += delta;
@@ -336,10 +365,12 @@ export class EnemyBossSystem {
         e.windowStartY = e.y;
       }
 
-      if (dist2 > TELEPORT_DIST_SQ && !DEBUG.disableStuckRecovery) {
+      // Castle detours can legitimately lead away from the ranger before reaching a doorway.
+      if (dist2 > TELEPORT_DIST_SQ && (scene.biome !== 'castle' || e.flying) && !DEBUG.disableStuckRecovery) {
         const dx = e.x - tx, dy = e.y - ty;
         const inv = 1 / Math.sqrt(dx * dx + dy * dy);
         e.setPosition(tx + dx * inv * respawnR, ty + dy * inv * respawnR);
+        if (scene.biome === 'desert' && !e.flying) scene.desertTerrain.alignSpawn(e);
         if (e.body && (e.body as any).enable) e.setVelocity(0, 0);
         e.path = [];
         e.pathIdx = 0;
@@ -356,6 +387,8 @@ export class EnemyBossSystem {
         const dx = e.x - tx, dy = e.y - ty;
         const d = Math.sqrt(dx * dx + dy * dy) || 1;
         e.setPosition(tx + (dx / d) * respawnR, ty + (dy / d) * respawnR);
+        if (scene.biome === 'castle' && !e.flying) scene.castleNavigation.alignSpawn(e);
+        if (scene.biome === 'desert' && !e.flying) scene.desertTerrain.alignSpawn(e);
         if (e.body && (e.body as any).enable) e.setVelocity(0, 0);
         e.path = [];
         e.pathIdx = 0;
@@ -363,21 +396,22 @@ export class EnemyBossSystem {
         return true;
       }
 
-      if ((e.kind === 'crow' || e.kind === 'bat') && Math.random() < 0.0006 && this.enemyOnScreen(e)) {
-        this.spawnBirdPoop(e.x, e.y);
-      }
+      if (scene.desertCombat.updateEnemy(e, time, delta)) return true;
 
       if (e.kind === 'mosquito') {
         const mqRange = CFG.river.mosquitoRange;
         const meleeRange = 30;
         const dist = Math.sqrt(dist2);
+        const attack = `${prefix}-atk`;
+        const move = `${prefix}-move`;
         e.setFlipX(tx - e.x < 0);
+        if (e.anims.currentAnim?.key !== attack || !e.anims.isPlaying) e.play(move, true);
 
         if (dist < meleeRange) {
           e.setVelocity(0, 0);
-          if (e.anims.currentAnim?.key !== `${prefix}-atk`) e.play(`${prefix}-atk`);
           if (time > e.attackCd) {
             e.attackCd = time + 700;
+            e.play(attack);
             scene.player.hurt(e.dmg, scene);
             scene.hud.pushHud();
             if (scene.player.hp <= 0) scene.end.lose();
@@ -391,10 +425,12 @@ export class EnemyBossSystem {
           const perpX = -(ty - e.y), perpY = tx - e.x;
           const pLen = Math.hypot(perpX, perpY) || 1;
           e.setVelocity((perpX / pLen) * e.speed * 0.3, (perpY / pLen) * e.speed * 0.3);
-          if (e.anims.currentAnim?.key !== `${prefix}-atk`) e.play(`${prefix}-atk`);
           if (time > e.attackCd && this.enemyOnScreen(e)) {
             e.attackCd = time + CFG.river.mosquitoFireRate;
-            this.spawnMosquitoDart(e.x, e.y, tx, ty);
+            e.play(attack);
+            const muzzleX = e.x + (e.flipX ? -1 : 1) * RIVER_MOSQUITO_MUZZLE.x * e.scaleX;
+            const muzzleY = e.y + RIVER_MOSQUITO_MUZZLE.y * e.scaleY;
+            this.spawnMosquitoDart(muzzleX, muzzleY, tx, ty);
           }
           return true;
         }
@@ -403,7 +439,6 @@ export class EnemyBossSystem {
         const d = dist || 1;
         const rushSpeed = hasLOS ? e.speed : e.speed * 1.5;
         e.setVelocity((dx / d) * rushSpeed, (dy / d) * rushSpeed);
-        if (e.anims.currentAnim?.key !== `${prefix}-move`) e.play(`${prefix}-move`);
         return true;
       }
 
@@ -422,12 +457,12 @@ export class EnemyBossSystem {
 
         if (dist < toadRange && dist > 40 && time > e.attackCd && !td._toadHopping && this.enemyOnScreen(e)) {
           e.attackCd = time + CFG.infected.toadFireRate;
-          e.play('etd-atk');
+          e.play(`${prefix}-atk`);
           scene.toadPoison.queueThrow(e, tx, ty);
         }
 
         // Let the attack animation finish before the hop/idle logic stomps it.
-        if (e.anims.currentAnim?.key === 'etd-atk' && e.anims.isPlaying) {
+        if (e.anims.currentAnim?.key === `${prefix}-atk` && e.anims.isPlaying) {
           e.setVelocity(0, 0);
           return true;
         }
@@ -436,53 +471,26 @@ export class EnemyBossSystem {
           if (time > td._toadHopEnd) {
             td._toadHopping = false;
             e.setVelocity(0, 0);
-            if (e.anims.currentAnim?.key !== 'etd-idle') e.play('etd-idle');
+            if (e.anims.currentAnim?.key !== `${prefix}-idle`) e.play(`${prefix}-idle`);
             td._toadHopNext = time + CFG.infected.toadHopInterval;
           }
           return true;
         }
 
         if (time > td._toadHopNext) {
-          let hopX = tx, hopY = ty;
-          if (scene.pathing.lineBlocked(e.x, e.y, tx, ty)) {
-            const stale = time > e.lastPath + 400 || (e as any)._pv !== scene.gridVersion || !e.path || e.path.length === 0;
-            if (stale) {
-              e.lastPath = time;
-              (e as any)._pv = scene.gridVersion;
-              const start = scene.pathing.worldToTile(e.x, e.y);
-              const goal = scene.pathing.worldToTile(tx, ty);
-              const saved = gridGet(scene.grid, goal.x, goal.y);
-              if (saved >= 1) gridSet(scene.grid, goal.x, goal.y, 0);
-              e.path = findPath(scene.grid, start.x, start.y, goal.x, goal.y);
-              if (saved >= 1) gridSet(scene.grid, goal.x, goal.y, saved);
-            }
-            if (e.path && e.path.length > 0) {
-              const t = CFG.tile;
-              while (e.path.length > 0) {
-                const wp = e.path[0];
-                const wx = wp.x * t + t / 2, wy = wp.y * t + t / 2;
-                if (Math.hypot(wx - e.x, wy - e.y) < 14) e.path.shift();
-                else { hopX = wx; hopY = wy; break; }
-              }
-            }
-          } else {
-            e.path = [];
-          }
-          const dxh = hopX - e.x, dyh = hopY - e.y;
-          const dh = Math.hypot(dxh, dyh) || 1;
+          const velocity = scene.groundNavigation.velocity(e, time, delta);
           td._toadHopping = true;
           td._toadHopEnd = time + CFG.infected.toadHopDuration;
-          e.setVelocity((dxh / dh) * e.speed, (dyh / dh) * e.speed);
-          e.play('etd-hop');
+          e.setVelocity(velocity.x, velocity.y);
+          e.play(`${prefix}-hop`);
         } else {
           e.setVelocity(0, 0);
-          if (e.anims.currentAnim?.key !== 'etd-idle') e.play('etd-idle');
+          if (e.anims.currentAnim?.key !== `${prefix}-idle`) e.play(`${prefix}-idle`);
         }
         return true;
       }
 
       if (e.kind === 'warlock') {
-        const wlRange = CFG.castle.warlockRange;
         const dist = Math.sqrt(dist2);
         e.setFlipX(tx - e.x < 0);
 
@@ -498,7 +506,7 @@ export class EnemyBossSystem {
           return true;
         }
 
-        if (dist < wlRange && scene.pathing.hasLineOfSight(e.x, e.y, tx, ty)) {
+        if (warlockCanCast) {
           e.setVelocity(0, 0);
           // One full cast animation per bolt: the anim starts on the fire
           // decision and the bolt leaves ~200ms later, when the staff levels
@@ -515,40 +523,11 @@ export class EnemyBossSystem {
           return true;
         }
 
-        const dx = tx - e.x, dy = ty - e.y;
-        const d = dist || 1;
-        e.setVelocity((dx / d) * e.speed, (dy / d) * e.speed);
-        if (e.anims.currentAnim?.key !== `${prefix}-move`) e.play(`${prefix}-move`);
-        return true;
-      }
-
-      if (e.kind === 'sun_mote') {
-        const range = CFG.desert.sunMoteRange;
-        const dist = Math.sqrt(dist2);
-        e.setFlipX(tx - e.x < 0);
-
-        if (dist < range) {
-          const perpX = -(ty - e.y), perpY = tx - e.x;
-          const pLen = Math.hypot(perpX, perpY) || 1;
-          const backOff = dist < range * 0.55 ? -0.45 : 0.2;
-          const towardX = (tx - e.x) / (dist || 1);
-          const towardY = (ty - e.y) / (dist || 1);
-          e.setVelocity(
-            ((perpX / pLen) * 0.55 + towardX * backOff) * e.speed,
-            ((perpY / pLen) * 0.55 + towardY * backOff) * e.speed
-          );
-          if (e.anims.currentAnim?.key !== `${prefix}-atk`) e.play(`${prefix}-atk`);
-          if (time > e.attackCd && this.enemyOnScreen(e)) {
-            e.attackCd = time + CFG.desert.sunMoteFireRate;
-            this.spawnSunBolt(e.x, e.y, tx, ty);
-          }
+        if (scene.biome === 'castle') {
+          scene.castleNavigation.moveEnemy(e, time, delta);
           return true;
         }
-
-        const dx = tx - e.x, dy = ty - e.y;
-        const d = dist || 1;
-        e.setVelocity((dx / d) * e.speed, (dy / d) * e.speed);
-        if (e.anims.currentAnim?.key !== `${prefix}-move`) e.play(`${prefix}-move`);
+        scene.groundNavigation.moveEnemy(e, time, delta);
         return true;
       }
 
@@ -557,7 +536,8 @@ export class EnemyBossSystem {
       // attack every frame, producing visible "spazzing" — sudden stops
       // (setVelocity 0) alternating with chase-velocity motion.
       const wasAttacking = (e as any)._attacking === true;
-      const attackThresh = wasAttacking ? 40 * 40 : 30 * 30;
+      const attackRadius = wasAttacking ? MELEE_EXIT_RADIUS : MELEE_ENTER_RADIUS;
+      const attackThresh = attackRadius * attackRadius;
       if (e.kind !== 'infected_basic' && dist2 < attackThresh) {
         (e as any)._attacking = true;
         e.setVelocity(0, 0);
@@ -571,7 +551,10 @@ export class EnemyBossSystem {
           e.attackCd = time + 800;
           if (e.kind === 'bear') this.playBearAttack(e);
           else if (e.kind === 'wolf') this.playWolfAttack(e);
-          else if (e.kind === 'infected_heavy') this.playIroncapAttack(e);
+          else if (e.kind === 'infected_heavy') {
+            this.startFungalPunch(e);
+            return true;
+          }
           scene.player.hurt(e.dmg, scene);
           scene.hud.pushHud();
           if (scene.player.hp <= 0) scene.end.lose();
@@ -579,206 +562,12 @@ export class EnemyBossSystem {
         return true;
       }
       (e as any)._attacking = false;
-
-      // Path recompute runs FIRST — BEFORE direct pursuit — so the path is
-      // always cached and ready when LOS unexpectedly blocks (e.g. player
-      // walks behind a tree). Previously the direct-pursuit early-return
-      // meant enemies with persistent LOS clear NEVER got a path computed,
-      // so the moment LOS blocked they had no path and the empty-path
-      // fallback wedged them against the obstacle.
-      if (time > e.lastPath + 400 || (e as any)._pv !== scene.gridVersion || !e.path || e.path.length === 0) {
-        e.lastPath = time;
-        (e as any)._pv = scene.gridVersion;
-        const start = scene.pathing.worldToTile(e.x, e.y);
-        const goal = scene.pathing.worldToTile(tx, ty);
-        const saved = gridGet(scene.grid, goal.x, goal.y);
-        if (saved >= 1) gridSet(scene.grid, goal.x, goal.y, 0);
-        e.path = findPath(scene.grid, start.x, start.y, goal.x, goal.y);
-        if (saved >= 1) gridSet(scene.grid, goal.x, goal.y, saved);
-
-        // Prepend the start tile so the enemy first centers in its current
-        // tile before turning toward the next waypoint. Only do this when
-        // the enemy is still BEHIND the tile's center in the direction of
-        // the upcoming step — otherwise (when it's already past center,
-        // mid-traversal) the prepend forces backward motion every recompute
-        // and the enemy oscillates around the center forever.
-        if (e.path.length > 0) {
-          const firstStep = e.path[0];
-          const dirX = Math.sign(firstStep.x - start.x);
-          const dirY = Math.sign(firstStep.y - start.y);
-          const tileCx = start.x * CFG.tile + CFG.tile / 2;
-          const tileCy = start.y * CFG.tile + CFG.tile / 2;
-          const offsetX = e.x - tileCx;
-          const offsetY = e.y - tileCy;
-          const needsXAlign = dirX !== 0 && Math.sign(offsetX) === -dirX;
-          const needsYAlign = dirY !== 0 && Math.sign(offsetY) === -dirY;
-          if (needsXAlign || needsYAlign) {
-            e.path.unshift({ x: start.x, y: start.y });
-          }
-        }
-
-        e.pathIdx = 0;
-      }
-
-      // Direct pursuit — when the enemy's body can sweep all the way to the
-      // player without hitting a wall/tree/water, head straight. Skips
-      // path-based motion for the (very common) open-ground chase. The
-      // path is still kept cached above, ready for the moment LOS blocks.
-      // Flying enemies always direct-pursue since they ignore terrain.
-      const losHalfW = ((e.body as Phaser.Physics.Arcade.Body | null)?.width ?? 24) / 2 + 1;
-      const losHalfH = ((e.body as Phaser.Physics.Arcade.Body | null)?.height ?? 24) / 2 + 1;
-      const losClear = e.flying || !scene.pathing.bodyLineBlocked(e.x, e.y, tx, ty, losHalfW, losHalfH);
-      if (losClear) {
-        const dx = tx - e.x, dy = ty - e.y;
-        const d = Math.hypot(dx, dy) || 1;
-        e.setVelocity((dx / d) * e.speed, (dy / d) * e.speed);
-        if (e.rotates) {
-          e.rotateToward(dx, dy);
-        } else if (e.kind === 'bear') {
-          e.updateFacing(dx);
-        } else if (!wolfBiting) {
-          e.setFlipX(dx < 0);
-        }
-        const moveAnim = `${e.dirPrefix()}-move`;
-        if (e.kind !== 'infected_basic' && !wolfBiting && e.anims.currentAnim?.key !== moveAnim) e.play(moveAnim);
-        // NOTE: do NOT clear e.path here. Keeping the cached path lets the
-        // enemy fall straight into path-following the moment LOS blocks
-        // (e.g. player walks behind a tree). Clearing it meant the enemy
-        // had no path AND no budget to immediately compute one, so it
-        // stuck in place until budget allowed a recompute.
+      if (scene.biome === 'castle' && !e.flying) {
+        scene.castleNavigation.moveEnemy(e, time, delta, wolfBiting);
         return true;
       }
 
-      // LOS blocked — use path-following with body-aware lookahead and the
-      // corner cap (path was already recomputed above the direct-pursuit
-      // check, so it's ready to use).
-      let moveX = 0, moveY = 0;
-      const bodyHalfW = ((e.body as Phaser.Physics.Arcade.Body | null)?.width ?? 24) / 2 + 1;
-      const bodyHalfH = ((e.body as Phaser.Physics.Arcade.Body | null)?.height ?? 24) / 2 + 1;
-      const etx = Math.floor(e.x / CFG.tile), ety = Math.floor(e.y / CFG.tile);
-
-      // Empty-path fallback. If BFS couldn't reach the player (walled off,
-      // beyond search range, etc.) the enemy still tries to approach. Head
-      // straight toward the player — physics will resolve any wall/tree
-      // collisions naturally, leaving the enemy pressed against the obstacle
-      // until it can find a route. Better than freezing or oscillating
-      // between unstable alt-goal targets.
-      if (!e.path || e.path.length === 0) {
-        const dx = tx - e.x, dy = ty - e.y;
-        const d = Math.hypot(dx, dy) || 1;
-        moveX = dx / d;
-        moveY = dy / d;
-      }
-
-      // Detect tight territory — any full-tile blocker in the enemy's 3x3
-      // neighborhood. Used below to suppress wall-avoidance steering when
-      // the pathfinder is already routing through a tight corridor (steering
-      // forces would just oscillate the body into the walls).
-      let nearWall = false;
-      for (let oy = -1; oy <= 1 && !nearWall; oy++) {
-        for (let ox = -1; ox <= 1 && !nearWall; ox++) {
-          if (ox === 0 && oy === 0) continue;
-          const v = gridGet(scene.grid, etx + ox, ety + oy);
-          if (v === 1 || v === 3 || v === 4) nearWall = true;
-        }
-      }
-
-      // Path following — body-aware lookahead capped at the first corner in
-      // the path (the first index where the cardinal direction changes).
-      // This is the unified rule for both open ground and tight mazes:
-      //   • In open corridors (long same-direction runs), lookahead reaches
-      //     the far end and the enemy moves smoothly at full speed.
-      //   • At corners, lookahead caps at the corner tile, so the enemy
-      //     reaches the corner-tile center before turning — body stays
-      //     inside one row/column at any moment and doesn't brush the
-      //     inner wall of the corner.
-      if (e.path && e.path.length > 0) {
-        if (e.pathIdx >= e.path.length) e.pathIdx = e.path.length - 1;
-
-        let maxLookahead = e.path.length - 1;
-        for (let i = e.pathIdx + 1; i < e.path.length - 1; i++) {
-          const prevDx = e.path[i].x - e.path[i - 1].x;
-          const prevDy = e.path[i].y - e.path[i - 1].y;
-          const nextDx = e.path[i + 1].x - e.path[i].x;
-          const nextDy = e.path[i + 1].y - e.path[i].y;
-          if (prevDx !== nextDx || prevDy !== nextDy) {
-            maxLookahead = i;
-            break;
-          }
-        }
-
-        let lookahead = e.pathIdx;
-        for (let i = maxLookahead; i > e.pathIdx; i--) {
-          const node = e.path[i];
-          const nx = node.x * CFG.tile + CFG.tile / 2;
-          const ny = node.y * CFG.tile + CFG.tile / 2;
-          if (scene.pathing.bodyLineBlocked(e.x, e.y, nx, ny, bodyHalfW, bodyHalfH)) continue;
-          lookahead = i;
-          break;
-        }
-        e.pathIdx = lookahead;
-
-        const node = e.path[e.pathIdx];
-        const nx = node.x * CFG.tile + CFG.tile / 2;
-        const ny = node.y * CFG.tile + CFG.tile / 2;
-        const dx = nx - e.x, dy = ny - e.y;
-        const d = Math.hypot(dx, dy);
-        const maxMove = e.speed * (delta / 1000) * (scene.timeMult ?? 1);
-        const advThreshold = Math.max(4, maxMove);
-        if (d < advThreshold && e.pathIdx < e.path.length - 1) e.pathIdx++;
-        if (d > 0.01) { moveX = dx / d; moveY = dy / d; }
-      }
-
-      let avoidX = 0, avoidY = 0;
-      if (!nearWall) {
-        for (let oy = -1; oy <= 1; oy++) {
-          for (let ox = -1; ox <= 1; ox++) {
-            if (ox === 0 && oy === 0) continue;
-            const gx = etx + ox, gy = ety + oy;
-            if (gridGet(scene.grid, gx, gy) < 1) continue;
-            const wallCX = gx * CFG.tile + CFG.tile / 2;
-            const wallCY = gy * CFG.tile + CFG.tile / 2;
-            const rdx = e.x - wallCX, rdy = e.y - wallCY;
-            const rd = Math.hypot(rdx, rdy) || 1;
-            const strength = Math.max(0, 1 - rd / (CFG.tile * 1.2));
-            avoidX += (rdx / rd) * strength;
-            avoidY += (rdy / rd) * strength;
-          }
-        }
-      }
-      // Apply avoidance as a proportional nudge — never normalize the avoid
-      // vector before blending. The original normalize+fixed-weight made any
-      // tiny lateral imbalance between two flanking walls (even a 0.01
-      // magnitude residue) into a full 40% sideways kick, which oscillates
-      // wide-bodied enemies left/right at narrow entrances. Raw magnitude
-      // gives smooth proportional steering: symmetric ≈ 0, asymmetric ≈ scaled.
-      if (avoidX !== 0 || avoidY !== 0) {
-        moveX += avoidX * 0.6;
-        moveY += avoidY * 0.6;
-        const ml = Math.hypot(moveX, moveY) || 1;
-        moveX /= ml; moveY /= ml;
-      }
-      e.setVelocity(moveX * e.speed, moveY * e.speed);
-      (e as any)._dbgLastCmd = {
-        moveX,
-        moveY,
-        avoidX,
-        avoidY,
-        nearWall,
-      };
-      // Facing — when X motion is negligible (essentially vertical, e.g.
-      // threading a corridor), face the player so the enemy looks like
-      // it's still targeting them rather than staring at the wall.
-      const facingX = Math.abs(moveX) > 0.3 ? moveX : (tx - e.x);
-      if (e.rotates) {
-        e.rotateToward(moveX, moveY);
-      } else if (e.kind === 'bear') {
-        if (facingX !== 0) e.updateFacing(facingX);
-      } else if (!wolfBiting) {
-        e.setFlipX(facingX < 0);
-      }
-      const moveAnim = `${e.dirPrefix()}-move`;
-      if (e.kind !== 'infected_basic' && !wolfBiting && e.anims.currentAnim?.key !== moveAnim) e.play(moveAnim);
+      scene.groundNavigation.moveEnemy(e, time, delta, wolfBiting);
       return true;
     });
   }
@@ -802,12 +591,24 @@ export class EnemyBossSystem {
       && !scene.bossState.midBoss.dying) {
       this._updateOneBoss(scene.bossState.midBoss, time);
     }
+    this.galeclawCombat.applyPlayerWind(time);
   }
 
   _updateOneBoss(b: Boss, time: number) {
     const scene = this.scene;
     if (!b || !b.active || b.dying) return;
+    if (b.animPrefix === 'rboss') {
+      this.updateGaleclaw(b, time);
+      scene.depthSort.applyAirborneBossDepth(b);
+      b.drawHpBar();
+      return;
+    }
     b.drawHpBar();
+
+    if (b.state === 'goo_throw') {
+      this.lanternMawToss.update(b, time);
+      return;
+    }
 
     const ap = b.animPrefix;
     if (b.state === 'slam_wind' && time >= b.stateEnd) {
@@ -822,6 +623,7 @@ export class EnemyBossSystem {
       b.state = 'charging';
       b.stateEnd = time + 1000;
       b.setVelocity(b.chargeDirX * 320, b.chargeDirY * 320);
+      if (ap === 'fboss' || ap === 'iboss') b.setFlipX(dx < 0);
       b.play(`${ap}-dash`);
       this.spawnChargeSmoke(b, 3);
       b.lastSmoke = time;
@@ -1009,13 +811,15 @@ export class EnemyBossSystem {
       b.state = 'charge_wind';
       b.stateEnd = time + 1200;
       b.setVelocity(0, 0);
+      if (ap === 'fboss' || ap === 'iboss') b.setFlipX(px < b.x);
       const windAnim = `${ap}-windup`;
       b.play(scene.anims.exists(windAnim) ? windAnim : `${ap}-chargewind`);
       return;
     }
+    if (ap === 'iboss' && onScreen && this.lanternMawToss.tryStart(b, time, px, py, distToPlayer)) return;
     // Boulder throw belongs to every non-castle boss EXCEPT the grasslands
     // ram (intentionally simpler as the tutorial boss). Key off boss identity,
-    // not scene.biome, so the Wendigo/Blighted/Fog Phantom still throw when
+    // not scene.biome, so the Wendigo and Blighted One still throw when
     // they appear on a non-home map in endless mode.
     if (!isCastleBoss && b.animPrefix !== 'ram' && time >= b.nextBoulder && onScreen) {
       const boulderRange = 280;
@@ -1040,98 +844,24 @@ export class EnemyBossSystem {
       b.state = 'slam_wind';
       b.stateEnd = time + 600;
       b.setVelocity(0, 0);
+      if (ap === 'fboss' || ap === 'iboss') b.setFlipX(px < b.x);
       b.play(`${ap}-atk`);
       return;
     }
 
     let moveX = 0, moveY = 0;
-    // Flying bosses (Fog Phantom, Queen) ignore wall-blocked pathing — they
-    // fly straight at the player. Keyed off b.flying so a flying boss in any
-    // biome still passes over terrain in endless mode.
-    const clear = b.flying || !scene.pathing.lineBlocked(b.x, b.y, px, py);
-    if (clear) {
-      const dx = px - b.x, dy = py - b.y;
-      const d = Math.hypot(dx, dy) || 1;
-      moveX = dx / d; moveY = dy / d;
-      b.path = [];
+    if (scene.biome === 'castle' && !b.flying) {
+      const velocity = scene.castleNavigation.velocity(b, time, scene.game.loop.delta * scene.timeMult);
+      moveX = velocity.x / b.speed;
+      moveY = velocity.y / b.speed;
+    } else if (scene.biome === 'desert' && !b.flying) {
+      const velocity = scene.desertTerrain.velocity(b, time, scene.game.loop.delta * scene.timeMult);
+      moveX = velocity.x / b.speed; moveY = velocity.y / b.speed;
     } else {
-      if (time > b.lastPath + 400 || b._pv !== scene.gridVersion || !b.path || b.path.length === 0) {
-        b.lastPath = time;
-        b._pv = scene.gridVersion;
-        const start = scene.pathing.worldToTile(b.x, b.y);
-        const goal = scene.pathing.worldToTile(px, py);
-        const saved = gridGet(scene.grid, goal.x, goal.y);
-        if (saved >= 1) gridSet(scene.grid, goal.x, goal.y, 0);
-        b.path = findPath(scene.grid, start.x, start.y, goal.x, goal.y);
-        if (saved >= 1) gridSet(scene.grid, goal.x, goal.y, saved);
-
-        if (b.path.length === 0) {
-          for (let r = 1; r <= 6; r++) {
-            let bestPath: { x: number; y: number }[] = [];
-            for (let dy = -r; dy <= r; dy++) {
-              for (let dx = -r; dx <= r; dx++) {
-                if (Math.abs(dx) !== r && Math.abs(dy) !== r) continue;
-                const nx = goal.x + dx, ny = goal.y + dy;
-                if (gridGet(scene.grid, nx, ny) >= 1) continue;
-                const p = findPath(scene.grid, start.x, start.y, nx, ny);
-                if (p.length > 0 && (bestPath.length === 0 || p.length < bestPath.length)) {
-                  bestPath = p;
-                }
-              }
-            }
-            if (bestPath.length > 0) { b.path = bestPath; break; }
-          }
-        }
-
-        b.pathIdx = 0;
-      }
-
-      if (b.path && b.path.length > 0) {
-        if (b.pathIdx >= b.path.length) b.pathIdx = b.path.length - 1;
-        let lookahead = b.pathIdx;
-        for (let i = b.path.length - 1; i > b.pathIdx; i--) {
-          const node = b.path[i];
-          const nx = node.x * CFG.tile + CFG.tile / 2;
-          const ny = node.y * CFG.tile + CFG.tile / 2;
-          if (!scene.pathing.lineBlocked(b.x, b.y, nx, ny)) { lookahead = i; break; }
-        }
-        b.pathIdx = lookahead;
-        const node = b.path[b.pathIdx];
-        const nx = node.x * CFG.tile + CFG.tile / 2;
-        const ny = node.y * CFG.tile + CFG.tile / 2;
-        const dx = nx - b.x, dy = ny - b.y;
-        const d = Math.hypot(dx, dy);
-        if (d < 4 && b.pathIdx < b.path.length - 1) b.pathIdx++;
-        if (d > 0.01) { moveX = dx / d; moveY = dy / d; }
-      } else {
-        moveX = 0; moveY = 0;
-      }
+      const velocity = scene.groundNavigation.velocity(b, time, scene.game.loop.delta * scene.timeMult);
+      moveX = velocity.x / b.speed; moveY = velocity.y / b.speed;
     }
 
-    const btx = Math.floor(b.x / CFG.tile), bty = Math.floor(b.y / CFG.tile);
-    let avoidX = 0, avoidY = 0;
-    for (let oy = -1; oy <= 1; oy++) {
-      for (let ox = -1; ox <= 1; ox++) {
-        if (ox === 0 && oy === 0) continue;
-        const gx = btx + ox, gy = bty + oy;
-        if (gridGet(scene.grid, gx, gy) < 1) continue;
-        const wallCX = gx * CFG.tile + CFG.tile / 2;
-        const wallCY = gy * CFG.tile + CFG.tile / 2;
-        const rdx = b.x - wallCX, rdy = b.y - wallCY;
-        const rd = Math.hypot(rdx, rdy) || 1;
-        const strength = Math.max(0, 1 - rd / (CFG.tile * 1.2));
-        avoidX += (rdx / rd) * strength;
-        avoidY += (rdy / rd) * strength;
-      }
-    }
-    const avoidMag = Math.hypot(avoidX, avoidY);
-    if (avoidMag > 0) {
-      const avoidWeight = 0.35;
-      moveX = moveX * (1 - avoidWeight) + (avoidX / avoidMag) * avoidWeight;
-      moveY = moveY * (1 - avoidWeight) + (avoidY / avoidMag) * avoidWeight;
-      const ml = Math.hypot(moveX, moveY) || 1;
-      moveX /= ml; moveY /= ml;
-    }
     b.setVelocity(moveX * b.speed, moveY * b.speed);
     // While a one-shot attack anim plays (e.g. the dragon's fireball
     // windup→emit), don't stomp it with the walk anim and don't flip the
@@ -1150,6 +880,26 @@ export class EnemyBossSystem {
       scene.hud.pushHud();
       if (scene.player.hp <= 0) scene.end.lose();
     }
+  }
+
+  private updateGaleclaw(b: Boss, time: number): void {
+    if (this.galeclawCombat.update(b, time)) return;
+
+    if (time >= b.nextBirth) {
+      this.bossBirthSpawn(b);
+      b.nextBirth = time + 3800;
+    }
+    const dx = this.scene.player.x - b.x;
+    const dy = this.scene.player.y - b.y;
+    const distance = Math.hypot(dx, dy);
+    b.setFlipX(dx < 0);
+    if (distance < 60) {
+      b.setVelocity(0, 0);
+      b.play('rboss-idle', true);
+      return;
+    }
+    b.setVelocity(b.speed * dx / distance, b.speed * dy / distance);
+    b.play('rboss-move', true);
   }
 
   fissureStrike(b: Boss, tx: number, ty: number) {
@@ -1283,8 +1033,9 @@ export class EnemyBossSystem {
     const onStructureHit = () => {
       if (b.state === 'charging') b.stateEnd = 0;
     };
-    scene.physics.add.collider(b, scene.wallGroup, onStructureHit);
-    scene.physics.add.collider(b, scene.towerGroup, onStructureHit);
+    scene.physics.add.collider(b, scene.wallGroup, onStructureHit, () => !b.flying);
+    scene.physics.add.collider(b, scene.towerGroup, onStructureHit, () => !b.flying);
+    scene.physics.add.collider(b, scene.castle.trapBlockers, onStructureHit, () => !b.flying);
   }
 
   queenAuraStrike(cx: number, cy: number) {
@@ -1419,19 +1170,19 @@ export class EnemyBossSystem {
     const backDist = 26;
     const baseX = b.x - b.chargeDirX * backDist;
     const baseY = b.y - b.chargeDirY * backDist + 4;
-    // Blighted One's purple-poison smoke trails the boss regardless of which
-    // map it's fighting on. Key on boss identity, not scene.biome.
-    const isBlighted = b.animPrefix === 'iboss';
+    if (b.animPrefix === 'iboss') {
+      this.spawnLanternMawWake(b, baseX, baseY, puffs);
+      this.spawnGasCloud(baseX, baseY, 'lantern-maw');
+      return;
+    }
     for (let i = 0; i < puffs; i++) {
       const jx = Phaser.Math.Between(-6, 6);
       const jy = Phaser.Math.Between(-4, 4);
       const r = Phaser.Math.Between(8, 12);
-      const shade = isBlighted
-        ? [0xd060a0, 0xe080c0, 0xc04890][i % 3]
-        : [0x9a9aa8, 0xb8b8c4, 0x7e7e8a][i % 3];
+      const shade = [0x9a9aa8, 0xb8b8c4, 0x7e7e8a][i % 3];
       const puff = scene.add.circle(baseX + jx, baseY + jy, r, shade, 0.7)
         .setDepth(8)
-        .setStrokeStyle(1, isBlighted ? 0x8a2060 : 0x5a5a66, 0.5);
+        .setStrokeStyle(1, 0x5a5a66, 0.5);
       const driftX = -b.chargeDirX * 14 + Phaser.Math.Between(-6, 6);
       const driftY = -b.chargeDirY * 14 + Phaser.Math.Between(-14, -6);
       scene.tweens.add({
@@ -1445,18 +1196,42 @@ export class EnemyBossSystem {
         onComplete: () => puff.destroy()
       });
     }
+  }
 
-    // Gas cloud is the Blighted One's signature trail — leave it tied to
-    // boss identity so it appears wherever the Blighted spawns.
-    if (b.animPrefix === 'iboss') {
-      this.spawnGasCloud(baseX, baseY);
+  private spawnLanternMawWake(b: Boss, x: number, y: number, count: number) {
+    const scene = this.scene;
+    for (let i = 0; i < count; i++) {
+      const variant = Phaser.Math.Between(0, LANTERN_MAW_WAKE_VARIANTS - 1);
+      const puff = scene.add.sprite(x + Phaser.Math.Between(-5, 5), y + Phaser.Math.Between(-3, 3), lanternMawWakeKey(variant, 0))
+        .setOrigin(0.5, POISON_SMOKE_GROUND_Y / 128)
+        .setScale(LANTERN_MAW_WAKE_SCALE).setAlpha(0.8).setDepth(8)
+        .setFlipX(Math.random() < 0.5).setName('lantern-maw-wake');
+      puff.play(`iboss-wake-${variant}`);
+      puff.once(Phaser.Animations.Events.ANIMATION_COMPLETE, () => puff.destroy());
+      scene.tweens.add({
+        targets: puff,
+        x: puff.x - b.chargeDirX * 10,
+        y: puff.y - b.chargeDirY * 10 - 7,
+        duration: LANTERN_MAW_WAKE_MS,
+        ease: 'Sine.Out',
+      });
     }
   }
 
-  spawnGasCloud(x: number, y: number) {
+  spawnGasCloud(x: number, y: number, source: 'lantern-maw' | 'sand' = 'sand') {
     const scene = this.scene;
     for (const gc of scene.gasClouds) {
       if (Phaser.Math.Distance.Between(x, y, gc.x, gc.y) < 20) return;
+    }
+    if (source === 'lantern-maw') {
+      const scale = BOSS_GAS_RADIUS / POISON_SMOKE_RADIUS;
+      const cloud = scene.add.sprite(x, y, `toad_smoke_0_${LANTERN_MAW_GAS_FIRST_FRAME}`)
+        .setOrigin(0.5, POISON_SMOKE_GROUND_Y / 128)
+        .setScale(scale, scale / POISON_SMOKE_DEPTH).setAlpha(0.86).setDepth(7)
+        .setFlipX(Math.random() < 0.5).setName('lantern-maw-charge-gas');
+      cloud.play({ key: 'iboss-gas', startFrame: Phaser.Math.Between(0, 35) });
+      scene.gasClouds.push({ x, y, sprites: [cloud], expireAt: Infinity, dmgCd: 0 });
+      return;
     }
     const sprites: Phaser.GameObjects.Arc[] = [];
     const count = Phaser.Math.Between(3, 4);
@@ -1498,60 +1273,11 @@ export class EnemyBossSystem {
       }
       if (time > gc.dmgCd) {
         const dist = Phaser.Math.Distance.Between(scene.player.x, scene.player.y, gc.x, gc.y);
-        if (dist < 36) {
+        if (dist < BOSS_GAS_RADIUS) {
           const dmg = 3;
           scene.player.hurt(dmg, scene);
           scene.hud.pushHud();
           gc.dmgCd = time + 500;
-          if (scene.player.hp <= 0) scene.end.lose();
-        }
-      }
-    }
-  }
-
-  spawnBirdPoop(x: number, y: number) {
-    const scene = this.scene;
-    for (const bp of scene.birdPoops) {
-      if (Phaser.Math.Distance.Between(x, y, bp.sprite.x, bp.sprite.y) < 24) return;
-    }
-    if (scene.birdPoops.length >= 30) return;
-    const spr = scene.add.image(x, y + 12, 'bird_poop').setScale(0.5).setDepth(2).setAlpha(0);
-    scene.tweens.add({
-      targets: spr,
-      alpha: 0.85,
-      scaleX: 0.6,
-      scaleY: 0.45,
-      duration: 300,
-      ease: 'Bounce.Out'
-    });
-    scene.birdPoops.push({
-      sprite: spr,
-      expireAt: scene.vTime + 12000,
-      dmgCd: 0
-    });
-  }
-
-  updateBirdPoops(time: number) {
-    const scene = this.scene;
-    for (let i = scene.birdPoops.length - 1; i >= 0; i--) {
-      const bp = scene.birdPoops[i];
-      if (time >= bp.expireAt) {
-        scene.tweens.add({
-          targets: bp.sprite, alpha: 0, duration: 800,
-          onComplete: () => bp.sprite.destroy()
-        });
-        scene.birdPoops.splice(i, 1);
-        continue;
-      }
-      if (bp.expireAt - time < 2000 && bp.sprite.alpha > 0.3) {
-        bp.sprite.setAlpha(0.3 + 0.55 * ((bp.expireAt - time) / 2000));
-      }
-      if (time > bp.dmgCd) {
-        const dist = Phaser.Math.Distance.Between(scene.player.x, scene.player.y, bp.sprite.x, bp.sprite.y);
-        if (dist < 16) {
-          scene.player.hurt(4, scene);
-          scene.hud.pushHud();
-          bp.dmgCd = time + 800;
           if (scene.player.hp <= 0) scene.end.lose();
         }
       }
@@ -1690,6 +1416,7 @@ export class EnemyBossSystem {
       born: scene.vTime
     });
 
+    if (b.animPrefix === 'iboss') b.setFlipX(tx < b.x);
     b.play(`${b.animPrefix}-atk`);
     scene.time.delayedCall(300, () => {
       if (b.active && !b.dying && b.state === 'chase')
@@ -1774,25 +1501,47 @@ export class EnemyBossSystem {
     e.play('ew-atk');
   }
 
-  private playIroncapAttack(e: Enemy) {
+  private fungalBruteAttackFrame(e: Enemy): Phaser.Animations.AnimationFrame | null {
+    return e.kind === 'infected_heavy' && e.anims.currentAnim?.key === `${e.dirPrefix()}-atk` && e.anims.isPlaying
+      ? e.anims.currentFrame : null;
+  }
+
+  private startFungalPunch(e: Enemy) {
     e.setVelocity(0, 0);
     e.setFlipX(this.scene.player.x - e.x < 0);
-    e.play('eih-atk');
+    this.pendingFungalPunches.add(e);
+    e.play(`${e.dirPrefix()}-atk`);
+  }
+
+  private resolveFungalPunch(e: Enemy) {
+    const scene = this.scene;
+    const dx = scene.player.x - e.x;
+    const dy = scene.player.y - e.y;
+    const behindPunch = dx * (e.flipX ? -1 : 1) < -4;
+    if (behindPunch || dx * dx + dy * dy >= MELEE_EXIT_RADIUS ** 2 || scene.endState.dying || scene.endState.gameOver) return;
+
+    scene.player.hurt(e.dmg, scene);
+    scene.hud.pushHud();
+    if (scene.player.hp <= 0) scene.end.lose();
   }
 
   enemyHitsPlayer(e: Enemy) {
     const scene = this.scene;
     if (!e.active || e.dying) return;
+    if (scene.desertCombat.handlesContact(e)) return;
     if (e.kind === 'infected_basic') {
       scene.infectedBlobs.tryAttack(e);
       return;
     }
-    if (e.kind === 'infected_heavy' && e.anims.currentAnim?.key === 'eih-atk' && e.anims.isPlaying) return;
+    if (this.fungalBruteAttackFrame(e)) return;
     if (scene.vTime > e.attackCd) {
       e.attackCd = scene.vTime + 700;
       if (e.kind === 'bear') this.playBearAttack(e);
       else if (e.kind === 'wolf') this.playWolfAttack(e);
-      else if (e.kind === 'infected_heavy') this.playIroncapAttack(e);
+      else if (e.kind === 'infected_heavy') {
+        this.startFungalPunch(e);
+        return;
+      }
       scene.player.hurt(e.dmg, scene);
       scene.hud.pushHud();
       if (scene.player.hp <= 0) scene.end.lose();
@@ -1806,7 +1555,7 @@ export class EnemyBossSystem {
     const scene = this.scene;
     const dart = scene.physics.add.sprite(x, y, 'mdart_0').setScale(0.7).setDepth(9);
     dart.play('mdart-spin');
-    dart.setSize(12, 12).setOffset(2, 2);
+    dart.setSize(12, 12).setOffset(10, 10);
     scene.enemyDarts.add(dart);
     const angle = Math.atan2(ty - y, tx - x);
     const spd = CFG.river.mosquitoDartSpeed;

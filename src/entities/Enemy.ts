@@ -3,12 +3,20 @@ import { CFG } from '../config';
 import { applyEntityVisual } from '../assets/spriteOverrides';
 import { Shadow } from './Shadow';
 import { DEBUG } from '../debug.config';
-import { RAT_VARIANTS } from '../assets/art/rat';
-import { BLOB_ORIGIN_Y, BLOB_VARIANTS } from '../assets/art/infectedBlob';
-import { IRONCAP_ORIGIN_Y } from '../assets/art/ironcap';
+import { CASTLE_RAT_COUNT } from '../assets/art/castleEnemies/textures';
+import { BLOB_FOOT_Y, BLOB_ORIGIN_Y, BLOB_SPRITE_SCALE, BLOB_VARIANTS } from '../assets/art/infectedBlob';
+import { INFECTED_SPIDER_VARIANTS, infectedSpiderTexturePrefix } from '../assets/art/infectedSpider';
+import { FUNGAL_BRUTE_ORIGIN_Y, FUNGAL_BRUTE_PREFIX } from '../assets/art/infectedEnemies/fungalBrute';
+import { TOAD_ART, TOAD_VARIANTS, toadTexturePrefix } from '../assets/art/toad';
+import { MEADOW_ENEMY_ART } from '../assets/art/meadowEnemies/textures';
+import { FOREST_BEAR_ART } from '../assets/art/forestEnemies/bear';
+import {
+  RIVER_BAT_COUNT, RIVER_DRAGONFLY_COUNT, RIVER_FLIER_ART, RIVER_FLIER_SIZE,
+  riverBatTexturePrefix, riverDragonflyTexturePrefix,
+} from '../assets/art/riverEnemies/textures';
 import type { GameScene } from '../scenes/GameScene';
 
-export type EnemyKind = 'basic' | 'heavy' | 'runner' | 'snake' | 'rat' | 'deer' | 'wolf' | 'bear' | 'spider' | 'infected_basic' | 'infected_heavy' | 'infected_runner' | 'toad' | 'crow' | 'bat' | 'dragonfly' | 'mosquito' | 'skeleton' | 'warlock' | 'golem' | 'shadow_imp' | 'castle_bat' | 'castle_rat' | 'scorpion' | 'boss_scorpion' | 'scarab' | 'sand_mite' | 'cactus_hopper' | 'dune_strider' | 'sand_wraith' | 'temple_guardian' | 'sun_mote';
+export type EnemyKind = 'basic' | 'heavy' | 'runner' | 'snake' | 'rat' | 'deer' | 'wolf' | 'bear' | 'spider' | 'infected_basic' | 'infected_heavy' | 'infected_runner' | 'toad' | 'crow' | 'bat' | 'dragonfly' | 'mosquito' | 'skeleton' | 'warlock' | 'golem' | 'shadow_imp' | 'castle_bat' | 'castle_rat' | 'scorpion' | 'boss_scorpion' | 'scarab' | 'sand_mite' | 'cactus_hopper' | 'dune_strider' | 'sand_wraith' | 'temple_guardian' | 'sun_mote' | 'dune_behemoth';
 
 export class Enemy extends Phaser.Physics.Arcade.Sprite {
   kind: EnemyKind;
@@ -19,6 +27,8 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
   dmg: number;
   coin: number;
   baseTint = 0xffffff;
+  desertChampion: string | null = null;
+  desertChampionPrefix: string | null = null;
   path: { x: number; y: number }[] = [];
   pathIdx = 0;
   lastPath = 0;
@@ -64,7 +74,7 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
       scorpion: CFG.enemy.scorpion, boss_scorpion: CFG.enemy.boss_scorpion, scarab: CFG.enemy.scarab, sand_mite: CFG.enemy.sand_mite,
       cactus_hopper: CFG.enemy.cactus_hopper, dune_strider: CFG.enemy.dune_strider,
       sand_wraith: CFG.enemy.sand_wraith, temple_guardian: CFG.enemy.temple_guardian,
-      sun_mote: CFG.enemy.sun_mote,
+      sun_mote: CFG.enemy.sun_mote, dune_behemoth: CFG.enemy.dune_behemoth,
     };
     const data = dataMap[kind];
     const variant = Enemy.pickVariant(kind);
@@ -98,7 +108,7 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
         this.setTint(this.baseTint);
         break;
       case 'snake':
-        applyEntityVisual(this, 'snake', 'move', 0.5, 28, 14, 18, 25);
+        applyEntityVisual(this, 'snake', 'move', MEADOW_ENEMY_ART.snake.spriteScale, 28, 14, 18, 25, MEADOW_ENEMY_ART.snake);
         this.play('esnk-move');
         break;
       case 'rat':
@@ -106,7 +116,7 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
         this.play(`${texPrefix}-move`);
         break;
       case 'deer':
-        applyEntityVisual(this, 'deer', 'move', 0.55, 36, 32, 8, 28);
+        applyEntityVisual(this, 'deer', 'move', MEADOW_ENEMY_ART.deer.spriteScale, 36, 32, 8, 28, MEADOW_ENEMY_ART.deer);
         this.play('eder-move');
         break;
       case 'wolf':
@@ -116,10 +126,7 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
         this.play('ew-move');
         break;
       case 'bear':
-        // Body sized to the visible bear silhouette in bear/move.png. The bear's
-        // pngScaleMultiplier of 3.0 magnifies any padding around the character,
-        // so the body's source values need to match the PNG, not a 32×32 stub.
-        applyEntityVisual(this, 'bear', 'move', 0.60, 23, 15, 5, 8);
+        applyEntityVisual(this, 'bear', 'move', FOREST_BEAR_ART.spriteScale, 40, 30, 12, 18, FOREST_BEAR_ART);
         this.play('ear-move');
         break;
       case 'spider':
@@ -127,127 +134,87 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
         this.play('es-move');
         break;
       case 'infected_basic':
-        this.setScale(0.5).setOrigin(0.5, BLOB_ORIGIN_Y);
+        this.setScale(BLOB_SPRITE_SCALE).setOrigin(0.5, BLOB_ORIGIN_Y);
         this.setSize(44, 24).setOffset(26, 76);
         break;
       case 'infected_heavy':
-        this.setScale(0.6).setOrigin(0.5, IRONCAP_ORIGIN_Y);
+        this.setScale(0.6).setOrigin(0.5, FUNGAL_BRUTE_ORIGIN_Y);
         this.setSize(32, 32).setOffset(32, 44);
-        this.play('eih-move');
+        this.play(`${texPrefix}-move`);
         break;
       case 'infected_runner':
-        applyEntityVisual(this, 'infected_basic', 'move', 0.425, 20, 20, 22, 26);
-        this.play('eib-move');
-        this.baseTint = 0xe0d020; // yellow tint for infected runners
-        this.setTint(this.baseTint);
+        this.setScale(0.425);
+        this.setSize(40, 26).setOffset(12, 26);
+        this.play(`${texPrefix}-move`);
         break;
       case 'toad':
-        applyEntityVisual(this, 'toad', 'move', 0.55, 28, 24, 18, 22);
-        this.play('etd-idle');
+        this.setScale(TOAD_ART.spriteScale);
+        this.setSize(28, 24).setOffset((TOAD_ART.width - 28) / 2, 22);
+        this.play(`${texPrefix}-idle`);
         break;
       case 'crow':
-        applyEntityVisual(this, 'crow', 'move', 0.5, 24, 24, 20, 20);
-        this.play('ecr-move');
-        this.flying = true;
-        break;
       case 'bat':
-        applyEntityVisual(this, 'bat', 'move', 0.5, 26, 26, 19, 19);
-        this.play('ebt-move');
-        this.flying = true;
-        break;
       case 'dragonfly':
-        applyEntityVisual(this, 'dragonfly', 'move', 0.45, 20, 20, 22, 22);
-        this.play('edf-move');
+      case 'mosquito': {
+        const { scale, bodySize, folder } = RIVER_FLIER_ART[kind];
+        const offset = (RIVER_FLIER_SIZE - bodySize) / 2;
+        if (variant === 0) applyEntityVisual(this, folder, 'move', scale, bodySize, bodySize, offset, offset);
+        else this.setScale(scale).setSize(bodySize, bodySize).setOffset(offset, offset);
+        this.play(`${texPrefix}-move`);
         this.flying = true;
         break;
-      case 'mosquito':
-        applyEntityVisual(this, 'mosquito', 'move', 0.45, 20, 20, 22, 22);
-        this.play('emq-move');
-        this.flying = true;
-        break;
+      }
       // Castle enemies
       case 'skeleton':
-        applyEntityVisual(this, 'skeleton', 'move', 0.5, 24, 24, 20, 24);
+        applyEntityVisual(this, 'skeleton', 'move', 0.5, 24, 24, 36, 40);
         this.play('esk-move');
         break;
       case 'warlock':
-        applyEntityVisual(this, 'warlock', 'move', 0.5, 24, 24, 20, 24);
+        applyEntityVisual(this, 'warlock', 'move', 0.5, 24, 24, 36, 40);
         this.play('ewl-move');
         break;
       case 'golem':
-        // Wider body than other enemies — needed for the same-kind collider in
-        // GameScene to give visible spacing between golems. Width narrowed to
-        // fit inside the golem PNG silhouette so arrows don't trigger in the
-        // empty pixels beside it.
-        applyEntityVisual(this, 'golem', 'move', 0.55, 38, 50, 13, 14);
-        this.play('ego-move');
+        // The larger canvas shifts the center by 16 source pixels, so offset the body to keep its world position.
+        applyEntityVisual(this, 'golem', 'move', 0.55, 38, 50, 29, 30);
+        this.play(`${texPrefix}-move`);
         break;
       case 'shadow_imp':
-        applyEntityVisual(this, 'shadow_imp', 'move', 0.45, 20, 20, 22, 26);
+        applyEntityVisual(this, 'shadow_imp', 'move', 0.45, 20, 20, 38, 42);
         this.play('esi-move');
         break;
       case 'castle_bat':
-        // castle_bat reuses the bat character wholesale (own stats, same art)
         applyEntityVisual(this, 'bat', 'move', 0.45, 20, 20, 22, 22);
         this.play('ebt-move');
         this.flying = true;
         break;
       case 'castle_rat':
-        // castle_rat reuses the rat character wholesale (own stats, same art)
-        applyEntityVisual(this, 'rat', 'move', 0.45, 38, 16, 18, 35);
+        applyEntityVisual(this, 'castle_rat', 'move', 0.45, 38, 16, 18, 35);
         this.play(`${texPrefix}-move`);
         break;
-      case 'scorpion':
-        applyEntityVisual(this, 'scorpion', 'move', 0.5, 26, 22, 19, 23);
-        this.play('escp-move');
+      case 'scorpion': case 'boss_scorpion': case 'scarab': case 'sand_mite':
+      case 'cactus_hopper': case 'dune_strider': case 'sand_wraith':
+      case 'temple_guardian': case 'sun_mote': case 'dune_behemoth': {
+        const scale = kind === 'sand_mite' ? .38 : kind === 'boss_scorpion' ? .4 : .5;
+        const width = kind === 'dune_behemoth' ? 48 : kind === 'scorpion' || kind === 'scarab' ? 38 : 28;
+        const height = kind === 'cactus_hopper' || kind === 'temple_guardian' ? 32 : 24;
+        const bodyCenterY = kind === 'scorpion' || kind === 'boss_scorpion' || kind === 'scarab' ? 48 : 60;
+        applyEntityVisual(this, kind, 'move', scale, width, height, 48 - width / 2, bodyCenterY - height / 2);
+        this.play(`${texPrefix}-move`);
+        this.flying = kind === 'sun_mote';
         break;
-      case 'boss_scorpion':
-        applyEntityVisual(this, 'boss_scorpion', 'move', 0.42, 22, 18, 21, 25);
-        this.play('ebsc-move');
-        break;
-      case 'scarab':
-        applyEntityVisual(this, 'scarab', 'move', 0.45, 22, 20, 20, 24);
-        this.play('esrb-move');
-        break;
-      case 'sand_mite':
-        applyEntityVisual(this, 'sand_mite', 'move', 0.4, 20, 18, 22, 25);
-        this.play('esmt-move');
-        break;
-      case 'cactus_hopper':
-        applyEntityVisual(this, 'cactus_hopper', 'move', 0.5, 24, 28, 20, 18);
-        this.play('echp-move');
-        break;
-      case 'dune_strider':
-        applyEntityVisual(this, 'dune_strider', 'move', 0.45, 24, 20, 20, 24);
-        this.play('edst-move');
-        break;
-      case 'sand_wraith':
-        applyEntityVisual(this, 'sand_wraith', 'move', 0.5, 26, 28, 19, 18);
-        this.play('eswr-move');
-        break;
-      case 'temple_guardian':
-        applyEntityVisual(this, 'temple_guardian', 'move', 0.55, 28, 32, 18, 16);
-        this.play('etgd-move');
-        break;
-      case 'sun_mote':
-        applyEntityVisual(this, 'sun_mote', 'move', 0.45, 20, 20, 22, 22);
-        this.play('esun-move');
-        this.flying = true;
-        break;
+      }
     }
+    if ((scene as GameScene).biome === 'castle' && !this.flying) (scene as GameScene).castleNavigation.alignSpawn(this);
+    if ((scene as GameScene).biome === 'desert' && !this.flying) (scene as GameScene).desertTerrain.alignSpawn(this);
     this.randomizeCurrentAnimationProgress();
 
-    // Shadow size and ground offset come from the visible pixel bounds of
-    // the active texture, so transparent padding in the sheet doesn't shift
-    // or oversize the shadow. Flying kinds get an additional altitude bump
-    // applied inside Shadow. Snakes slither directly on the ground so they
-    // skip the shadow entirely.
+    // Snakes slither directly on the ground, without a separate cast shadow.
     if (kind !== 'snake') {
       this.shadow = kind === 'infected_basic'
-        ? new Shadow(scene, 27, 8)
+        ? new Shadow(scene, 54 * BLOB_SPRITE_SCALE, (BLOB_FOOT_Y - this.displayOriginY) * BLOB_SPRITE_SCALE)
         : kind === 'infected_heavy'
           ? new Shadow(scene, 27, 9.6)
-          : Shadow.fromSprite(scene, this, this.texture.key, { flying: this.flying });
+          : Shadow.fromSprite(scene, this, this.texture.key, { flying: this.flying, contact: this.usesContactShadow });
       this.shadow.update(this);
     }
 
@@ -255,35 +222,39 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     this.prevY = this.y;
   }
 
-  /** Kinds with several palette variants pick one per enemy; the variant selects the texture set. */
+  /** Kinds with several art variants pick one per enemy. */
   static pickVariant(kind: EnemyKind): number {
     if (kind === 'infected_basic') return Phaser.Math.Between(0, BLOB_VARIANTS - 1);
-    return kind === 'rat' || kind === 'castle_rat' ? Phaser.Math.Between(0, RAT_VARIANTS - 1) : 0;
+    if (kind === 'infected_runner') return Phaser.Math.Between(0, INFECTED_SPIDER_VARIANTS - 1);
+    if (kind === 'toad') return Phaser.Math.Between(0, TOAD_VARIANTS - 1);
+    if (kind === 'bat') return Phaser.Math.Between(0, RIVER_BAT_COUNT - 1);
+    if (kind === 'dragonfly') return Phaser.Math.Between(0, RIVER_DRAGONFLY_COUNT - 1);
+    return kind === 'castle_rat' ? Phaser.Math.Between(0, CASTLE_RAT_COUNT - 1) : 0;
   }
 
   static texPrefix(kind: EnemyKind, variant = 0): string {
     switch (kind) {
       case 'heavy': return 'eh';
       case 'snake': return 'esnk';
-      case 'rat': return `erat${variant}`;
+      case 'rat': return 'erat';
       case 'deer': return 'eder';
       case 'infected_basic': return `eiblob${variant}`;
-      case 'infected_heavy': return 'eih';
-      case 'infected_runner': return 'eib';
-      case 'toad': return 'etd';
+      case 'infected_heavy': return FUNGAL_BRUTE_PREFIX;
+      case 'infected_runner': return infectedSpiderTexturePrefix(variant);
+      case 'toad': return toadTexturePrefix(variant);
       case 'wolf': return 'ew';
       case 'bear': return 'ear'; // default to right-facing
       case 'spider': return 'es';
       case 'crow': return 'ecr';
-      case 'bat': return 'ebt';
-      case 'dragonfly': return 'edf';
+      case 'bat': return riverBatTexturePrefix(variant);
+      case 'dragonfly': return riverDragonflyTexturePrefix(variant);
       case 'mosquito': return 'emq';
       case 'skeleton': return 'esk';
       case 'warlock': return 'ewl';
       case 'golem': return 'ego';
       case 'shadow_imp': return 'esi';
-      case 'castle_bat': return 'ebt'; // shares the bat's textures/anims
-      case 'castle_rat': return `erat${variant}`; // shares the rat's textures/anims
+      case 'castle_bat': return 'ebt';
+      case 'castle_rat': return `ecrat${variant}`;
       case 'scorpion': return 'escp';
       case 'boss_scorpion': return 'ebsc';
       case 'scarab': return 'esrb';
@@ -293,12 +264,14 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
       case 'sand_wraith': return 'eswr';
       case 'temple_guardian': return 'etgd';
       case 'sun_mote': return 'esun';
+      case 'dune_behemoth': return 'edbh';
       default: return 'eb';
     }
   }
 
   /** For bears: get the current directional prefix based on facing */
   dirPrefix(): string {
+    if (this.desertChampionPrefix) return this.desertChampionPrefix;
     if (this.kind === 'bear') return this.facing === 'l' ? 'eal' : 'ear';
     return Enemy.texPrefix(this.kind, this.variant);
   }
@@ -312,6 +285,11 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
       return true;
     }
     return false;
+  }
+
+  get usesContactShadow(): boolean {
+    return this.kind === 'scorpion' || this.kind === 'boss_scorpion' || this.kind === 'sand_mite'
+      || this.kind === 'scarab' || this.kind === 'spider' || this.kind === 'infected_runner';
   }
 
   /** Returns true if this enemy kind should rotate to face movement direction. */
@@ -348,6 +326,7 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
       this.setVelocity(0, 0);
       (this.body as Phaser.Physics.Arcade.Body).enable = false;
       (this.scene as GameScene).enemyDeaths.play(this, this.baseTint);
+      if (this.kind === 'infected_runner') (this.scene as GameScene).toadPoison.spawnSpiderCloud(this.x, this.y);
       this.destroy();
       return;
     }

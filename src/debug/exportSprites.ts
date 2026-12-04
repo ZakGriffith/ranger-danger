@@ -1,22 +1,20 @@
 import Phaser from 'phaser';
+import { ARROW_TOWER_PROJECTILE_TEXTURE, getArrowTowerArcherIdleKey } from '../assets/art/arrowTower/rig';
+import { getCannonTowerGunIdleKey } from '../assets/art/cannonTower/rig';
+import { CANNON_TOWER_PROJECTILE_TEXTURE } from '../assets/art/cannonTower/textures';
 
 // Texture keys for all static (non-animated, non-particle) world art. Used by
 // the DEBUG_EXPORT_STATIC_SPRITES flag to dump the procedural art to disk so
 // it can be replaced with hand-drawn PNGs.
-//
-// Already-PNG keys (tower bases) are included because seeing them next to the
-// procedural neighbors makes the style comparison easier.
 const STATIC_TEXTURE_KEYS: string[] = [
   // Walls — 16 autotile masks × normal + damaged
   ...Array.from({ length: 16 }, (_, i) => `wall_${i}`),
   ...Array.from({ length: 16 }, (_, i) => `wall_${i}_dmg`),
   // Tower components
-  'ta0_idle_0', 'ta1_idle_0', 'ta2_idle_0',
-  't_top0_0', 't_top0_1',
-  'c_mount',
-  'c_top', 'c_muzzle_flash',
+  ARROW_TOWER_PROJECTILE_TEXTURE,
+  CANNON_TOWER_PROJECTILE_TEXTURE,
   'foundation',
-  // Tower bases (already PNG-backed)
+  // Tower bases
   't_base', 't_base_1', 't_base_2',
   'c_base', 'c_base_1', 'c_base_2',
   // Tree clusters
@@ -24,7 +22,8 @@ const STATIC_TEXTURE_KEYS: string[] = [
   // Infected plant clusters
   ...Array.from({ length: 16 }, (_, i) => `infected_plant_${i}`),
   // Castle floor spikes
-  ...Array.from({ length: 3 }, (_, i) => `castle_spikes_${i}`),
+  'castle_wall_0_0', 'castle_tomb_0',
+  'castle_trap_dormant', 'castle_trap_warning', 'castle_trap_active',
   // Off-screen indicators (HUD-ish but static art)
   'ind_arrow', 'ind_cannon', 'ind_boss', 'ind_ptr',
   // Misc
@@ -73,7 +72,10 @@ function downloadCanvas(canvas: HTMLCanvasElement, filename: string): Promise<vo
  */
 export async function exportStaticSprites(scene: Phaser.Scene): Promise<void> {
   let exported = 0, missing = 0;
-  for (const key of STATIC_TEXTURE_KEYS) {
+  const towerTops = ([0, 1, 2] as const).flatMap(tier => [
+    getArrowTowerArcherIdleKey(scene, tier), getCannonTowerGunIdleKey(scene, tier),
+  ]);
+  for (const key of [...STATIC_TEXTURE_KEYS, ...towerTops]) {
     const canvas = textureToCanvas(scene, key);
     if (!canvas) {
       console.warn(`[exportStaticSprites] missing texture: ${key}`);

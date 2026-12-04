@@ -1,12 +1,13 @@
 import { Projectile } from '../entities/Projectile';
+import type { Enemy } from '../entities/Enemy';
 import { Tower } from '../entities/Tower';
+import type { Boss } from '../entities/Boss';
+import type { Wall } from '../entities/Wall';
 import type { GameScene } from '../scenes/GameScene';
 
 /**
- * Per-frame depth sorting for the player, enemies, and arrow projectiles, plus
- * the one-shot tower depth applied at placement. Towers + coins are sorted
- * once at spawn (see applyTowerDepth + Coin constructor's hardcoded formula)
- * and skipped each frame.
+ * Per-frame depth sorting for the player, enemies, and projectiles.
+ * Walls, towers, and coins get their depth when placed or spawned.
  */
 export class DepthSortSystem {
   /**
@@ -14,37 +15,40 @@ export class DepthSortSystem {
    * the formula ever changes, update it there too.
    */
   private static yDepth(y: number) { return 100 + y * 0.1; }
+  /**
+   * Flyers sort above everything on the ground, including the River's
+   * woods overlays (one per chunk, at that chunk's bottom edge depth), so
+   * they never vanish under a canopy they are flying over.
+   */
+  private static readonly FLYING_LIFT = 1000;
 
   constructor(private scene: GameScene) {}
 
   applyTowerDepth(t: Tower) {
     const d = DepthSortSystem.yDepth(t.y);
     t.setDepth(d);
-    if (t.stand) t.stand.setDepth(d + 0.1);
     t.top.setDepth(d + 0.2);
-    if (t.nockedArrow) t.nockedArrow.setDepth(d + 5);
-    if (t.muzzleFlash) t.muzzleFlash.setDepth(d + 0.3);
+  }
+
+  applyWallDepth(wall: Wall) {
+    wall.setDepth(DepthSortSystem.yDepth(wall.y));
+  }
+
+  applyAirborneBossDepth(boss: Boss): void {
+    boss.setDepth(DepthSortSystem.yDepth(boss.y + 80) + DepthSortSystem.FLYING_LIFT);
   }
 
   update() {
     const scene = this.scene;
     const yD = DepthSortSystem.yDepth;
 
-    // Player (and bow/nocked arrow ride with it)
-    const py = scene.player.y;
-    const pd = yD(py);
-    scene.player.setDepth(pd);
-    // Aiming up-screen tucks the bow behind the body (nock stays just in
-    // front of the bow so the arrow remains visible against it).
-    const behind = scene.player.bowBehind;
-    scene.player.bow.setDepth(pd + (behind ? -0.5 : 0.5));
-    scene.player.nockedArrow.setDepth(pd + (behind ? -0.4 : 1));
+    scene.player.setDepth(yD(scene.player.y));
 
     // Enemies move every frame — keep sorting them.
-    const enemies = scene.enemies.getChildren() as Phaser.Physics.Arcade.Sprite[];
+    const enemies = scene.enemies.getChildren() as Enemy[];
     for (let i = 0; i < enemies.length; i++) {
       const e = enemies[i];
-      if (e.active) e.setDepth(yD(e.y));
+      if (e.active) e.setDepth(yD(e.y) + (e.flying ? DepthSortSystem.FLYING_LIFT : 0));
     }
 
     // Both arrows and cannonballs y-sort. Using the cannonball's CURRENT
@@ -59,8 +63,5 @@ export class DepthSortSystem {
       if (!p.active) continue;
       p.setDepth(yD(p.y) + 5);
     }
-
-    // Towers + coins are static — depth is set once at spawn (see
-    // applyTowerDepth + Coin constructor) and skipped here every frame.
   }
 }

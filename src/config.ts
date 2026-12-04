@@ -6,6 +6,7 @@ export const CFG = {
   viewRows: 20,      // viewport height in tiles
   spawnDist: 18,     // tiles from player where enemies spawn
   chunkSize: 16,     // ground chunk size in tiles
+  buildRadius: 192,  // world pixels, six tiles
 
   // Uniform world-space scale for every boss sprite (enemies render at 0.5).
   // One knob so "big = boss" reads consistently across all biomes — bosses
@@ -69,7 +70,7 @@ export const CFG = {
     dragonfly: { hp: 10, speed: 135, dmg: 4,  coin: 1, color: 0x28a0b4 },
     mosquito:  { hp: 14, speed: 50,  dmg: 3,  coin: 1, color: 0x504638 },
     // Infected ranged enemy
-    toad:      { hp: 30, speed: 45,  dmg: 8,  coin: 2, color: 0x9040d0 },
+    toad:      { hp: 30, speed: 120,  dmg: 8,  coin: 2, color: 0x9040d0 },
     // Castle enemies
     skeleton:    { hp: 22, speed: 55,  dmg: 8,  coin: 1, color: 0xd8d0c0 },
     warlock:     { hp: 18, speed: 38,  dmg: 6,  coin: 2, color: 0x6a28a0 },
@@ -86,7 +87,8 @@ export const CFG = {
     dune_strider:    { hp: 26, speed: 88,  dmg: 7,  coin: 1, color: 0xd0a45a },
     sand_wraith:     { hp: 42, speed: 42,  dmg: 12, coin: 2, color: 0xb8a070 },
     temple_guardian: { hp: 58, speed: 32,  dmg: 14, coin: 3, color: 0xb89052 },
-    sun_mote:        { hp: 18, speed: 60,  dmg: 6,  coin: 2, color: 0xffd45a }
+    sun_mote:        { hp: 18, speed: 60,  dmg: 6,  coin: 2, color: 0xffd45a },
+    dune_behemoth:   { hp: 110, speed: 28, dmg: 16, coin: 3, color: 0xa59065 }
   },
 
   coin: { magnetRange: 90, magnetSpeed: 420 },
@@ -131,13 +133,19 @@ export const CFG = {
     minInterval: 250,           // tighter floor than normal (350)
     toadRange: 300,             // px — distance at which toad starts lobbing bombs (it keeps hopping while in range)
     toadFireRate: 2800,         // ms between lobs
-    toadBombSpeed: 120,
+    toadBombSpeed: 108,
     toadBombArcHeight: 60,
+    spiderPoisonRadius: 18,
+    spiderPoisonLifetime: 3000,
     toadPoisonRadius: 26,
     toadPoisonLifetime: 4000,
     toadPoisonDamage: 1,
     toadPoisonTickMs: 500,
-    toadHopInterval: 500,       // ms between hops
+    lanternMawThrowFirstDelay: 4800,
+    lanternMawThrowCooldown: 6500,
+    lanternMawThrowMinRange: 82,
+    lanternMawThrowMaxRange: 270,
+    toadHopInterval: 300,       // ms resting after each hop
     toadHopDuration: 350,       // ms a hop takes (airborne)
     toadChance: 0.15,           // chance a spawn is a toad instead of normal infected
   },
@@ -157,6 +165,11 @@ export const CFG = {
   },
 
   castle: {
+    trapCycle: 14000,
+    trapWarningDuration: 900,
+    trapActiveDuration: 4000,
+    trapDamage: 8,
+    trapDamageInterval: 600,
     warlockRange: 220,         // px — distance at which warlock stops and casts
     warlockFireRate: 2400,     // ms between shots
     warlockBoltSpeed: 160,     // purple bolt speed
@@ -203,18 +216,12 @@ export const CFG = {
   desert: {
     cactusDmg: 4,
     cactusDmgRate: 650,
-    quicksandSlowFactor: 0.38,
-    quicksandDelay: 3000,
-    quicksandDmg: 4,
-    quicksandDmgRate: 800,
     clusterMin: 2,
     clusterMax: 4,
     clusterSpread: 28,
     mitePackSize: 5,
     mitePackCooldownMin: 6500,
     mitePackCooldownMax: 11000,
-    sunMoteRange: 330,
-    sunMoteFireRate: 2300,
     sunBoltSpeed: 190,
     sunBoltDmg: 7,
     sunBoltLifetime: 3200,

@@ -75,7 +75,7 @@ export function endlessBossTitle(def: InfBossDef): string {
   if (def.kind === 'sun_priest') return 'SUN PRIEST';
   if (def.biome === 'forest') return 'WENDIGO';
   if (def.biome === 'infected') return 'BLIGHTED ONE';
-  if (def.biome === 'river') return 'FOG PHANTOM';
+  if (def.biome === 'river') return 'GALECLAW GRIFFIN';
   return 'ANCIENT RAM';
 }
 
@@ -164,8 +164,9 @@ function pickKindForBiome(biome: SpawnBiome, heavyChance: number, blockToads = f
 
 function pickCampaignDesertKind(levelId: number, wave: number, heavyChance: number): EnemyKind {
   const pool: EnemyKind[] = ['scorpion', 'scarab', 'sand_mite', 'cactus_hopper'];
-  if (levelId >= 7) pool.push('dune_strider', 'sand_wraith');
-  if (levelId >= 8) pool.push('temple_guardian', 'sun_mote');
+  if (levelId === 6 && wave >= 3) pool.push('dune_strider');
+  if (levelId >= 7) pool.push('dune_strider', 'sand_wraith', 'sand_wraith');
+  if (levelId >= 8) pool.push('temple_guardian', 'sun_mote', 'sun_mote');
   if (Math.random() < heavyChance) {
     if (levelId >= 8) return Math.random() < 0.55 ? 'temple_guardian' : 'sand_wraith';
     if (levelId >= 7) return Math.random() < 0.55 ? 'sand_wraith' : 'cactus_hopper';
@@ -189,7 +190,7 @@ function biomeOfKind(kind: EnemyKind): SpawnBiome {
     case 'castle_bat': case 'castle_rat':
       return 'castle';
     case 'scorpion': case 'boss_scorpion': case 'scarab': case 'sand_mite': case 'cactus_hopper':
-    case 'dune_strider': case 'sand_wraith': case 'temple_guardian': case 'sun_mote':
+    case 'dune_strider': case 'sand_wraith': case 'temple_guardian': case 'sun_mote': case 'dune_behemoth':
       return 'desert';
     default:
       return 'grasslands';
@@ -338,7 +339,7 @@ export class SpawnSystem {
     SFX.play('bossSpawn');
     const bossTitle = scene.biome === 'forest' ? 'THE WENDIGO'
                     : scene.biome === 'infected' ? 'THE BLIGHTED ONE'
-                    : scene.biome === 'river' ? 'THE FOG PHANTOM'
+                    : scene.biome === 'river' ? 'GALECLAW GRIFFIN'
                     : 'THE ANCIENT RAM';
     scene.countdownMsg = `${bossTitle} APPROACHES`;
     scene.countdownColor = '#ff5050';
@@ -536,8 +537,10 @@ export class SpawnSystem {
     const onStructureHit = () => {
       if (b.state === 'charging') b.stateEnd = 0;
     };
-    scene.physics.add.collider(b, scene.wallGroup, onStructureHit);
-    scene.physics.add.collider(b, scene.towerGroup, onStructureHit);
+    if (b.animPrefix !== 'rboss') {
+      scene.physics.add.collider(b, scene.wallGroup, onStructureHit);
+      scene.physics.add.collider(b, scene.towerGroup, onStructureHit);
+    }
 
     if (slotIdx === 0) {
       getEvents(scene.game.events).emit('boss-spawn', { hp: b.hp, maxHp: b.maxHp, biome: def.biome, bossKind: def.kind });
@@ -683,7 +686,7 @@ export class SpawnSystem {
         } else {
           bossName = scene.biome === 'forest' ? 'WENDIGO'
                        : scene.biome === 'infected' ? 'BLIGHTED ONE'
-                       : scene.biome === 'river' ? 'FOG PHANTOM'
+                       : scene.biome === 'river' ? 'GALECLAW GRIFFIN'
                        : scene.biome === 'castle' && scene.bossState.castlePhase === 0 ? 'PHANTOM QUEEN'
                        : scene.biome === 'castle' && scene.bossState.castlePhase === 2 ? 'CASTLE DRAGON'
                        : scene.biome === 'desert' && scene.levelId === 6 && scene.bossState.desertPhase === 0 ? 'FISSURE BURROWER'
@@ -701,6 +704,7 @@ export class SpawnSystem {
 
     // Non-boss wave finished → start build break, advance wave counter.
     if (!isBossWave && scene.waveState.waveSpawned >= waveSize && scene.waveState.waveKills >= waveSize) {
+      if (!isEndless && scene.biome === 'desert' && scene.desertEncounters.holdWaveEnd()) return;
       // Endless mode awards per-wave XP with a soft cap. Award BEFORE
       // enterWaveBreak() so we know which wave was just cleared (the
       // call increments). Campaign wins XP via EndSystem.win().

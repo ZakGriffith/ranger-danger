@@ -1,4 +1,6 @@
 import Phaser from 'phaser';
+import { RANGER_ARROW_TIP_X } from '../assets/art/ranger/textures';
+import { CANNON_TOWER_PROJECTILE_TEXTURE } from '../assets/art/cannonTower/textures';
 
 export class Projectile extends Phaser.Physics.Arcade.Sprite {
   damage = 10;
@@ -14,7 +16,9 @@ export class Projectile extends Phaser.Physics.Arcade.Sprite {
   totalDist = 0;
   shadow: Phaser.GameObjects.Sprite | null = null;
   arcOffset = 0; // current visual Y offset (pixels above ground)
-  homingTarget: Phaser.GameObjects.Sprite | null = null;
+  arcLaunchLift = 0;
+  arcPeakHeight = 0;
+  homingTarget: Phaser.Physics.Arcade.Sprite | null = null;
   speed = 0;
 
   constructor(scene: Phaser.Scene, x: number, y: number) {
@@ -23,11 +27,10 @@ export class Projectile extends Phaser.Physics.Arcade.Sprite {
     scene.add.existing(this);
     scene.physics.add.existing(this);
     this.setDepth(9);
-    this.play('arrow-spin');
     this.setSize(20, 8).setOffset(20, 28);
   }
 
-  fire(tx: number, ty: number, speed: number, damage: number, splashRadius = 0, scale = 0.5, tint = 0, homingTarget: Phaser.GameObjects.Sprite | null = null) {
+  fire(tx: number, ty: number, speed: number, damage: number, splashRadius = 0, scale = 0.5, tint = 0, homingTarget: Phaser.Physics.Arcade.Sprite | null = null, arrowTexture?: string) {
     this.damage = damage;
     this.splashRadius = splashRadius;
     this.speed = speed;
@@ -37,6 +40,8 @@ export class Projectile extends Phaser.Physics.Arcade.Sprite {
     this.setVelocity(Math.cos(angle) * speed, Math.sin(angle) * speed);
     this.setActive(true).setVisible(true);
     this.arcOffset = 0;
+    this.arcLaunchLift = 0;
+    this.arcPeakHeight = 0;
 
     if (splashRadius > 0) {
       // Cannonball
@@ -46,12 +51,11 @@ export class Projectile extends Phaser.Physics.Arcade.Sprite {
       this.startX = this.x;
       this.startY = this.y;
       this.totalDist = Math.hypot(tx - this.x, ty - this.y) || 1;
-      this.setTexture('cball_0');
-      this.play('cball-spin');
+      this.setTexture(CANNON_TOWER_PROJECTILE_TEXTURE);
       this.setRotation(0);
       this.setScale(scale);
       if (tint) this.setTint(tint); else this.clearTint();
-      this.setSize(16, 16).setOffset(24, 24);
+      this.setSize(16, 16).setOffset(this.displayOriginX - 8, this.displayOriginY - 8);
       this.setDepth(14);
 
       // Ground shadow
@@ -62,12 +66,12 @@ export class Projectile extends Phaser.Physics.Arcade.Sprite {
     } else {
       // Arrow
       this.groundTarget = false;
-      this.setTexture('arrow_0');
-      this.play('arrow-spin');
+      if (arrowTexture) this.setTexture(arrowTexture).setDisplayOrigin(RANGER_ARROW_TIP_X, 32);
+      else this.play('arrow-spin');
       this.setRotation(angle);
       this.setScale(scale);
       if (tint) this.setTint(tint); else this.clearTint();
-      this.setSize(20, 8).setOffset(20, 28);
+      this.setSize(20, 8).setOffset(this.displayOriginX - 12, 28);
       this.setDepth(9);
       if (this.shadow) { this.shadow.destroy(); this.shadow = null; }
     }

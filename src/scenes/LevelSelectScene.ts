@@ -5,17 +5,25 @@ import { CFG } from '../config';
 import { SFX } from '../audio/sfx';
 import { computeViewport } from '../viewport';
 import {
-  LEVELS, LevelDef, Difficulty, DIFFICULTY_ORDER, DIFFICULTY_LABELS,
+  LEVELS, LevelDef, Difficulty, DIFFICULTY_ORDER, DIFFICULTY_LABELS, BIOME_LABELS, BIOME_NOTES,
   MEDAL_COLORS, BIOME_COLORS, loadMedals, totalMedals, isLevelUnlocked, MedalStore
 } from '../levels';
 import { isTutorialNeeded, markTutorialDone } from './TutorialScene';
 import { PlayerProfilePanel } from '../ui/PlayerProfilePanel';
+import { menuTexture, menuTextStyle, menuLabelOffset, MENU_ACCENT, INK as MENU_INK, MENU_INSET, drawMenuPanelCanvas, drawMenuButtonCanvas, drawMenuCloseCanvas, drawMenuMedalCanvas, drawMenuRuleCanvas, type MenuButtonState } from '../assets/art/menuChrome';
+import {
+  MAP_FRAME, MAP_CROP, INK, PARCHMENT_LIGHT, SHIELD_R, shieldLayout,
+  drawScrollFrameCanvas, drawMapInsetCanvas, drawMedalIconCanvas,
+  drawCompassCanvas, drawShieldCanvas, drawShieldGlowCanvas, drawEmberGlowCanvas,
+  drawMedalCheckCanvas,
+} from '../assets/art/levelMap';
 
 /** Testing toggle — when on, every map level is treated as unlocked,
  *  regardless of medals or implementation status. Persisted in localStorage
  *  so it survives reloads. Not exposed in the production build path; the
  *  checkbox is just a small label on the map. */
 const TEST_UNLOCK_KEY = 'td_test_unlock_all';
+const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII', 'XIII', 'XIV', 'XV', 'XVI'];
 
 function loadTestUnlock(): boolean {
   try { return localStorage.getItem(TEST_UNLOCK_KEY) === 'true'; }
@@ -27,6 +35,17 @@ function saveTestUnlock(v: boolean): void {
   catch { /* private mode — toggle still works in-session */ }
 }
 
+/** Gated like GameScene's ?boss= hook: dev build or localhost only. */
+function requestedDirectLevel(): { level: LevelDef; diff: Difficulty } | null {
+  const params = new URLSearchParams(window.location.search);
+  const level = LEVELS.find(l => l.id === Number(params.get('level')));
+  if (!level) return null;
+  const hostname = window.location.hostname;
+  if (!(import.meta.env.DEV || hostname === 'localhost' || hostname === '127.0.0.1')) return null;
+  const diff = params.get('diff') as Difficulty | null;
+  return { level, diff: diff && DIFFICULTY_ORDER.includes(diff) ? diff : 'easy' };
+}
+
 export class LevelSelectScene extends Phaser.Scene {
   medalStore!: MedalStore;
   medalCount = 0;
@@ -36,7 +55,7 @@ export class LevelSelectScene extends Phaser.Scene {
   panelExtras: Phaser.GameObjects.GameObject[] = [];
   tooltip: Phaser.GameObjects.Container | null = null;
   tooltipTimer?: Phaser.Time.TimerEvent;
-  diffButtons: { bg: Phaser.GameObjects.Graphics; text: Phaser.GameObjects.Text; diff: Difficulty }[] = [];
+  diffButtons: { bg: Phaser.GameObjects.Image; text: Phaser.GameObjects.Text; diff: Difficulty }[] = [];
   testUnlockAll = false;
 
   /** Unlocked-for-the-UI: wraps the medal-based isLevelUnlocked check
@@ -47,12 +66,33 @@ export class LevelSelectScene extends Phaser.Scene {
   }
 
   /** Scale factor: all base-resolution (960×640) coordinates get multiplied by this */
-  private sf = 1;
+  sf = 1;
   /** Scale a value from base resolution to native */
   p(v: number) { return v * this.sf; }
   /** Build a font-size string at the scaled resolution */
   fs(px: number) { return `${Math.round(px * this.sf)}px`; }
   constructor() { super('LevelSelect'); }
+
+  /** Texture keys generated since this create(); each is built once per scene life and replaced on restart. */
+  private generated = new Set<string>();
+  /** Registers a generated canvas as a texture. A key already built this scene life is reused; one left from an earlier life (the scene restarts on resize) is replaced. */
+  canvasTexture(key: string, make: () => HTMLCanvasElement): string {
+    if (this.generated.has(key)) return key;
+    if (this.textures.exists(key)) this.textures.remove(key);
+    this.textures.addCanvas(key, make());
+    this.generated.add(key);
+    return key;
+  }
+
+  /** A level's marker position on screen: its painted spot mapped from the full map image into the frame. */
+  private nodePos(level: LevelDef): { x: number; y: number } {
+    const src = this.textures.get('level_map_bg').getSourceImage() as { width: number; height: number };
+    const ix = level.x / CFG.width * src.width, iy = level.y / CFG.height * src.height;
+    return {
+      x: this.p(MAP_FRAME.x0 + (ix - MAP_CROP.x) / MAP_CROP.w * (MAP_FRAME.x1 - MAP_FRAME.x0)),
+      y: this.p(MAP_FRAME.y0 + (iy - MAP_CROP.y) / MAP_CROP.h * (MAP_FRAME.y1 - MAP_FRAME.y0)),
+    };
+  }
 
   create() {
     // Resume the intro/menu theme. The HTMLAudioElement is started in
@@ -112,6 +152,7 @@ export class LevelSelectScene extends Phaser.Scene {
       getEvents(this.game.events).off('viewport-changed', onViewportChanged);
     });
 
+    this.generated.clear();
     this.medalStore = loadMedals();
     this.medalCount = totalMedals(this.medalStore);
     this.testUnlockAll = loadTestUnlock();
@@ -123,42 +164,50 @@ export class LevelSelectScene extends Phaser.Scene {
     const W = nativeW;
     const H = nativeH;
 
-    // Map background image — stretched to fill canvas
-    const bg = this.add.image(W / 2, H / 2, 'level_map_bg');
-    bg.setDisplaySize(W, H);
-
-    // Slight dark overlay so nodes/text pop
-    this.add.rectangle(W / 2, H / 2, W, H, 0x000000, 0.15);
+    // The painted map sits inside an unrolled scroll; the parchment margin
+    // around it carries the chrome. Node coordinates were painted in the
+    // stretched full-canvas space, so nodePos() maps them into the frame.
+    this.add.image(0, 0, this.canvasTexture('level_scroll', () => drawScrollFrameCanvas(W, H, this.sf))).setOrigin(0);
+    const fx0 = this.p(MAP_FRAME.x0), fy0 = this.p(MAP_FRAME.y0);
+    const fw = this.p(MAP_FRAME.x1 - MAP_FRAME.x0), fh = this.p(MAP_FRAME.y1 - MAP_FRAME.y0);
+    const sx = fw / MAP_CROP.w, sy = fh / MAP_CROP.h;
+    const bg = this.add.image(fx0 - MAP_CROP.x * sx, fy0 - MAP_CROP.y * sy, 'level_map_bg').setOrigin(0);
+    bg.setScale(sx, sy);
+    bg.setCrop(MAP_CROP.x, MAP_CROP.y, MAP_CROP.w, MAP_CROP.h);
+    this.add.image(fx0, fy0, this.canvasTexture('level_map_inset', () => drawMapInsetCanvas(this.sf))).setOrigin(0).setDisplaySize(fw, fh);
 
     this.drawPaths();
     this.drawNodes();
 
-    // Title banner
-    const bannerW = this.p(320), bannerH = this.p(36);
-    const bannerG = this.add.graphics();
-    bannerG.fillStyle(0x11172a, 0.85);
-    bannerG.fillRoundedRect(W / 2 - bannerW / 2, this.p(6), bannerW, bannerH, this.p(8));
-    bannerG.lineStyle(this.p(1), 0x2a3760, 0.8);
-    bannerG.strokeRoundedRect(W / 2 - bannerW / 2, this.p(6), bannerW, bannerH, this.p(8));
-    this.add.text(W / 2, this.p(24), 'SELECT YOUR MISSION', {
-      fontFamily: 'monospace', fontSize: this.fs(18), color: '#7cc4ff',
-      stroke: '#000', strokeThickness: this.p(3)
-    }).setOrigin(0.5).setDepth(2);
+    // Title, written on the scroll's margin
+    this.add.text(W / 2, this.p(33), 'CHOOSE YOUR MISSION', menuTextStyle('title', this.fs(15), this.sf)).setOrigin(0.5).setDepth(2);
+    this.add.image(W / 2, this.p(46), menuTexture(this, `menu_rule_h_230_${this.sf}`, () => drawMenuRuleCanvas(230, this.sf))).setDisplaySize(this.p(230), this.p(4)).setDepth(2);
 
-    // Medal counter — top right
-    const mcW = this.p(158), mcH = this.p(36);
-    const medalBg = this.add.graphics();
-    medalBg.fillStyle(0x11172a, 0.85);
-    medalBg.fillRoundedRect(W - this.p(170), this.p(6), mcW, mcH, this.p(8));
-    medalBg.lineStyle(this.p(1), 0x2a3760, 0.8);
-    medalBg.strokeRoundedRect(W - this.p(170), this.p(6), mcW, mcH, this.p(8));
-    this.add.text(W - this.p(91), this.p(24), `Medals: ${this.medalCount} / ${LEVELS.length * 4}`, {
-      fontFamily: 'monospace', fontSize: this.fs(12), color: '#ffd84a',
-      stroke: '#000', strokeThickness: this.p(2)
-    }).setOrigin(0.5).setDepth(2);
+    // Medal counter — an ink-ruled tag, top right
+    const tagW = 122, tagH = 26, tagX = W - this.p(44 + 142), tagY = this.p(16);
+    this.add.image(tagX, tagY, menuTexture(this, `menu_btn_idle_${tagW}x${tagH}_${this.sf}`, () => drawMenuButtonCanvas(tagW, tagH, this.sf, 'idle')))
+      .setOrigin(0).setDisplaySize(this.p(tagW), this.p(tagH)).setDepth(2);
+    this.add.image(tagX + this.p(8), tagY + this.p(5), this.canvasTexture('level_medal_icon', () => drawMedalIconCanvas(this.sf)))
+      .setOrigin(0).setDisplaySize(this.p(14), this.p(16)).setDepth(2);
+    this.add.text(tagX + this.p(26), tagY + this.p(13.5), `Medals  ${this.medalCount} / ${LEVELS.length * 4}`, menuTextStyle('label', this.fs(10.5), this.sf)).setOrigin(0, 0.5).setDepth(2);
 
     this.drawPlayerLevelBanner();
+    this.add.image(this.p(MAP_FRAME.x0 + 48), this.p(584), this.canvasTexture('level_compass', () => drawCompassCanvas(26, this.sf)))
+      .setOrigin(0.5).setDisplaySize(this.p(56), this.p(56)).setDepth(2);
+    this.add.text(this.p(MAP_FRAME.x0 + 48), this.p(584 - 33), 'N', {
+      fontFamily: 'Cinzel, Georgia, serif', fontSize: this.fs(9), fontStyle: 'bold', color: INK,
+    }).setOrigin(0.5).setDepth(2);
     this.drawTestUnlockToggle();
+
+    // Dev/testing hook: ?level=N[&diff=easy] skips the map and starts that
+    // level directly, so a level can be screenshotted or shared headlessly.
+    const direct = requestedDirectLevel();
+    if (direct) {
+      this.selectedLevel = direct.level;
+      this.selectedDiff = direct.diff;
+      this.startMission();
+      return;
+    }
 
     // Launch tutorial for first-time players
     if (isTutorialNeeded()) {
@@ -180,25 +229,25 @@ export class LevelSelectScene extends Phaser.Scene {
 
         const unlocked = this.unlockedFor(target.id);
 
-        const x0 = this.p(level.x), y0 = this.p(level.y);
-        const x1 = this.p(target.x), y1 = this.p(target.y);
+        const { x: x0, y: y0 } = this.nodePos(level);
+        const { x: x1, y: y1 } = this.nodePos(target);
         const dx = x1 - x0;
         const dy = y1 - y0;
         const dist = Math.hypot(dx, dy);
         const segments = Math.floor(dist / this.p(10));
 
+        // A pen-dashed route on a pale halo; solid ink once the next level is open.
         for (let pass = 0; pass < 2; pass++) {
           if (pass === 0) {
-            g.lineStyle(this.p(6), 0x000000, unlocked ? 0.55 : 0.3);
+            g.lineStyle(this.p(3.4), 0xeadcb4, unlocked ? 0.75 : 0.45);
           } else {
-            // Unlocked paths use the same tan as the unlocked-node ring so
-            // the "you've earned this" signal carries from node to path.
-            g.lineStyle(this.p(3), unlocked ? 0xc8a86a : 0x2a2018, unlocked ? 1 : 0.4);
+            g.lineStyle(this.p(unlocked ? 2.2 : 1.6), unlocked ? 0x2b1d12 : 0x4a3524, unlocked ? 0.9 : 0.5);
           }
           for (let i = 0; i < segments; i++) {
             if (i % 2 !== 0) continue;
             const t0 = i / segments;
             const t1 = Math.min((i + 1) / segments, 1);
+            if (t0 < 0.14 || t1 > 0.86) continue;
             g.lineBetween(
               x0 + dx * t0, y0 + dy * t0,
               x0 + dx * t1, y0 + dy * t1
@@ -324,42 +373,30 @@ export class LevelSelectScene extends Phaser.Scene {
     const lvl = progress.level;
     const inLvl = progress.xpInCurrentLevel;
     const need = progress.xpToNextLevel;
-    const pillW = this.p(158), pillH = this.p(48);
-    const pillX = this.p(12), pillY = this.p(6);
+    const tagW = 128, tagH = 36;
+    const tagX = this.p(44 + 16), tagY = this.p(14);
+    const tagIdle = menuTexture(this, `menu_btn_idle_${tagW}x${tagH}_${this.sf}`, () => drawMenuButtonCanvas(tagW, tagH, this.sf, 'idle'));
+    const tagHover = menuTexture(this, `menu_btn_hover_${tagW}x${tagH}_${this.sf}`, () => drawMenuButtonCanvas(tagW, tagH, this.sf, 'hover'));
+    const tag = this.add.image(tagX, tagY, tagIdle).setOrigin(0).setDisplaySize(this.p(tagW), this.p(tagH)).setDepth(2);
+    this.add.text(tagX + this.p(9), tagY + this.p(11), `Ranger  ·  Rank ${lvl}`, menuTextStyle('label', this.fs(10.5), this.sf)).setOrigin(0, 0.5).setDepth(2);
+    // XP bar inside the tag, ruled in ink
     const g = this.add.graphics().setDepth(2);
-    g.fillStyle(0x11172a, 0.85);
-    g.fillRoundedRect(pillX, pillY, pillW, pillH, this.p(8));
-    g.lineStyle(this.p(1), 0x2a3760, 0.8);
-    g.strokeRoundedRect(pillX, pillY, pillW, pillH, this.p(8));
-    this.add.text(pillX + pillW / 2, pillY + this.p(12), `LVL ${lvl}`, {
-      fontFamily: 'monospace', fontSize: this.fs(13), fontStyle: 'bold', color: '#b4a8ff',
-      stroke: '#000', strokeThickness: this.p(2),
-    }).setOrigin(0.5).setDepth(2);
-    // XP bar inside the pill
-    const barX = pillX + this.p(10);
-    const barY = pillY + this.p(25);
-    const barW = pillW - this.p(20);
-    const barH = this.p(6);
-    g.fillStyle(0x0b0f1a, 0.9);
-    g.fillRoundedRect(barX, barY, barW, barH, this.p(2));
+    const barX = tagX + this.p(9), barY = tagY + this.p(20), barW = this.p(110), barH = this.p(6);
+    g.fillStyle(0x2b1d12, 0.15);
+    g.fillRect(barX, barY, barW, barH);
     const pct = Math.max(0, Math.min(1, inLvl / need));
-    g.fillStyle(0x8a78ff, 0.95);
-    g.fillRoundedRect(barX, barY, barW * pct, barH, this.p(2));
-    this.add.text(pillX + pillW / 2, pillY + this.p(40), `${inLvl} / ${need} XP`, {
-      fontFamily: 'monospace', fontSize: this.fs(9), color: '#9ab0d0',
-    }).setOrigin(0.5).setDepth(2);
-    // Click pill → open player profile modal. Hover redraws the pill
-    // border in the progression purple so the affordance reads.
-    const hit = this.add.rectangle(pillX, pillY, pillW, pillH, 0x000000, 0)
+    g.fillStyle(0x5f9a3e, 1);
+    g.fillRect(barX, barY, barW * pct, barH);
+    g.lineStyle(this.p(0.8), 0x2b1d12, 1);
+    g.strokeRect(barX, barY, barW, barH);
+    this.add.text(barX + barW, tagY + this.p(30), `${inLvl} / ${need} XP`, menuTextStyle('muted', this.fs(7.5), this.sf)).setOrigin(1, 0.5).setDepth(2);
+    // Click tag → open player profile modal. Hover lifts the tag a touch.
+    const hit = this.add.rectangle(tagX, tagY, this.p(tagW), this.p(tagH), 0x000000, 0)
       .setOrigin(0, 0)
       .setDepth(3)
       .setInteractive({ useHandCursor: true });
-    const redrawHover = (hover: boolean) => {
-      g.lineStyle(this.p(hover ? 2 : 1), hover ? 0x8a78ff : 0x2a3760, hover ? 0.9 : 0.8);
-      g.strokeRoundedRect(pillX, pillY, pillW, pillH, this.p(8));
-    };
-    hit.on('pointerover', () => redrawHover(true));
-    hit.on('pointerout', () => redrawHover(false));
+    hit.on('pointerover', () => tag.setTexture(tagHover).setDisplaySize(this.p(tagW), this.p(tagH)));
+    hit.on('pointerout', () => tag.setTexture(tagIdle).setDisplaySize(this.p(tagW), this.p(tagH)));
     hit.on('pointerdown', () => this.openPlayerProfile());
   }
 
@@ -370,42 +407,18 @@ export class LevelSelectScene extends Phaser.Scene {
   }
 
   // ---- LEVEL NODES ----
-  /** Bottom-left "unlock all (test)" checkbox. Toggles the test flag in
-   *  localStorage and restarts the scene so node states + path lines
-   *  re-render against the new unlock predicate. */
+  /** Bottom-left "unlock all (test)" toggle as a wooden tab. Toggles the
+   *  test flag in localStorage and restarts the scene so node states + path
+   *  lines re-render against the new unlock predicate. */
   drawTestUnlockToggle() {
     const x = this.p(12);
     const y = this.scale.height - this.p(20);
-    const boxSize = this.p(14);
-    const box = this.add.graphics().setDepth(2);
-    const drawBox = () => {
-      box.clear();
-      box.fillStyle(0x11172a, 0.85);
-      box.fillRoundedRect(x, y - boxSize / 2, boxSize, boxSize, this.p(2));
-      box.lineStyle(this.p(1), 0x6a8acc, 0.85);
-      box.strokeRoundedRect(x, y - boxSize / 2, boxSize, boxSize, this.p(2));
-      if (this.testUnlockAll) {
-        // Filled checkmark — short ✓
-        box.lineStyle(this.p(2), 0x4ad96a, 1);
-        box.beginPath();
-        box.moveTo(x + this.p(3), y);
-        box.lineTo(x + this.p(6), y + this.p(3));
-        box.lineTo(x + this.p(11), y - this.p(3));
-        box.strokePath();
-      }
-    };
-    drawBox();
-    const label = this.add.text(x + boxSize + this.p(6), y, 'Unlock all (test)', {
-      fontFamily: 'monospace', fontSize: this.fs(11),
-      color: this.testUnlockAll ? '#4ad96a' : '#7a8aaa',
-      stroke: '#000', strokeThickness: this.p(2),
-    }).setOrigin(0, 0.5).setDepth(2);
-    const hit = this.add.rectangle(
-      x, y - boxSize / 2,
-      boxSize + label.width + this.p(10), boxSize,
-      0x000000, 0
-    ).setOrigin(0).setInteractive({ useHandCursor: true });
-    hit.on('pointerdown', () => {
+    const checkSize = this.p(14);
+    const tab = this.devTab('dev_unlock', x, y, 'Unlock all (test)', checkSize + this.p(4), this.testUnlockAll);
+    this.add.image(x + this.p(10) + checkSize / 2, y,
+      this.canvasTexture(`dev_check_${this.testUnlockAll ? 'on' : 'off'}`, () => drawMedalCheckCanvas(this.testUnlockAll ? '#8a6a1e' : null, this.sf)))
+      .setDisplaySize(checkSize, checkSize).setDepth(3);
+    tab.hit.on('pointerdown', () => {
       this.testUnlockAll = !this.testUnlockAll;
       saveTestUnlock(this.testUnlockAll);
       SFX.play('click');
@@ -423,39 +436,36 @@ export class LevelSelectScene extends Phaser.Scene {
       this.scene.restart();
     });
 
-    this.drawDebugGalleryButton(label.x + label.width + this.p(14), y);
+    this.drawDebugGalleryButton(x + tab.width + this.p(8), y);
   }
 
   private drawDebugGalleryButton(x: number, y: number) {
-    const buttonH = this.p(18);
-    const padX = this.p(8);
-    const text = this.add.text(x + padX, y, 'Debug gallery', {
-      fontFamily: 'monospace', fontSize: this.fs(10),
-      color: '#7cc4ff',
-      stroke: '#000', strokeThickness: this.p(2),
-    }).setOrigin(0, 0.5).setDepth(3);
-    const buttonW = text.width + padX * 2;
-    const bg = this.add.graphics().setDepth(2);
-    const drawButton = (hovered: boolean) => {
-      bg.clear();
-      bg.fillStyle(hovered ? 0x1b2a48 : 0x11172a, 0.9);
-      bg.fillRoundedRect(x, y - buttonH / 2, buttonW, buttonH, this.p(4));
-      bg.lineStyle(this.p(1), hovered ? 0x7cc4ff : 0x2a3760, hovered ? 1 : 0.85);
-      bg.strokeRoundedRect(x, y - buttonH / 2, buttonW, buttonH, this.p(4));
-    };
-    drawButton(false);
-
-    const hit = this.add.rectangle(x, y - buttonH / 2, buttonW, buttonH, 0x000000, 0)
-      .setOrigin(0)
-      .setInteractive({ useHandCursor: true })
-      .setDepth(4);
-    hit.on('pointerover', () => drawButton(true));
-    hit.on('pointerout', () => drawButton(false));
-    hit.on('pointerdown', () => {
+    const tab = this.devTab('dev_gallery', x, y, 'Debug gallery', 0, false);
+    tab.hit.on('pointerdown', () => {
       SFX.play('click');
       if (this.scene.isActive('Tutorial')) this.scene.stop('Tutorial');
       this.scene.start('DebugGallery');
     });
+  }
+
+  /** A small ink-ruled tab, anchored at its left edge and vertical centre.
+   *  `lead` reserves room after the margin for an icon. */
+  private devTab(key: string, x: number, y: number, label: string, lead: number, selected: boolean) {
+    const h = this.p(20);
+    const textX = x + this.p(10) + lead;
+    const text = this.add.text(textX, y, label, menuTextStyle(selected ? 'label' : 'muted', this.fs(10), this.sf)).setOrigin(0, 0.5).setDepth(3);
+    const w = textX - x + text.width + this.p(8);
+    const bw = Math.round(w / this.sf), bh = Math.round(h / this.sf);
+    const keys = {
+      idle: menuTexture(this, `menu_btn_idle_${bw}x${bh}_${this.sf}`, () => drawMenuButtonCanvas(bw, bh, this.sf, 'idle')),
+      hover: menuTexture(this, `menu_btn_hover_${bw}x${bh}_${this.sf}`, () => drawMenuButtonCanvas(bw, bh, this.sf, 'hover')),
+      selected: menuTexture(this, `menu_btn_selected_${bw}x${bh}_${this.sf}`, () => drawMenuButtonCanvas(bw, bh, this.sf, 'selected')),
+    };
+    const bg = this.add.image(x, y, selected ? keys.selected : keys.idle).setOrigin(0, 0.5).setDisplaySize(w, h).setDepth(2);
+    const hit = this.add.rectangle(x, y, w, h, 0x000000, 0).setOrigin(0, 0.5).setInteractive({ useHandCursor: true }).setDepth(4);
+    hit.on('pointerover', () => bg.setTexture(keys.hover).setDisplaySize(w, h));
+    hit.on('pointerout', () => bg.setTexture(selected ? keys.selected : keys.idle).setDisplaySize(w, h));
+    return { hit, width: w };
   }
 
   drawNodes() {
@@ -463,58 +473,31 @@ export class LevelSelectScene extends Phaser.Scene {
     for (const level of LEVELS) {
       const unlocked = this.unlockedFor(level.id);
       const medals = this.medalStore[String(level.id)];
+      const { x: cx, y: cy } = this.nodePos(level);
+      const L = shieldLayout(level.boss);
+      const R = this.p(SHIELD_R * L.scale);
+      const ox = cx - this.p(L.cx), oy = cy - this.p(L.cy), fw = this.p(L.w), fh = this.p(L.h);
 
-      const R = this.p(26); // main circle radius
-      const cx = this.p(level.x), cy = this.p(level.y);
-
-      const nodeG = this.add.graphics().setDepth(3);
-
-      // Drop shadow
-      nodeG.fillStyle(0x000000, 0.4);
-      nodeG.fillCircle(cx + this.p(2), cy + this.p(2), R);
-
-      if (unlocked) {
-        nodeG.fillStyle(0x3a2a18, 1);
-        nodeG.fillCircle(cx, cy, R + this.p(2));
-        nodeG.fillStyle(0x6a5838, 1);
-        nodeG.fillCircle(cx, cy, R);
-        nodeG.lineStyle(this.p(2), 0xc8a86a, 0.9);
-        nodeG.strokeCircle(cx, cy, R);
-        nodeG.fillStyle(0x7a6842, 1);
-        nodeG.fillCircle(cx, cy - this.p(3), this.p(10));
-      } else {
-        nodeG.fillStyle(0x1a1614, 1);
-        nodeG.fillCircle(cx, cy, R + this.p(2));
-        nodeG.fillStyle(0x2a2420, 1);
-        nodeG.fillCircle(cx, cy, R);
-        nodeG.lineStyle(this.p(1), 0x444444, 0.5);
-        nodeG.strokeCircle(cx, cy, R);
+      // Heraldic shield marker; boss levels are crowned, the final one burns.
+      if (level.boss === 'final') {
+        const ember = this.add.image(ox, oy, this.canvasTexture('level_ember', () => drawEmberGlowCanvas(this.sf)))
+          .setOrigin(0).setDisplaySize(fw, fh).setDepth(2).setAlpha(0.55);
+        this.tweens.add({ targets: ember, alpha: 1, yoyo: true, repeat: -1, duration: 1400, ease: 'Sine.easeInOut' });
       }
-
-      // Biome icon or lock icon
-      const iconG = this.add.graphics().setDepth(4);
-      if (unlocked) {
-        this.drawBiomeIcon(iconG, cx, cy - this.p(3), level.name === 'Rivers' ? 'river' : level.biome);
-      } else {
-        iconG.fillStyle(0x666666, 0.8);
-        iconG.fillRoundedRect(cx - this.p(6), cy - this.p(2), this.p(12), this.p(9), this.p(2));
-        iconG.lineStyle(this.p(2), 0x666666, 0.8);
-        iconG.beginPath();
-        iconG.arc(cx, cy - this.p(5), this.p(5), Math.PI, 0, false);
-        iconG.strokePath();
-      }
+      const key = this.canvasTexture(`level_shield_${level.id}`, () => drawShieldCanvas(level.name === 'Rivers' ? 'river' : level.biome, unlocked, this.sf, level.boss));
+      this.add.image(ox, oy, key).setOrigin(0).setDisplaySize(fw, fh).setDepth(3);
 
       // Level name
-      this.add.text(cx, cy + this.p(isMobile ? 16 : 12), level.name, {
-        fontFamily: 'monospace', fontSize: this.fs(isMobile ? 20 : 7),
-        color: unlocked ? '#e8dcc8' : '#4a4030',
-        stroke: '#000', strokeThickness: this.p(isMobile ? 2 : 1)
-        }).setOrigin(0.5).setDepth(4);
+      this.add.text(cx, cy + R + this.p(isMobile ? 14 : 10), level.name, {
+        fontFamily: 'Cinzel, Georgia, serif', fontSize: this.fs(isMobile ? 18 : 10.5), fontStyle: 'bold',
+        color: unlocked ? INK : 'rgba(43,29,18,0.72)',
+        stroke: PARCHMENT_LIGHT, strokeThickness: this.p(isMobile ? 4 : 3),
+      }).setOrigin(0.5).setDepth(4);
 
-      // Medal dots
+      // Medal dots: inked circles, filled with the medal metal once earned
       const medalDifficulties = DIFFICULTY_ORDER.filter(diff => diff !== 'endless');
-      const dotY = cy + R + this.p(8);
-      const dotSpacing = this.p(11);
+      const dotY = cy + R + this.p(isMobile ? 30 : 21);
+      const dotSpacing = this.p(9);
       const startX = cx - (dotSpacing * (medalDifficulties.length - 1)) / 2;
       const dotG = this.add.graphics().setDepth(4);
       for (let i = 0; i < medalDifficulties.length; i++) {
@@ -523,26 +506,22 @@ export class LevelSelectScene extends Phaser.Scene {
         const mc = MEDAL_COLORS[diff];
         const dx = startX + i * dotSpacing;
         if (earned) {
-          dotG.fillStyle(mc.fill, 0.3);
-          dotG.fillCircle(dx, dotY, this.p(5));
           dotG.fillStyle(mc.fill, 1);
-          dotG.fillCircle(dx, dotY, this.p(3.5));
-          dotG.fillStyle(0xffffff, 0.3);
-          dotG.fillCircle(dx - this.p(1), dotY - this.p(1), this.p(1.5));
+          dotG.fillCircle(dx, dotY, this.p(3));
+          dotG.lineStyle(this.p(0.8), 0x2b1d12, 1);
+          dotG.strokeCircle(dx, dotY, this.p(3));
+          dotG.fillStyle(0xffffff, 0.5);
+          dotG.fillCircle(dx - this.p(1), dotY - this.p(1), this.p(1));
         } else {
-          dotG.fillStyle(0x000000, 0.3);
-          dotG.fillCircle(dx + this.p(0.5), dotY + this.p(0.75), this.p(5));
-          dotG.fillStyle(0x2a3140, 0.78);
-          dotG.fillCircle(dx, dotY, this.p(4));
-          dotG.lineStyle(this.p(1.25), unlocked ? 0xbfae84 : 0x787268, unlocked ? 0.82 : 0.62);
-          dotG.strokeCircle(dx, dotY, this.p(4));
-          dotG.fillStyle(0xe8dcc8, unlocked ? 0.14 : 0.08);
-          dotG.fillCircle(dx - this.p(1), dotY - this.p(1), this.p(1.25));
+          dotG.fillStyle(0xe8d6ac, 0.6);
+          dotG.fillCircle(dx, dotY, this.p(3));
+          dotG.lineStyle(this.p(0.8), 0x2b1d12, unlocked ? 0.7 : 0.45);
+          dotG.strokeCircle(dx, dotY, this.p(3));
         }
       }
 
       // Hit zone
-      const hitW = this.p(26 * 2.2), hitH = this.p(26 * 2.2 + 16);
+      const hitW = this.p(26 * 2.2 * L.scale), hitH = this.p((26 * 2.2 + 16) * L.scale);
       const hitZone = this.add.zone(cx, cy, hitW, hitH)
         .setInteractive({ useHandCursor: unlocked }).setDepth(5);
 
@@ -566,24 +545,21 @@ export class LevelSelectScene extends Phaser.Scene {
         }
       });
 
-      // Hover glow
+      // Hover glow: a gold outline round the shield
       if (unlocked) {
-        const glowG = this.add.graphics().setAlpha(0).setDepth(2);
-        glowG.lineStyle(this.p(2), 0xffd84a, 0.5);
-        glowG.strokeCircle(cx, cy, R + this.p(5));
-        glowG.lineStyle(this.p(1), 0xffd84a, 0.2);
-        glowG.strokeCircle(cx, cy, R + this.p(9));
+        const glowKey = this.canvasTexture(`level_shield_glow_${level.boss ?? 'plain'}`, () => drawShieldGlowCanvas(this.sf, level.boss));
+        const glow = this.add.image(ox, oy, glowKey).setOrigin(0).setDisplaySize(fw, fh).setAlpha(0).setDepth(2);
 
         hitZone.on('pointerover', () => {
           SFX.play('hover');
-          glowG.setAlpha(1);
+          glow.setAlpha(1);
           this.tweens.add({
-            targets: glowG, alpha: 0.6, yoyo: true, repeat: -1, duration: 600
+            targets: glow, alpha: 0.6, yoyo: true, repeat: -1, duration: 600
           });
         });
         hitZone.on('pointerout', () => {
-          this.tweens.killTweensOf(glowG);
-          glowG.setAlpha(0);
+          this.tweens.killTweensOf(glow);
+          glow.setAlpha(0);
         });
       }
     }
@@ -599,15 +575,16 @@ export class LevelSelectScene extends Phaser.Scene {
 
     const bg = this.add.graphics();
     const t = this.add.text(0, 0, text, {
-      fontFamily: 'monospace', fontSize: this.fs(11), color: '#eee',
-      stroke: '#000', strokeThickness: this.p(2)
+      fontFamily: 'Cinzel, Georgia, serif', fontSize: this.fs(10), fontStyle: 'bold', color: INK,
     }).setOrigin(0.5);
 
     const pw = t.width + this.p(16), ph = this.p(24);
-    bg.fillStyle(0x11172a, 0.9);
-    bg.fillRoundedRect(-pw / 2, -ph / 2, pw, ph, this.p(6));
-    bg.lineStyle(this.p(1), 0x2a3760, 0.8);
-    bg.strokeRoundedRect(-pw / 2, -ph / 2, pw, ph, this.p(6));
+    bg.fillStyle(0x000000, 0.3);
+    bg.fillRect(-pw / 2 + this.p(1.5), -ph / 2 + this.p(2), pw, ph);
+    bg.fillStyle(0xe8d6ac, 1);
+    bg.fillRect(-pw / 2, -ph / 2, pw, ph);
+    bg.lineStyle(this.p(1), 0x2b1d12, 1);
+    bg.strokeRect(-pw / 2, -ph / 2, pw, ph);
 
     this.tooltip = this.add.container(clampedX, y, [bg, t]).setDepth(100);
 
@@ -670,39 +647,22 @@ export class LevelSelectScene extends Phaser.Scene {
     const panelBlocker = this.add.rectangle(0, 0, pw + this.p(6), ph + this.p(6), 0x000000, 0)
       .setInteractive();
 
-    // Panel box
-    const outerBox = this.add.graphics();
-    outerBox.fillStyle(0x0d1220, 0.95);
-    outerBox.fillRoundedRect(-pw / 2 - this.p(3), -ph / 2 - this.p(3), pw + this.p(6), ph + this.p(6), this.p(10));
-    outerBox.lineStyle(this.p(2), 0x4a3a1a, 0.8);
-    outerBox.strokeRoundedRect(-pw / 2 - this.p(3), -ph / 2 - this.p(3), pw + this.p(6), ph + this.p(6), this.p(10));
+    // The panel, title and difficulty rows come from the menu chrome kit,
+    // drawn in base units so they scale with the screen like the scroll does.
+    const bs = this.sf;
+    const inset = MENU_INSET;
+    const bw = Math.round(pw / bs), bh = Math.round(ph / bs);
+    const shadow = this.add.graphics();
+    shadow.fillStyle(0x000000, 0.45);
+    shadow.fillRoundedRect(-pw / 2 + this.p(4), -ph / 2 + this.p(6), pw, ph, this.p(7));
+    const board = this.add.image(0, 0, menuTexture(this, `menu_panel_neutral_${bw}x${bh}_${bs}`, () => drawMenuPanelCanvas(bw, bh, bs))).setDisplaySize(pw, ph);
 
-    const innerBox = this.add.graphics();
-    innerBox.fillStyle(0x11172a, 0.95);
-    innerBox.fillRoundedRect(-pw / 2, -ph / 2, pw, ph, this.p(8));
-    innerBox.lineStyle(this.p(1), 0x2a3760, 0.8);
-    innerBox.strokeRoundedRect(-pw / 2, -ph / 2, pw, ph, this.p(8));
-
-    // Level name
     const biome = BIOME_COLORS[level.biome];
-    const titleY = -ph / 2 + this.p(isMobile ? 38 : 28);
-    const tagY = -ph / 2 + this.p(isMobile ? 70 : 52);
+    const contentCx = this.p((inset.l - inset.r) / 2);
+    const title = this.add.text(contentCx, -ph / 2 + this.p(isMobile ? 40 : 30), level.name, menuTextStyle('title', this.fs(24), bs)).setOrigin(0.5);
+    const tag = this.add.text(contentCx, -ph / 2 + this.p(isMobile ? 66 : 50), biome.label.toUpperCase(), menuTextStyle('muted', this.fs(isMobile ? 12 : 10), bs)).setOrigin(0.5);
+
     const dividerY = -ph / 2 + this.p(isMobile ? 92 : 68);
-    const title = this.add.text(0, titleY, level.name, {
-      fontFamily: 'monospace', fontSize: this.fs(isMobile ? 26 : 18), color: '#7cc4ff',
-      stroke: '#000', strokeThickness: this.p(3)
-    }).setOrigin(0.5);
-
-    // Biome tag
-    const tag = this.add.text(0, tagY, biome.label.toUpperCase(), {
-      fontFamily: 'monospace', fontSize: this.fs(isMobile ? 14 : 10), color: biome.textHex,
-      stroke: '#000', strokeThickness: this.p(2)
-    }).setOrigin(0.5);
-
-    // Divider line
-    const divider = this.add.graphics();
-    divider.lineStyle(this.p(1), 0x2a3760, 0.6);
-    divider.lineBetween(-pw / 2 + this.p(20), dividerY, pw / 2 - this.p(20), dividerY);
 
     // Difficulty buttons — larger and more spaced on mobile to fill the
     // taller panel and stay tap-friendly.
@@ -711,146 +671,95 @@ export class LevelSelectScene extends Phaser.Scene {
     const btnGap = isMobile ? this.p(10) : this.p(6);
     const btnW = isMobile ? Math.min(this.p(460), pw - this.p(40)) : this.p(230);
     // Anchor the button block just below the divider with a consistent
-    // gap. (Centering left a big void above the buttons when the count
-    // grew from 4 to 5, and the bottom of the block could overlap the
-    // START button.) First-button center is placed at a fixed offset
-    // below the divider regardless of how many buttons there are.
+    // gap, so the block never crowds the START button however many
+    // difficulties there are.
     const btnCount = DIFFICULTY_ORDER.length;
-    const btnBlockH = btnCount * btnH + (btnCount - 1) * btnGap;
     const blockTopGap = isMobile ? this.p(20) : this.p(14);
     const btnStartY = dividerY + blockTopGap + btnH / 2;
     this.diffBtnW = btnW;
     this.diffBtnH = btnH;
-    const items: Phaser.GameObjects.GameObject[] = [backdrop, panelBlocker, outerBox, innerBox, title, tag, divider];
+    const lastBtnBottom = btnStartY + (btnCount - 1) * (btnH + btnGap) + btnH / 2;
+    const ruleBw = Math.round(btnW / bs);
+    const divider = this.add.image(contentCx, dividerY, menuTexture(this, `menu_rule_h_${ruleBw}_${bs}`, () => drawMenuRuleCanvas(ruleBw, bs))).setDisplaySize(btnW, this.p(4));
+    const items: Phaser.GameObjects.GameObject[] = [backdrop, panelBlocker, shadow, board, title, tag, divider];
+
+    const btnBw = Math.round(btnW / bs), btnBh = Math.round(btnH / bs);
+    const tabKey = (state: MenuButtonState) => menuTexture(this, `menu_btn_${state}_${btnBw}x${btnBh}_${bs}`, () => drawMenuButtonCanvas(btnBw, btnBh, bs, state));
+    const setTab = (btn: { bg: Phaser.GameObjects.Image; text: Phaser.GameObjects.Text; diff: Difficulty }, state: 'idle' | 'hover' | 'selected') => {
+      btn.bg.setTexture(tabKey(state)).setDisplaySize(btnW, btnH);
+      btn.text.setColor(state === 'selected' ? MENU_ACCENT : MENU_INK);
+    };
 
     for (let i = 0; i < DIFFICULTY_ORDER.length; i++) {
       const diff = DIFFICULTY_ORDER[i];
       const by = btnStartY + i * (btnH + btnGap);
 
-      const btnBg = this.add.graphics();
-      btnBg.fillStyle(0x1a2540, 1);
-      btnBg.fillRoundedRect(-btnW / 2, by - btnH / 2, btnW, btnH, this.p(6));
-      btnBg.lineStyle(this.p(1), 0x2a3760, 0.8);
-      btnBg.strokeRoundedRect(-btnW / 2, by - btnH / 2, btnW, btnH, this.p(6));
-
-      const hitRect = this.add.rectangle(0, by, btnW, btnH, 0x000000, 0)
+      const btnBg = this.add.image(contentCx, by, tabKey('idle')).setDisplaySize(btnW, btnH);
+      const hitRect = this.add.rectangle(contentCx, by, btnW, btnH, 0x000000, 0)
         .setInteractive({ useHandCursor: true });
 
-      const label = this.add.text(-btnW / 2 + this.p(20), by, DIFFICULTY_LABELS[diff], {
-        fontFamily: 'monospace', fontSize: this.fs(isMobile ? 20 : 13), color: '#ccd',
-        stroke: '#000', strokeThickness: this.p(1)
-      }).setOrigin(0, 0.5);
+      const label = this.add.text(contentCx - btnW / 2 + this.p(22), by + this.p(0.5), DIFFICULTY_LABELS[diff], menuTextStyle('onButton', this.fs(isMobile ? 18 : 13), bs)).setOrigin(0, 0.5);
+      const btn = { bg: btnBg, text: label, diff };
 
       hitRect.on('pointerover', () => {
         if (getRegistry(this.game).get('tutorialActive') && diff !== 'easy') return;
-        btnBg.clear();
-        btnBg.fillStyle(0x2a3760, 1);
-        btnBg.fillRoundedRect(-btnW / 2, by - btnH / 2, btnW, btnH, this.p(6));
-        btnBg.lineStyle(this.p(1), 0x4a5a8a, 0.8);
-        btnBg.strokeRoundedRect(-btnW / 2, by - btnH / 2, btnW, btnH, this.p(6));
+        if (this.selectedDiff !== diff) setTab(btn, 'hover');
       });
       hitRect.on('pointerout', () => {
         if (getRegistry(this.game).get('tutorialActive') && diff !== 'easy') return;
-        const selected = this.selectedDiff === diff;
-        btnBg.clear();
-        btnBg.fillStyle(selected ? 0x2a3a60 : 0x1a2540, 1);
-        btnBg.fillRoundedRect(-btnW / 2, by - btnH / 2, btnW, btnH, this.p(6));
-        btnBg.lineStyle(this.p(1), selected ? 0x6a8acc : 0x2a3760, 0.8);
-        btnBg.strokeRoundedRect(-btnW / 2, by - btnH / 2, btnW, btnH, this.p(6));
+        setTab(btn, this.selectedDiff === diff ? 'selected' : 'idle');
       });
       hitRect.on('pointerdown', () => {
         // During tutorial, only Easy is selectable
         if (getRegistry(this.game).get('tutorialActive') && diff !== 'easy') return;
         SFX.play('select');
         this.selectedDiff = diff;
-        for (const btn of this.diffButtons) {
-          const sel = btn.diff === diff;
-          btn.bg.clear();
-          btn.bg.fillStyle(sel ? 0x2a3a60 : 0x1a2540, 1);
-          const bby = btnStartY + DIFFICULTY_ORDER.indexOf(btn.diff) * (btnH + btnGap);
-          btn.bg.fillRoundedRect(-btnW / 2, bby - btnH / 2, btnW, btnH, this.p(6));
-          btn.bg.lineStyle(this.p(1), sel ? 0x6a8acc : 0x2a3760, 0.8);
-          btn.bg.strokeRoundedRect(-btnW / 2, bby - btnH / 2, btnW, btnH, this.p(6));
-          btn.text.setColor(sel ? '#fff' : '#ccd');
-        }
+        for (const b of this.diffButtons) setTab(b, b.diff === diff ? 'selected' : 'idle');
         this.updateStartButton();
         if (getRegistry(this.game).get('tutorialActive')) {
           getEvents(this.game.events).emit('tutorial-diff-clicked', diff);
         }
       });
 
-      this.diffButtons.push({ bg: btnBg, text: label, diff });
+      this.diffButtons.push(btn);
       items.push(btnBg, hitRect, label);
-    }
 
-    // Green checkmarks for completed difficulties
-    const chkSize = this.p(isMobile ? 40 : 28);
-    for (let i = 0; i < DIFFICULTY_ORDER.length; i++) {
-      const diff = DIFFICULTY_ORDER[i];
+      // Medal mark for an earned difficulty, an empty ring otherwise
       const earned = medals?.[diff] ?? false;
-      if (earned) {
-        const by = btnStartY + i * (btnH + btnGap);
-        const chk = this.add.image(btnW / 2 - chkSize / 2 - this.p(8), by, 'green_check').setOrigin(0.5).setDisplaySize(chkSize, chkSize);
-        items.push(chk);
-      }
+      const chkSize = this.p(isMobile ? 26 : 20);
+      const chkKey = menuTexture(this, `menu_medal_${earned ? 'earned' : 'none'}_${bs}`, () => drawMenuMedalCanvas(bs, earned));
+      items.push(this.add.image(contentCx + btnW / 2 - this.p(20), by, chkKey).setDisplaySize(chkSize, chkSize));
     }
 
-    // START button — sized up on mobile to match the larger panel.
-    // Positioned just below the last difficulty button so the gap stays
-    // tight regardless of how many difficulties exist. (Bottom-anchoring
-    // left a big void below the difficulties when the count was 4.)
-    const startBtnW = isMobile ? this.p(220) : this.p(120);
-    const startBtnH = isMobile ? this.p(56) : this.p(36);
-    const lastBtnBottom = btnStartY + (btnCount - 1) * (btnH + btnGap) + btnH / 2;
+    // START: disabled until a difficulty is chosen, then the primary button.
+    const startBtnW = isMobile ? this.p(220) : this.p(160);
+    const startBtnH = isMobile ? this.p(56) : this.p(34);
     const gapToStart = isMobile ? this.p(20) : this.p(14);
     this.startBtnY = lastBtnBottom + gapToStart;
-    this.startBtnG = this.add.graphics();
-    this.startBtnG.fillStyle(0x1a2540, 1);
-    this.startBtnG.fillRoundedRect(-startBtnW / 2, this.startBtnY, startBtnW, startBtnH, this.p(8));
-    this.startBtnG.lineStyle(this.p(1), 0x2a3760, 0.8);
-    this.startBtnG.strokeRoundedRect(-startBtnW / 2, this.startBtnY, startBtnW, startBtnH, this.p(8));
-    this.startText = this.add.text(0, this.startBtnY + startBtnH / 2, 'START', {
-      fontFamily: 'monospace', fontSize: this.fs(isMobile ? 22 : 15), color: '#556',
-      stroke: '#000', strokeThickness: this.p(2)
-    }).setOrigin(0.5);
-    this.startHit = this.add.rectangle(0, this.startBtnY + startBtnH / 2, startBtnW, startBtnH, 0x000000, 0);
+    const sBw = Math.round(startBtnW / bs), sBh = Math.round(startBtnH / bs);
+    for (const state of ['primary', 'primaryHover', 'disabled'] as const) menuTexture(this, `menu_btn_${state}_${sBw}x${sBh}_${bs}`, () => drawMenuButtonCanvas(sBw, sBh, bs, state));
+    this.startTexKey = (state) => `menu_btn_${state}_${sBw}x${sBh}_${bs}`;
+    this.startBtnG = this.add.image(contentCx, this.startBtnY + startBtnH / 2, this.startTexKey('disabled')).setDisplaySize(startBtnW, startBtnH);
+    this.startText = this.add.text(contentCx, this.startBtnY + startBtnH / 2 + this.p(0.5), 'START', menuTextStyle('onButtonDisabled', this.fs(isMobile ? 20 : 13), bs)).setOrigin(0.5);
+    this.startHit = this.add.rectangle(contentCx, this.startBtnY + startBtnH / 2, startBtnW, startBtnH, 0x000000, 0);
     this.startBtnW = startBtnW;
     this.startBtnH = startBtnH;
+    this.startCx = contentCx;
     items.push(this.startBtnG, this.startText, this.startHit);
 
-    // Close button
-    const clBtnSz = this.p(isMobile ? 40 : 24);
-    const clX = pw / 2 - this.p(isMobile ? 50 : 32);
-    const clY = -ph / 2 + this.p(isMobile ? 14 : 8);
-    const closeG = this.add.graphics();
-    closeG.fillStyle(0x1a2540, 1);
-    closeG.fillRoundedRect(clX, clY, clBtnSz, clBtnSz, this.p(4));
-    closeG.lineStyle(this.p(1), 0x2a3760, 0.8);
-    closeG.strokeRoundedRect(clX, clY, clBtnSz, clBtnSz, this.p(4));
-    const closeCx = clX + clBtnSz / 2;
-    const closeCy = clY + clBtnSz / 2;
-    const closeX = this.add.text(closeCx, closeCy, 'X', {
-      fontFamily: 'monospace', fontSize: this.fs(isMobile ? 20 : 12), color: '#aab',
-      stroke: '#000', strokeThickness: this.p(1)
-    }).setOrigin(0.5);
-    const closeHit = this.add.rectangle(closeCx, closeCy, clBtnSz + this.p(4), clBtnSz + this.p(4), 0x000000, 0)
+    // Close button in the top-right corner
+    const closeCx = pw / 2 - this.p(isMobile ? 30 : inset.r + 8);
+    const closeCy = -ph / 2 + this.p(isMobile ? 36 : inset.t + 10);
+    const closeIdle = menuTexture(this, `menu_close_idle_${bs}`, () => drawMenuCloseCanvas(bs, false));
+    const closeHover = menuTexture(this, `menu_close_hover_${bs}`, () => drawMenuCloseCanvas(bs, true));
+    const clSize = this.p(isMobile ? 34 : 24);
+    const closeBtn = this.add.image(closeCx, closeCy, closeIdle).setDisplaySize(clSize, clSize);
+    const closeHit = this.add.rectangle(closeCx, closeCy, clSize + this.p(8), clSize + this.p(8), 0x000000, 0)
       .setInteractive({ useHandCursor: true });
     closeHit.on('pointerdown', () => this.closeDifficultyPanel());
-    closeHit.on('pointerover', () => {
-      closeG.clear();
-      closeG.fillStyle(0x3b4d84, 1);
-      closeG.fillRoundedRect(clX, clY, clBtnSz, clBtnSz, this.p(4));
-      closeG.lineStyle(this.p(1), 0x4a5a8a, 0.8);
-      closeG.strokeRoundedRect(clX, clY, clBtnSz, clBtnSz, this.p(4));
-    });
-    closeHit.on('pointerout', () => {
-      closeG.clear();
-      closeG.fillStyle(0x1a2540, 1);
-      closeG.fillRoundedRect(clX, clY, clBtnSz, clBtnSz, this.p(4));
-      closeG.lineStyle(this.p(1), 0x2a3760, 0.8);
-      closeG.strokeRoundedRect(clX, clY, clBtnSz, clBtnSz, this.p(4));
-    });
-    items.push(closeG, closeX, closeHit);
+    closeHit.on('pointerover', () => closeBtn.setTexture(closeHover).setDisplaySize(clSize, clSize));
+    closeHit.on('pointerout', () => closeBtn.setTexture(closeIdle).setDisplaySize(clSize, clSize));
+    items.push(closeBtn, closeHit);
 
     this.panel = this.add.container(px, py, items).setDepth(50);
 
@@ -859,12 +768,14 @@ export class LevelSelectScene extends Phaser.Scene {
     this.tweens.add({ targets: this.panel, alpha: 1, duration: 200 });
   }
 
-  startBtnG: Phaser.GameObjects.Graphics | null = null;
+  startBtnG: Phaser.GameObjects.Image | null = null;
   startHit: Phaser.GameObjects.Rectangle | null = null;
   startText: Phaser.GameObjects.Text | null = null;
+  startTexKey: (state: 'primary' | 'primaryHover' | 'disabled') => string = () => '';
   startBtnY = 0;
   startBtnW = 0;
   startBtnH = 0;
+  startCx = 0;
   /** Difficulty-button geometry — exposed so the tutorial can highlight
    *  the Easy button without re-deriving the panel layout math. */
   diffBtnW = 0;
@@ -872,36 +783,24 @@ export class LevelSelectScene extends Phaser.Scene {
 
   updateStartButton() {
     if (!this.startBtnG || !this.startHit || !this.startText) return;
-    const g = this.startBtnG;
+    const plate = this.startBtnG;
     const text = this.startText;
     const hit = this.startHit;
     const bw = this.startBtnW, bh = this.startBtnH;
+    const isMobile = !!getRegistry(this.game).get('isMobile');
+    const show = (state: 'primary' | 'primaryHover' | 'disabled') => {
+      plate.setTexture(this.startTexKey(state)).setDisplaySize(bw, bh);
+      text.setX(this.startCx + this.p(menuLabelOffset(state, bw / this.sf)));
+    };
 
     if (this.selectedDiff) {
-      const by = this.startBtnY;
-      g.clear();
-      g.fillStyle(0x1e4a2e, 1);
-      g.fillRoundedRect(-bw / 2, by, bw, bh, this.p(8));
-      g.lineStyle(this.p(2), 0x4ad96a, 0.9);
-      g.strokeRoundedRect(-bw / 2, by, bw, bh, this.p(8));
-      text.setColor('#7cf29a');
+      show('primary');
+      text.setStyle(menuTextStyle('onPrimary', this.fs(isMobile ? 20 : 13), this.sf));
       hit.setInteractive({ useHandCursor: true });
-      hit.off('pointerdown');
+      hit.off('pointerdown'); hit.off('pointerover'); hit.off('pointerout');
       hit.on('pointerdown', () => { SFX.play('select'); this.startMission(); });
-      hit.on('pointerover', () => {
-        g.clear();
-        g.fillStyle(0x2a6a3e, 1);
-        g.fillRoundedRect(-bw / 2, by, bw, bh, this.p(8));
-        g.lineStyle(this.p(2), 0x6afa8a, 0.9);
-        g.strokeRoundedRect(-bw / 2, by, bw, bh, this.p(8));
-      });
-      hit.on('pointerout', () => {
-        g.clear();
-        g.fillStyle(0x1e4a2e, 1);
-        g.fillRoundedRect(-bw / 2, by, bw, bh, this.p(8));
-        g.lineStyle(this.p(2), 0x4ad96a, 0.9);
-        g.strokeRoundedRect(-bw / 2, by, bw, bh, this.p(8));
-      });
+      hit.on('pointerover', () => show('primaryHover'));
+      hit.on('pointerout', () => show('primary'));
     }
   }
 
@@ -947,11 +846,15 @@ export class LevelSelectScene extends Phaser.Scene {
       requestAnimationFrame(tick);
     }
 
-    // Show the "Generating world..." loading overlay
     const overlay = document.getElementById('overlay');
-    const landing = document.getElementById('landingPanel');
-    if (overlay && landing) {
-      landing.classList.add('loading');
+    if (overlay) {
+      const lvl = this.selectedLevel;
+      const setText = (id: string, text: string) => { const el = document.getElementById(id); if (el) el.textContent = text; };
+      setText('loadEntry', `Field journal \u00b7 Entry ${ROMAN[lvl.id - 1] ?? String(lvl.id)}`);
+      setText('loadName', lvl.name);
+      setText('loadSub', `${DIFFICULTY_LABELS[this.selectedDiff]} \u00b7 ${BIOME_LABELS[lvl.biome]}`);
+      setText('loadNotes', BIOME_NOTES[lvl.biome]);
+      overlay.classList.add('loading');
       overlay.classList.remove('hidden');
     }
 

@@ -2,11 +2,33 @@ import Phaser from 'phaser';
 import { getRegistry } from '../core/registry';
 import { getEvents } from '../core/events';
 import { CFG } from '../config';
+import { wallTextureKey } from '../assets/art/fieldstone';
 import { Tower, TowerKind } from '../entities/Tower';
 import { Wall } from '../entities/Wall';
 import { SFX } from '../audio/sfx';
-import { gridGet, gridSet } from './Pathfinding';
+import { gridGet, gridKey, gridSet } from './Pathfinding';
 import type { GameScene, BuildKind } from '../scenes/GameScene';
+import type { Enemy } from '../entities/Enemy';
+
+type Tile = { x: number; y: number };
+type WallDraft = {
+  lastTile: Tile;
+  moved: boolean;
+  tiles: Map<string, { tile: Tile; ghost: Phaser.GameObjects.Sprite }>;
+};
+
+function* wallStroke(from: Tile, to: Tile): Generator<Tile> {
+  const dx = Math.abs(to.x - from.x), dy = Math.abs(to.y - from.y);
+  const sx = Math.sign(to.x - from.x), sy = Math.sign(to.y - from.y);
+  let x = from.x, y = from.y;
+  let ix = 0, iy = 0;
+  // Step one axis at a time so a diagonal sweep builds connected walls.
+  while (ix < dx || iy < dy) {
+    if ((2 * ix + 1) * dy <= (2 * iy + 1) * dx) { x += sx; ix++; }
+    else { y += sy; iy++; }
+    yield { x, y };
+  }
+}
 
 /**
  * Build-mode state machine: choose tower / cannon / mage / wall, position
@@ -18,6 +40,8 @@ export class BuildSystem {
   /** Last build-error string emitted — skip the per-frame event re-emit
    *  when the message didn't change so UIScene doesn't churn its toast. */
   private lastBuildErr = '';
+  private wallDraft?: WallDraft;
+  private readonly rangeCircle: Phaser.GameObjects.Graphics;
 
   // Last camera scroll tile + zoom we drew the grid overlay against —
   // skip the redraw entirely when nothing relevant changed (which is
@@ -34,7 +58,27 @@ export class BuildSystem {
   private _beforeReach = -1;
   private _beforeReachKey = '';
 
-  constructor(private scene: GameScene) {}
+  constructor(private scene: GameScene) {
+    this.rangeCircle = scene.add.graphics().setDepth(797).setVisible(false);
+    this.rangeCircle.fillStyle(0x8fcfff, 0.035);
+    this.rangeCircle.fillCircle(0, 0, CFG.buildRadius);
+    this.rangeCircle.lineStyle(2, 0x8fcfff, 0.75);
+    this.rangeCircle.strokeCircle(0, 0, CFG.buildRadius);
+  }
+
+  bindInput() {
+    const { input, game, events } = this.scene;
+    input.on('pointerdown', this.handleClick, this);
+    input.on('pointermove', this.moveWallDraft, this);
+    input.on('pointerup', this.finishWallDraft, this);
+    input.on('pointerupoutside', this.cancelWallDraft, this);
+    input.on('gameout', this.cancelWallDraft, this);
+    game.events.on(Phaser.Core.Events.BLUR, this.cancelWallDraft, this);
+    events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      game.events.off(Phaser.Core.Events.BLUR, this.cancelWallDraft, this);
+      this.cancelWallDraft();
+    });
+  }
 
   toggleBuild(k: BuildKind, towerKind?: TowerKind) {
     const scene = this.scene;
@@ -52,7 +96,9 @@ export class BuildSystem {
 
   setBuild(k: BuildKind, towerKind?: TowerKind) {
     const scene = this.scene;
+    this.cancelWallDraft();
     scene.buildState.setKind(k, towerKind);
+    this.rangeCircle.setPosition(scene.player.x, scene.player.y).setVisible(k !== 'none');
     scene.ghost.setVisible(k !== 'none');
     if (scene.deleteIcon) scene.deleteIcon.setVisible(false);
     if (scene.gridOverlay) scene.gridOverlay.setVisible(k !== 'none');
@@ -67,7 +113,7 @@ export class BuildSystem {
       scene.ghost.setTint(baseTint);
     }
     if (k === 'wall') {
-      scene.ghost.setTexture('wall');
+      scene.ghost.setTexture(wallTextureKey());
       scene.ghost.clearTint();
     }
     if (k !== 'none') scene.towerSelect.deselectTower();
@@ -95,23 +141,61 @@ export class BuildSystem {
   canPlaceTower(tx: number, ty: number): boolean {
     const scene = this.scene;
     const s = CFG.tower.tiles;
+    if (!this.inBuildRange(tx, ty, s)) return false;
     const pt = scene.pathing.worldToTile(scene.player.x, scene.player.y);
     for (let j = 0; j < s; j++) {
       for (let i = 0; i < s; i++) {
         if (gridGet(scene.grid, tx + i, ty + j) !== 0) return false;
       }
     }
+    if (this.occupied(tx, ty, s)) return false;
+    // Rivers enemies all fly, and its clearings sit inside solid woods, so a
+    // ground-reach test from the player would fail everywhere. Skip it there.
+    if (scene.biome === 'river') return true;
+    // A maze chamber can have one approach. Building must preserve it.
+    const minimumReach = scene.biome === 'castle' ? this.minimumWallReach(pt) : 2;
     // Temporarily block tiles and check spawn directions can still reach the
     // player. PathingSystem.countReachableDirections runs a single BFS flood
     // from the player; the legacy canReachFromSpawnDirections did up to ~200
     // separate BFS calls per check and stalled the ghost cursor near towers.
     for (let j = 0; j < s; j++) for (let i = 0; i < s; i++) gridSet(scene.grid, tx + i, ty + j, 2);
-    const ok = scene.pathing.countReachableDirections(pt.x, pt.y) >= 2;
+    const ok = scene.pathing.countReachableDirections(pt.x, pt.y) >= minimumReach;
     for (let j = 0; j < s; j++) for (let i = 0; i < s; i++) gridSet(scene.grid, tx + i, ty + j, 0);
     return ok;
   }
 
-  handleClick(p: Phaser.Input.Pointer) {
+  private inBuildRange(tx: number, ty: number, size = 1): boolean {
+    const { x, y } = this.scene.player;
+    const nearestX = Phaser.Math.Clamp(x, tx * CFG.tile, (tx + size) * CFG.tile);
+    const nearestY = Phaser.Math.Clamp(y, ty * CFG.tile, (ty + size) * CFG.tile);
+    return (x - nearestX) ** 2 + (y - nearestY) ** 2 <= CFG.buildRadius ** 2;
+  }
+
+  /**
+   * True when the ranger, a live ground enemy or a grounded boss is standing
+   * on the footprint. Flying creatures pass over structures, so they don't
+   * count. Compares physics bodies, not sprite art, so a tall sprite whose
+   * head overlaps the tile doesn't block it.
+   */
+  private occupied(tx: number, ty: number, size = 1): boolean {
+    const scene = this.scene;
+    const left = tx * CFG.tile, top = ty * CFG.tile, right = left + size * CFG.tile, bottom = top + size * CFG.tile;
+    const onFootprint = (go: Phaser.GameObjects.GameObject) => {
+      const b = go.body as Phaser.Physics.Arcade.Body | null;
+      if (!b) return false;
+      return b.x < right && b.x + b.width > left && b.y < bottom && b.y + b.height > top;
+    };
+    if (onFootprint(scene.player)) return true;
+    for (const e of scene.enemies.getChildren() as Enemy[]) {
+      if (e.active && !e.dying && !e.flying && onFootprint(e)) return true;
+    }
+    for (const b of [scene.bossState.boss, scene.bossState.midBoss]) {
+      if (b && b.active && !b.dying && !b.flying && onFootprint(b)) return true;
+    }
+    return false;
+  }
+
+  private handleClick(p: Phaser.Input.Pointer) {
     const scene = this.scene;
     if (scene.endState.gameOver) return;
 
@@ -189,7 +273,7 @@ export class BuildSystem {
       scene.towerGroup.add(t);
       scene.depthSort.applyTowerDepth(t); // static — set once, skipped in updateDepthSort
       for (let j = 0; j < s; j++) for (let i = 0; i < s; i++) gridSet(scene.grid, ox + i, oy + j, 2);
-      scene.gridVersion++; scene._wallCheckCache.clear(); scene.pathing.rebuildGapBlockers(); scene.pathing.rebuildGapBlockers();
+      scene.gridVersion++; scene._wallCheckCache.clear(); scene.pathing.rebuildGapBlockers();
       scene.hud.pushHud();
       SFX.play('towerPlace');
       if (getRegistry(scene.game).get('tutorialActive')) getEvents(scene.game.events).emit('tutorial-tower-placed');
@@ -197,41 +281,163 @@ export class BuildSystem {
       return;
     }
 
-    // wall
-    // Click on an existing wall while in wall build mode = start the
-    // sell countdown instead of trying (and failing) to place. Skip
-    // during tutorial since we don't allow selling there.
-    if (!getRegistry(scene.game).get('tutorialActive')) {
-      const wHit = scene.walls.find(w => w.tileX === tx && w.tileY === ty);
-      if (wHit) {
-        scene.sell.startSellTimer(wHit);
-        return;
-      }
+    const tile = { x: tx, y: ty };
+    if (p.wasTouch) {
+      if (!this.sellWallAt(tile)) this.placeWalls([tile]);
+    } else if ('button' in p.event && p.event.button === 0) {
+      this.cancelWallDraft();
+      const draft = { lastTile: tile, moved: p.event.shiftKey, tiles: new Map() };
+      this.wallDraft = draft;
+      if (!p.event.shiftKey) this.paintWallTiles(draft, [tile]);
     }
-    // Tutorial caps placements at 3 walls.
-    if (getRegistry(scene.game).get('tutorialActive') && scene.walls.length >= 3) return;
-    if (gridGet(scene.grid, tx, ty) !== 0) return;
-    if (scene.player.money < CFG.wall.cost) return;
-    const pt = scene.pathing.worldToTile(scene.player.x, scene.player.y);
-    // Check placing this wall won't reduce reachable spawn directions below minimum
-    const beforeReach = scene.pathing.countReachableDirections(pt.x, pt.y);
+  }
+
+  private moveWallDraft(p: Phaser.Input.Pointer) {
+    const draft = this.wallDraft;
+    if (!draft || p.wasTouch) return;
+    if (!p.leftButtonDown()) {
+      this.cancelWallDraft();
+      return;
+    }
+    this.extendWallDraft(draft, p);
+  }
+
+  private extendWallDraft(draft: WallDraft, p: Phaser.Input.Pointer) {
+    const tile = this.scene.pathing.worldToTile(p.worldX, p.worldY);
+    const last = draft.lastTile;
+    if (!p.event.shiftKey && tile.x === last.x && tile.y === last.y) return;
+    draft.moved = true;
+    draft.lastTile = tile;
+    if (p.event.shiftKey) {
+      for (const cell of [last, ...wallStroke(last, tile)]) {
+        const key = gridKey(cell.x, cell.y);
+        draft.tiles.get(key)?.ghost.destroy();
+        draft.tiles.delete(key);
+      }
+      this.showBuildError('');
+    } else {
+      this.paintWallTiles(draft, wallStroke(last, tile));
+    }
+  }
+
+  private finishWallDraft(p: Phaser.Input.Pointer) {
+    const draft = this.wallDraft;
+    if (!draft || p.wasTouch || !('button' in p.event) || p.event.button !== 0) return;
+    if (this.scene.endState.gameOver) {
+      this.cancelWallDraft();
+      return;
+    }
+    this.extendWallDraft(draft, p);
+    const tiles = Array.from(draft.tiles.values(), ({ tile }) => tile);
+    this.cancelWallDraft();
+    if (!draft.moved && !p.event.shiftKey && this.sellWallAt(draft.lastTile)) return;
+    this.placeWalls(tiles);
+  }
+
+  cancelWallDraft() {
+    if (!this.wallDraft) return;
+    for (const { ghost } of this.wallDraft.tiles.values()) ghost.destroy();
+    this.wallDraft = undefined;
+    this.showBuildError('');
+  }
+
+  private paintWallTiles({ tiles }: WallDraft, candidates: Iterable<Tile>) {
+    const scene = this.scene;
+    const limit = this.wallPlacementLimit();
+    const pending = Array.from(candidates).filter(({ x, y }) => !tiles.has(gridKey(x, y)));
+    if (!pending.length) return;
+
+    const temporaryWalls: Tile[] = [];
+    const markTemporaryWall = (tile: Tile) => {
+      gridSet(scene.grid, tile.x, tile.y, 1);
+      temporaryWalls.push(tile);
+    };
+    let error = '';
+    try {
+      for (const { tile } of tiles.values()) {
+        if (gridGet(scene.grid, tile.x, tile.y) === 0) markTemporaryWall(tile);
+      }
+      const playerTile = scene.pathing.worldToTile(scene.player.x, scene.player.y);
+      const minReach = this.minimumWallReach(playerTile);
+      for (const tile of pending) {
+        const { x, y } = tile;
+        if (!this.inBuildRange(x, y)) { error = 'Out of range'; continue; }
+        if (gridGet(scene.grid, x, y) !== 0 || this.occupied(x, y)) { error = 'Blocked'; continue; }
+        if (tiles.size >= limit) {
+          error = (tiles.size + 1) * CFG.wall.cost > scene.player.money ? 'Not enough gold' : '';
+          break;
+        }
+        if (!this.wallPreservesPaths(x, y, playerTile, minReach)) { error = 'Blocks path'; continue; }
+        markTemporaryWall(tile);
+        const ghost = scene.add.sprite((x + 0.5) * CFG.tile, (y + 0.5) * CFG.tile, wallTextureKey())
+          .setDepth(800).setScale(0.5).setAlpha(0.55).setTint(0x88ff88);
+        tiles.set(gridKey(x, y), { tile, ghost });
+        error = '';
+      }
+    } finally {
+      for (const { x, y } of temporaryWalls) gridSet(scene.grid, x, y, 0);
+    }
+    this.showBuildError(error);
+  }
+
+  private sellWallAt({ x, y }: Tile): boolean {
+    const scene = this.scene;
+    if (getRegistry(scene.game).get('tutorialActive')) return false;
+    const wall = scene.walls.find(w => w.tileX === x && w.tileY === y);
+    if (!wall) return false;
+    scene.sell.startSellTimer(wall);
+    return true;
+  }
+
+  private wallPlacementLimit(): number {
+    const scene = this.scene;
+    const affordable = Math.floor(scene.player.money / CFG.wall.cost);
+    return getRegistry(scene.game).get('tutorialActive') ? Math.min(affordable, 3 - scene.walls.length) : affordable;
+  }
+
+  private minimumWallReach(playerTile: Tile): number {
+    return Math.min(this.scene.pathing.countReachableDirections(playerTile.x, playerTile.y), 2);
+  }
+
+  private wallPreservesPaths(tx: number, ty: number, playerTile: Tile, minReach: number): boolean {
+    const scene = this.scene;
     gridSet(scene.grid, tx, ty, 1);
-    const afterReach = scene.pathing.countReachableDirections(pt.x, pt.y);
-    gridSet(scene.grid, tx, ty, 0);
-    if (afterReach < Math.min(beforeReach, 2)) return;
-    scene.player.money -= CFG.wall.cost;
-    scene.runStats.coinsSpent += CFG.wall.cost;
-    scene.runStats.wallsBuilt++;
-    const w = new Wall(scene, tx, ty);
-    scene.walls.push(w);
-    scene.wallGroup.add(w);
-    gridSet(scene.grid, tx, ty, 1);
-    scene.pathing.syncWallTile(tx, ty, true);
-    scene.sell.updateWallNeighbors(tx, ty);
+    try {
+      return scene.pathing.countReachableDirections(playerTile.x, playerTile.y) >= minReach;
+    } finally {
+      gridSet(scene.grid, tx, ty, 0);
+    }
+  }
+
+  private placeWalls(tiles: Tile[]) {
+    const scene = this.scene;
+    const limit = this.wallPlacementLimit();
+    if (!tiles.length || limit <= 0) return;
+    const playerTile = scene.pathing.worldToTile(scene.player.x, scene.player.y);
+    const minReach = this.minimumWallReach(playerTile);
+    let placed = 0;
+    for (const { x, y } of tiles) {
+      if (placed >= limit) break;
+      if (!this.inBuildRange(x, y)) continue;
+      if (gridGet(scene.grid, x, y) !== 0 || this.occupied(x, y) || !this.wallPreservesPaths(x, y, playerTile, minReach)) continue;
+      const wall = new Wall(scene, x, y);
+      scene.walls.push(wall);
+      scene.wallGroup.add(wall);
+      gridSet(scene.grid, x, y, 1);
+      scene.pathing.syncWallTile(x, y, true);
+      scene.sell.updateWallNeighbors(x, y);
+      placed++;
+    }
+    if (!placed) return;
+    scene.player.money -= placed * CFG.wall.cost;
+    scene.runStats.coinsSpent += placed * CFG.wall.cost;
+    scene.runStats.wallsBuilt += placed;
     scene.gridVersion++; scene._wallCheckCache.clear(); scene.pathing.rebuildGapBlockers();
     scene.hud.pushHud();
     SFX.play('wallPlace');
-    if (getRegistry(scene.game).get('tutorialActive')) getEvents(scene.game.events).emit('tutorial-wall-placed');
+    if (getRegistry(scene.game).get('tutorialActive')) {
+      for (let i = 0; i < placed; i++) getEvents(scene.game.events).emit('tutorial-wall-placed');
+    }
   }
 
   /**
@@ -242,6 +448,21 @@ export class BuildSystem {
   updateGhost() {
     const scene = this.scene;
     if (scene.buildState.kind === 'none') return;
+    this.rangeCircle.setPosition(scene.player.x, scene.player.y);
+    if (this.wallDraft) {
+      if (scene.input.mousePointer.leftButtonDown()) {
+        const pointer = scene.input.mousePointer;
+        const tile = scene.pathing.worldToTile(pointer.worldX, pointer.worldY);
+        const outOfRange = !this.inBuildRange(tile.x, tile.y);
+        scene.ghost.setPosition((tile.x + 0.5) * CFG.tile, (tile.y + 0.5) * CFG.tile)
+          .setVisible(outOfRange).setTint(0xff8888);
+        scene.deleteIcon.setVisible(false);
+        if (outOfRange) this.showBuildError('Out of range');
+        else if (this.lastBuildErr === 'Out of range') this.showBuildError('');
+        return;
+      }
+      this.cancelWallDraft();
+    }
     const p = scene.input.activePointer;
     // Don't snap the ghost onto the joystick when the player's thumb is on
     // the stick — keep it at its last position until they tap elsewhere.
@@ -265,7 +486,8 @@ export class BuildSystem {
       const towerCost = CFG.tower.kinds[scene.buildState.towerKind].cost;
       const canAffordTower = scene.player.money >= towerCost;
       const canPlace = this.canPlaceTower(ox, oy);
-      if (!canAffordTower) buildErr = 'Not enough gold';
+      if (!this.inBuildRange(ox, oy, s)) buildErr = 'Out of range';
+      else if (!canAffordTower) buildErr = 'Not enough gold';
       else if (!canPlace) buildErr = 'Blocked';
       scene.ghost.setTint(canPlace && canAffordTower ? 0x88ff88 : 0xff8888);
     } else {
@@ -301,8 +523,9 @@ export class BuildSystem {
           scene._lastWallCheckPlayerTile = ptKey;
           scene._wallCheckCache.clear();
         }
-        let valid = gridGet(scene.grid, tx, ty) === 0;
-        let tileBlocked = !valid;
+        const inRange = this.inBuildRange(tx, ty);
+        const tileBlocked = gridGet(scene.grid, tx, ty) !== 0 || this.occupied(tx, ty);
+        let valid = inRange && !tileBlocked;
         if (valid) {
           // Per-tile cache — cleared on player move and on any grid
           // change. Sweeping the cursor over already-hovered tiles is
@@ -320,11 +543,7 @@ export class BuildSystem {
               this._beforeReachKey = beforeKey;
               this._beforeReach = scene.pathing.countReachableDirections(pt.x, pt.y);
             }
-            const beforeReach = this._beforeReach;
-            gridSet(scene.grid, tx, ty, 1);
-            const afterReach = scene.pathing.countReachableDirections(pt.x, pt.y);
-            gridSet(scene.grid, tx, ty, 0);
-            valid = afterReach >= Math.min(beforeReach, 2);
+            valid = this.wallPreservesPaths(tx, ty, pt, Math.min(this._beforeReach, 2));
             scene._wallCheckCache.set(cacheKey, valid);
           }
         }
@@ -336,16 +555,20 @@ export class BuildSystem {
         // The "Not enough gold" toast still shows since it isn't tied to
         // cursor location.
         const suppressPlacementToast = !!getRegistry(scene.game).get('isMobile');
-        if (!canAffordWall) buildErr = 'Not enough gold';
+        if (!inRange) buildErr = 'Out of range';
+        else if (!canAffordWall) buildErr = 'Not enough gold';
         else if (tileBlocked && !suppressPlacementToast) buildErr = 'Blocked';
         else if (!valid && !suppressPlacementToast) buildErr = 'Blocks path';
         scene.ghost.setTint(valid && canAffordWall ? 0x88ff88 : 0xff8888);
       }
     }
-    if (buildErr !== this.lastBuildErr) {
-      this.lastBuildErr = buildErr;
-      getEvents(scene.game.events).emit('build-error', buildErr);
-    }
+    this.showBuildError(buildErr);
+  }
+
+  private showBuildError(message: string) {
+    if (message === this.lastBuildErr) return;
+    this.lastBuildErr = message;
+    getEvents(this.scene.game.events).emit('build-error', message);
   }
 
   redrawGridOverlay() {

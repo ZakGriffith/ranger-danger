@@ -1,3 +1,13 @@
+import { GroundNavigationSystem } from '../systems/GroundNavigationSystem';
+import { FissuresTerrainSystem } from '../systems/FissuresTerrainSystem';
+import { SandDunesSystem } from '../systems/SandDunesSystem';
+import { DesertTempleSystem } from '../systems/DesertTempleSystem';
+import { QuicksandSystem } from '../systems/QuicksandSystem';
+import { DesertTerrainSystem } from '../systems/DesertTerrainSystem';
+import { DesertCombatSystem } from '../systems/DesertCombatSystem';
+import { DesertEncounterSystem } from '../systems/DesertEncounterSystem';
+import { CastleSystem } from '../systems/CastleSystem';
+import { CastleNavigationSystem } from '../systems/CastleNavigationSystem';
 import Phaser from 'phaser';
 import { getRegistry } from '../core/registry';
 import { getEvents } from '../core/events';
@@ -11,6 +21,7 @@ import { Projectile } from '../entities/Projectile';
 import { Coin } from '../entities/Coin';
 import { Boss } from '../entities/Boss';
 import { createSparseGrid, gridGet, gridSet, SparseGrid } from '../systems/Pathfinding';
+import { generateRiverNet, RiverNet } from '../assets/art/riverGeometry';
 import { CoinSystem } from '../systems/CoinSystem';
 import { PathingSystem } from '../systems/PathingSystem';
 import { DepthSortSystem } from '../systems/DepthSortSystem';
@@ -20,6 +31,7 @@ import { TowerPanelSystem } from '../systems/TowerPanelSystem';
 import { BuildSystem } from '../systems/BuildSystem';
 import { SellSystem } from '../systems/SellSystem';
 import { CombatSystem } from '../systems/CombatSystem';
+import { PlayerCombatSystem } from '../systems/PlayerCombatSystem';
 import { EnemyDeathSystem } from '../systems/EnemyDeathSystem';
 import { ToadPoisonSystem } from '../systems/ToadPoisonSystem';
 import { InfectedBlobSystem } from '../systems/InfectedBlobSystem';
@@ -34,18 +46,10 @@ import { RunStats } from '../state/RunStats';
 import { PlayerUpgradeState } from '../state/PlayerUpgradeState';
 import { SFX } from '../audio/sfx';
 import { generateAllArt, registerAnimations } from '../assets/generateArt';
-import { playerFrameBob } from '../assets/art/player';
+import { wallTextureKey } from '../assets/art/fieldstone';
 import { Difficulty, Biome, LEVELS } from '../levels';
 import { computeViewport, viewportWorldSize } from '../viewport';
 
-// Tower-base sprites used by generateAllArt() in create(). Kept out of
-// BootScene so they don't block PLAY → level-select.
-import towerBaseImg from '../assets/sprites/tower_base.png';
-import arrowBase1Img from '../assets/sprites/arrow_base_1.png';
-import arrowBase2Img from '../assets/sprites/arrow_base_2.png';
-import cannonBaseImg from '../assets/sprites/cannon_base.png';
-import cannonBase1Img from '../assets/sprites/cannon_base_1.png';
-import cannonBase2Img from '../assets/sprites/cannon_base_2.png';
 import {
   loadSpriteOverrides,
   applySpriteOverrides,
@@ -150,7 +154,6 @@ export class GameScene extends Phaser.Scene {
   private _onUiResume?: () => void;
   private menuPaused = false;
   nextRunnerPack = 0;
-  playerStoppedAt = 0;
   ghost!: Phaser.GameObjects.Sprite;
   deleteIcon!: Phaser.GameObjects.Graphics;
   gridOverlay!: Phaser.GameObjects.Graphics;
@@ -230,18 +233,9 @@ export class GameScene extends Phaser.Scene {
   levelWaveCount = CFG.spawn.waveCount;
   boulders: { sprite: Phaser.GameObjects.Sprite; shadow: Phaser.GameObjects.Sprite; sx: number; sy: number; tx: number; ty: number; totalDist: number; speed: number; dmg: number; splashRadius: number; born: number }[] = [];
   webs: { x: number; y: number; sprite: Phaser.GameObjects.Sprite; expireAt: number }[] = [];
-  gasClouds: { x: number; y: number; sprites: Phaser.GameObjects.Arc[]; expireAt: number; dmgCd: number }[] = [];
-  birdPoops: { sprite: Phaser.GameObjects.Image; expireAt: number; dmgCd: number }[] = [];
+  gasClouds: { x: number; y: number; sprites: (Phaser.GameObjects.Arc | Phaser.GameObjects.Sprite)[]; expireAt: number; dmgCd: number }[] = [];
   treeSprites: Phaser.GameObjects.GameObject[] = [];
   treeChunksGenerated = new Set<string>();
-  // Castle-only floor-spike obstacles. Same chunk-level deterministic
-  // generator as trees, but spikes block enemy pathing while letting the
-  // player walk through (with a slow + DOT applied in updatePlayer).
-  spikeSprites: Phaser.GameObjects.GameObject[] = [];
-  spikeChunksGenerated = new Set<string>();
-  /** Real-time timestamp the player can next take spike damage. Throttled
-   *  so a brief stumble onto a spike doesn't melt the HP bar. */
-  private nextSpikeDmgAt = 0;
   cactusSprites: Phaser.GameObjects.GameObject[] = [];
   cactusChunksGenerated = new Set<string>();
   quicksandSprites: Phaser.GameObjects.GameObject[] = [];
@@ -250,12 +244,13 @@ export class GameScene extends Phaser.Scene {
   templeBlockSprites: Phaser.GameObjects.GameObject[] = [];
   templeChunksGenerated = new Set<string>();
   nextCactusDmgAt = 0;
-  quicksandEnteredAt = 0;
-  nextQuicksandDmgAt = 0;
   riverChunksGenerated = new Set<string>();
-  riverSquiggles: { sprite: Phaser.GameObjects.Image; age: number; life: number; dx: number; dy: number }[] = [];
+  riverSquiggles: { sprite: Phaser.GameObjects.Image; kind: number; age: number; life: number; dx: number; dy: number; speed: number; phase: number; lane: number }[] = [];
+  riverViewSamples: { list: number[]; at: number; cx: number; cy: number } = { list: [], at: -1e9, cx: 0, cy: 0 };
   squiggleTimer = 0;
   treeSeed = 0;
+  /** The River biome's seeded layout (rivers, woods, bridges); null elsewhere. */
+  riverNet: RiverNet | null = null;
   sf = 1; // native resolution scale factor
   /** Effective spawn/chunk radius in tiles. Always grown to cover the
    *  current camera's visible-corner distance plus a margin so enemies
@@ -268,15 +263,6 @@ export class GameScene extends Phaser.Scene {
   _wallCheckCache = new Map<string, boolean>();
   _lastWallCheckPlayerTile = '';
   _warmupFrames = 0;
-
-  // Bow / nocked-arrow offsets relative to the player center, recomputed in
-  // updatePlayer and re-applied in POST_UPDATE so the bow tracks the player's
-  // post-physics-sync position (otherwise the body integrates in UPDATE,
-  // sprite syncs in POST_UPDATE, and the bow renders one frame behind).
-  _bowOffsetX = 10;
-  _bowOffsetY = 2;
-  _nockOffsetX = 25;
-  _nockOffsetY = 2;
 
   constructor() { super('Game'); }
 
@@ -300,7 +286,6 @@ export class GameScene extends Phaser.Scene {
     this.menuPaused = false;
     this.buildState.reset();
     this.nextRunnerPack = 0;
-    this.playerStoppedAt = 0;
     this.spawnTimer = 0;
     this.spawnInterval = CFG.spawn.initialInterval;
     this.rampTimer = 0;
@@ -327,12 +312,8 @@ export class GameScene extends Phaser.Scene {
     this.boulders = [];
     this.webs = [];
     this.gasClouds = [];
-    this.birdPoops = [];
     this.treeSprites = [];
     this.treeChunksGenerated = new Set();
-    this.spikeSprites = [];
-    this.spikeChunksGenerated = new Set();
-    this.nextSpikeDmgAt = 0;
     this.cactusSprites = [];
     this.cactusChunksGenerated = new Set();
     for (const key of this.quicksandTextureKeys) {
@@ -344,12 +325,11 @@ export class GameScene extends Phaser.Scene {
     this.templeBlockSprites = [];
     this.templeChunksGenerated = new Set();
     this.nextCactusDmgAt = 0;
-    this.quicksandEnteredAt = 0;
-    this.nextQuicksandDmgAt = 0;
     this.riverChunksGenerated = new Set();
     this.riverSquiggles = [];
     this.squiggleTimer = 0;
     this.treeSeed = Math.floor(Math.random() * 2147483647) || 1;
+    this.riverNet = this.biome === 'river' ? generateRiverNet(this.treeSeed) : null;
     // (EndSystem owns dying/winDelayUntil/winCollectedAt — fresh instance
     // each create() means no carry-over across level transitions.)
     this.bossState.castlePhase = 0;
@@ -399,18 +379,6 @@ export class GameScene extends Phaser.Scene {
   }
 
   preload() {
-    // Tower-base textures consumed by generateAllArt() during create().
-    // Loaded here (under "Generating world..." overlay) instead of in
-    // BootScene so PLAY → level-select isn't gated on them. Phaser's
-    // loader is idempotent on the texture key, so re-entering a level
-    // is a no-op.
-    if (!this.textures.exists('t_base_png')) this.load.image('t_base_png', towerBaseImg);
-    if (!this.textures.exists('t_base_1_png')) this.load.image('t_base_1_png', arrowBase1Img);
-    if (!this.textures.exists('t_base_2_png')) this.load.image('t_base_2_png', arrowBase2Img);
-    if (!this.textures.exists('c_base_png')) this.load.image('c_base_png', cannonBaseImg);
-    if (!this.textures.exists('c_base_1_png')) this.load.image('c_base_1_png', cannonBase1Img);
-    if (!this.textures.exists('c_base_2_png')) this.load.image('c_base_2_png', cannonBase2Img);
-
     // Biome-aware sprite loading: campaign runs only load PNG sheets for
     // characters that can spawn in the chosen biome. Endless mode rotates
     // through all biomes, so it falls back to loading everything.
@@ -454,11 +422,22 @@ export class GameScene extends Phaser.Scene {
     this.pathing = new PathingSystem(this);
     this.depthSort = new DepthSortSystem(this);
     this.chunkSystem = new ChunkSystem(this);
+    this.castle = new CastleSystem(this);
+    this.groundNavigation = new GroundNavigationSystem(this);
+    this.castleNavigation = new CastleNavigationSystem(this);
+    this.desertTerrain = new DesertTerrainSystem(this);
+    this.quicksand = new QuicksandSystem(this);
+    this.fissures = new FissuresTerrainSystem(this);
+    this.sandDunes = new SandDunesSystem(this);
+    this.desertTemple = new DesertTempleSystem(this);
+    this.desertCombat = new DesertCombatSystem(this);
+    this.desertEncounters = new DesertEncounterSystem(this);
     this.hud = new HudSystem(this);
     this.towerSelect = new TowerPanelSystem(this);
     this.build = new BuildSystem(this);
     this.sell = new SellSystem(this);
     this.combat = new CombatSystem(this);
+    this.playerCombat = new PlayerCombatSystem(this);
     this.enemyDeaths = new EnemyDeathSystem(this);
     this.toadPoison = new ToadPoisonSystem(this);
     this.infectedBlobs = new InfectedBlobSystem(this);
@@ -573,19 +552,10 @@ export class GameScene extends Phaser.Scene {
         this.chunkSystem.placeTreesInChunk(cx, cy);
       });
     }
-    // Castle gets floor spikes — same deterministic chunk generator.
-    if (this.biome === 'castle') {
-      this.generatedChunks.forEach(key => {
-        const [cx, cy] = key.split(',').map(Number);
-        this.chunkSystem.placeSpikesInChunk(cx, cy);
-      });
-    }
     if (this.biome === 'desert') {
       this.generatedChunks.forEach(key => {
         const [cx, cy] = key.split(',').map(Number);
-        this.chunkSystem.placeCactusInChunk(cx, cy);
-        if (this.levelId === 7) this.chunkSystem.placeQuicksandInChunk(cx, cy);
-        if (this.levelId === 8) this.chunkSystem.placeTempleBlocksInChunk(cx, cy);
+        this.chunkSystem.placeDesertTerrainInChunk(cx, cy);
       });
     }
 
@@ -596,6 +566,8 @@ export class GameScene extends Phaser.Scene {
     this.physics.add.collider(this.player, this.gapBlockers);
     this.physics.add.collider(this.enemies, this.wallGroup, (e, w) => this.enemyBoss.enemyHitsWall(e as Enemy, w as Wall), (_e, _w) => !((_e as Enemy).flying));
     this.physics.add.collider(this.enemies, this.towerGroup, (e, t) => this.enemyBoss.enemyHitsTower(e as Enemy, t as Tower), (_e, _t) => !((_e as Enemy).flying));
+    this.physics.add.collider(this.enemies, this.gapBlockers, undefined, (e) => !((e as Enemy).flying));
+    this.physics.add.collider(this.enemies, this.castle.trapBlockers, undefined, (e) => !((e as Enemy).flying));
     // Big-body enemies (currently just golems) push each other apart so their
     // sprites don't overlap. Add more kinds to the filter to extend.
     this.physics.add.collider(this.enemies, this.enemies, undefined, (a, b) => (a as Enemy).kind === 'golem' && (b as Enemy).kind === 'golem');
@@ -642,11 +614,11 @@ export class GameScene extends Phaser.Scene {
     this.input.keyboard!.on('keydown-B', () => {
       if (this.buildState.kind !== 'none') this.build.setBuild('none');
     });
-    this.input.on('pointerdown', (p: Phaser.Input.Pointer) => this.build.handleClick(p));
+    this.build.bindInput();
     this.input.mouse!.disableContextMenu();
 
     // build ghost
-    this.ghost = this.add.sprite(0, 0, 'wall').setAlpha(0.5).setDepth(800).setVisible(false).setOrigin(0.5).setScale(0.5);
+    this.ghost = this.add.sprite(0, 0, wallTextureKey()).setAlpha(0.5).setDepth(800).setVisible(false).setOrigin(0.5).setScale(0.5);
 
     // Red X overlay shown in wall build mode when the cursor is on an
     // existing wall — hint that clicking will start the sell countdown.
@@ -799,8 +771,6 @@ export class GameScene extends Phaser.Scene {
     this.physics.pause();
     this._warmupFrames = 0;
 
-    this.events.on(Phaser.Scenes.Events.POST_UPDATE, this._syncBowToPlayer);
-
     // Debug pre-built maze. Parses the ASCII grid in DEBUG.preBuiltMaze and
     // places a wall at every '#'. '@' marks the player's tile (defaults to
     // grid center if not specified). Empty string skips this entirely.
@@ -925,11 +895,22 @@ export class GameScene extends Phaser.Scene {
   pathing!: PathingSystem;
   depthSort!: DepthSortSystem;
   chunkSystem!: ChunkSystem;
+  castle!: CastleSystem;
+  groundNavigation!: GroundNavigationSystem;
+  castleNavigation!: CastleNavigationSystem;
+  desertTerrain!: DesertTerrainSystem;
+  fissures!: FissuresTerrainSystem;
+  sandDunes!: SandDunesSystem;
+  desertTemple!: DesertTempleSystem;
+  quicksand!: QuicksandSystem;
+  desertCombat!: DesertCombatSystem;
+  desertEncounters!: DesertEncounterSystem;
   hud!: HudSystem;
   towerSelect!: TowerPanelSystem;
   build!: BuildSystem;
   sell!: SellSystem;
   combat!: CombatSystem;
+  playerCombat!: PlayerCombatSystem;
   enemyDeaths!: EnemyDeathSystem;
   toadPoison!: ToadPoisonSystem;
   infectedBlobs!: InfectedBlobSystem;
@@ -948,6 +929,7 @@ export class GameScene extends Phaser.Scene {
 
   private pauseForMenu() {
     if (this.endState.gameOver || this.menuPaused) return;
+    this.build.cancelWallDraft();
     this.menuPaused = true;
     this.physics.pause();
     this.tweens.pauseAll();
@@ -1000,7 +982,9 @@ export class GameScene extends Phaser.Scene {
     this.chunkSystem.processChunkQueue(4);
 
     // River squiggle animation
-    if (this.biome === 'river') this.chunkSystem.updateRiverSquiggles(delta);
+    if (this.biome === 'river') this.chunkSystem.updateRiverFlow(delta);
+    if (this.biome === 'desert' && this.levelId === 6) this.fissures.update(delta);
+    if (this.biome === 'desert' && this.levelId === 7) this.sandDunes.update(delta);
 
     // Redraw grid overlay around the camera if building
     if (this.buildState.kind !== 'none') this.build.redrawGridOverlay();
@@ -1017,6 +1001,11 @@ export class GameScene extends Phaser.Scene {
     // While dying, keep the world alive for the death animation but skip player input
     if (this.endState.dying) return;
 
+    if (this.biome === 'castle') this.castle.update(time);
+    if (this.biome === 'desert' && this.levelId === 8) this.desertTemple.update(vd);
+    if (this.endState.dying) return;
+    this.quicksand.update(vd);
+    if (this.endState.dying) return;
     this.updatePlayer(time, vd);
     this.combat.updateTowers(time);
     this.toadPoison.update(vd);
@@ -1024,10 +1013,11 @@ export class GameScene extends Phaser.Scene {
     this.infectedBlobs.update(vd);
     if (this.endState.dying) return;
     this.enemyBoss.updateEnemies(time, vd);
+    this.desertCombat.update(time, vd);
+    this.desertEncounters.update();
     if (this.biome === 'desert') this.updateDesertEnemyHazards(time);
     this.enemyBoss.updateBoss(time);
     this.enemyBoss.updateGasClouds(time);
-    this.enemyBoss.updateBirdPoops(time);
     this.combat.updateProjectiles(time);
     this.enemyBoss.updateEnemyDarts();
     this.enemyBoss.updateBoulders(time);
@@ -1057,23 +1047,6 @@ export class GameScene extends Phaser.Scene {
       if (!e.active || e.dying || e.flying) continue;
       const tx = Math.floor(e.x / CFG.tile);
       const ty = Math.floor(e.y / CFG.tile);
-      const tile = gridGet(this.grid, tx, ty);
-      if (tile === 8 && e.body) {
-        const body = e.body as Phaser.Physics.Arcade.Body;
-        body.velocity.x *= CFG.desert.quicksandSlowFactor;
-        body.velocity.y *= CFG.desert.quicksandSlowFactor;
-        const ee = e as any;
-        if (ee._quicksandEnteredAt === undefined) ee._quicksandEnteredAt = time;
-        if (time - ee._quicksandEnteredAt >= CFG.desert.quicksandDelay && time >= (ee._quicksandDmgAt ?? 0)) {
-          ee._quicksandDmgAt = time + CFG.desert.quicksandDmgRate;
-          e.hurt(CFG.desert.quicksandDmg);
-          this.recordEnvironmentEnemyKill(e);
-        }
-      } else {
-        const ee = e as any;
-        ee._quicksandEnteredAt = undefined;
-        ee._quicksandDmgAt = 0;
-      }
       let touchingCactus = false;
       for (let dy = -1; dy <= 1 && !touchingCactus; dy++) {
         for (let dx = -1; dx <= 1 && !touchingCactus; dx++) {
@@ -1094,7 +1067,7 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
-  updatePlayer(time: number, _delta: number) {
+  updatePlayer(time: number, delta: number) {
     // Physics-paused covers tutorial step prompts and the upgrade panel.
     // Returning here freezes facing, animation, and the auto-fire loop so
     // the world feels actually paused rather than just no-movement.
@@ -1120,24 +1093,8 @@ export class GameScene extends Phaser.Scene {
       vy += jy / jmag;
     }
 
-    // Castle floor spikes — when the player's tile is a spike (grid value
-    // 6), halve their move speed and tick contact damage every 500ms.
     const playerTx = Math.floor(this.player.x / CFG.tile);
     const playerTy = Math.floor(this.player.y / CFG.tile);
-    const playerTile = gridGet(this.grid, playerTx, playerTy);
-    const onSpike = playerTile === 6;
-    if (onSpike) {
-      if (time >= this.nextSpikeDmgAt) {
-        this.nextSpikeDmgAt = time + 500;
-        this.player.hurt(5, this);
-        this.hud.pushHud();
-        if (this.player.hp <= 0) this.end.lose();
-      }
-    } else {
-      // Reset cooldown the moment they step off — re-entering should bite
-      // immediately, not wait for a stale timer.
-      this.nextSpikeDmgAt = 0;
-    }
 
     let touchingCactus = false;
     if (this.biome === 'desert') {
@@ -1161,33 +1118,15 @@ export class GameScene extends Phaser.Scene {
       }
     }
 
-    const onQuicksand = playerTile === 8;
-    if (onQuicksand) {
-      if (this.quicksandEnteredAt === 0) this.quicksandEnteredAt = time;
-      if (time - this.quicksandEnteredAt >= CFG.desert.quicksandDelay && time >= this.nextQuicksandDmgAt) {
-        this.nextQuicksandDmgAt = time + CFG.desert.quicksandDmgRate;
-        this.player.hurt(CFG.desert.quicksandDmg, this);
-        this.hud.pushHud();
-        if (this.player.hp <= 0) this.end.lose();
-      }
-    } else {
-      this.quicksandEnteredAt = 0;
-      this.nextQuicksandDmgAt = 0;
-    }
-    const speedMult = (onSpike ? 0.5 : 1) * (onQuicksand ? CFG.desert.quicksandSlowFactor : 1);
-
     const moving = vx !== 0 || vy !== 0;
     if (moving) {
       const len = Math.hypot(vx, vy);
       vx /= len; vy /= len;
-      const runMult = this.playerUpgrades.multiplier('runSpeed');
-      this.player.setVelocity(vx * CFG.player.speed * speedMult * runMult, vy * CFG.player.speed * speedMult * runMult);
-      if (vx !== 0) this.player.facingRight = vx > 0;
+      const runMult = this.playerUpgrades.multiplier('runSpeed') * this.quicksand.state.speedMultiplier;
+      this.player.setVelocity(vx * CFG.player.speed * runMult, vy * CFG.player.speed * runMult);
     } else {
       this.player.setVelocity(0, 0);
     }
-    // Facing + body animation are resolved below, after the aim target is
-    // known — the stance (up/down/backpedal) depends on the aim direction.
 
     // Tutorial leash: keep tower visible on screen
     if (getRegistry(this.game).get('tutorialActive') && this.towers.length > 0) {
@@ -1210,127 +1149,13 @@ export class GameScene extends Phaser.Scene {
       }
     }
 
-    // Bow follows player with offset based on aim direction
-    const bow = this.player.bow;
-    const nock = this.player.nockedArrow;
-
-    // The body textures bake in a ±1px breathing/run bob — read it off the
-    // current frame so the bow/arms ride the torso instead of floating at a
-    // fixed height while the body moves under them.
-    const bowBob = playerFrameBob(this.player.anims.currentFrame?.textureKey ?? '');
-
-    // Find most threatening enemy — prioritizes shortest path distance, not euclidean
-    const target = this.combat.findMostThreateningEnemy(this.player.x, this.player.y, CFG.player.range * this.playerUpgrades.multiplier('atkRange'));
-
-    // Vertical aim stance + backpedal, resolved once the target is known
-    let aimPose: 'level' | 'up' | 'down' = 'level';
-    let backpedal = false;
-
-    if (target) {
-      // Aim bow at target
-      const aimAngle = Math.atan2(target.y - this.player.y, target.x - this.player.x);
-      bow.setRotation(aimAngle);
-      bow.setFlipY(Math.abs(aimAngle) > Math.PI / 2);
-
-      // Stance: tilt the body when shooting steeply up or down. Aiming up
-      // means shooting away from the camera, so the bow renders behind the
-      // body (DepthSortSystem reads bowBehind).
-      const vert = Math.sin(aimAngle); // negative = aiming up-screen
-      aimPose = vert < -0.45 ? 'up' : vert > 0.45 ? 'down' : 'level';
-      this.player.bowBehind = vert < -0.3;
-
-      // Push bow outward from body center along the aim direction
-      // More offset when aiming horizontally, less when vertical
-      const horizFactor = Math.abs(Math.cos(aimAngle)); // 1 at sides, 0 at top/bottom
-      const offset = 6 + horizFactor * 5; // 6px minimum, up to 11px at the sides
-      // Anchor at shoulder height when aiming up, hip height when aiming down
-      const bowAnchorY = aimPose === 'up' ? 0 : aimPose === 'down' ? 4 : 2;
-      this._bowOffsetX = Math.cos(aimAngle) * offset;
-      this._bowOffsetY = bowAnchorY + bowBob + Math.sin(aimAngle) * offset;
-      bow.setPosition(this.player.x + this._bowOffsetX, this.player.y + this._bowOffsetY);
-
-      // Body faces the target; if horizontal movement opposes the facing,
-      // the ranger backpedals (run cycle played in reverse) so he keeps
-      // aiming at an enemy behind him while retreating.
-      this.player.facingRight = target.x >= this.player.x;
-      backpedal = moving && vx !== 0 && (vx > 0) !== this.player.facingRight;
-
-      // Fire rate: half speed while moving, full speed after standing still for 400ms
-      if (moving) {
-        this.playerStoppedAt = 0;
-      } else if (this.playerStoppedAt === 0) {
-        this.playerStoppedAt = time;
-      }
-      const stoodLongEnough = !moving && this.playerStoppedAt > 0 && (time - this.playerStoppedAt) >= 400;
-      const rate = (stoodLongEnough ? CFG.player.fireRate : CFG.player.fireRate * 2) / this.playerUpgrades.multiplier('atkSpeed');
-      if (time > this.player.lastShot + rate) {
-        this.player.lastShot = time;
-        SFX.play('arrowShoot');
-        bow.play('bow-shoot', true);
-        nock.setVisible(false);
-        bow.once('animationcomplete-bow-shoot', () => {
-          bow.play('bow-idle');
-          nock.setVisible(true);
-        });
-        // Lead the target
-        let aimX = target.x, aimY = target.y;
-        if (target.body) {
-          const dist = Math.hypot(target.x - this.player.x, target.y - this.player.y) || 1;
-          const travelTime = dist / CFG.player.projectileSpeed;
-          const tb = target.body as Phaser.Physics.Arcade.Body;
-          aimX = target.x + tb.velocity.x * travelTime;
-          aimY = target.y + tb.velocity.y * travelTime;
-        }
-        // Spawn the projectile at the nocked-arrow position so it emanates from the bow
-        const spawnX = bow.x + Math.cos(bow.rotation) * 15;
-        const spawnY = bow.y + Math.sin(bow.rotation) * 15;
-        this.combat.spawnProjectile(spawnX, spawnY, aimX, aimY, CFG.player.projectileSpeed, CFG.player.damage * this.playerUpgrades.multiplier('atkPower'), 0, 0.5, 0, target);
-      }
-    } else {
-      // No target — bow points in the direction the player faces, held out to the side
-      const idleDir = this.player.facingRight ? 1 : -1;
-      bow.setRotation(this.player.facingRight ? 0 : Math.PI);
-      bow.setFlipY(!this.player.facingRight);
-      this._bowOffsetX = idleDir * 10;
-      this._bowOffsetY = 2 + bowBob;
-      bow.setPosition(this.player.x + this._bowOffsetX, this.player.y + this._bowOffsetY);
-      this.player.bowBehind = false;
-    }
-
-    // Body animation: pose-variant idle/run; backpedal plays the run cycle
-    // in reverse so the legs read as retreating while the torso keeps
-    // facing the target.
-    this.player.setFlipX(!this.player.facingRight);
-    const animKey = (moving ? 'player-move' : 'player-idle') + (aimPose === 'level' ? '' : `-${aimPose}`);
-    if (this.player.anims.currentAnim?.key !== animKey || this.player.anims.inReverse !== backpedal) {
-      if (backpedal) this.player.playReverse(animKey);
-      else this.player.play(animKey);
-    }
-
-    // Nocked arrow rides with the bow — fletching tip sits on the bowstring.
-    // Offset = (bowstring_x - bow_origin_x) + (arrow_center_x - arrow_back_x) = 1 + 14 = 15 world px.
-    this._nockOffsetX = this._bowOffsetX + Math.cos(bow.rotation) * 15;
-    this._nockOffsetY = this._bowOffsetY + Math.sin(bow.rotation) * 15;
-    nock.setPosition(this.player.x + this._nockOffsetX, this.player.y + this._nockOffsetY);
-    nock.setRotation(bow.rotation);
+    this.playerCombat.update(time, delta, vx, vy);
   }
-
-  /** Re-apply bow + nock positions after arcade physics has synced the player
-   *  sprite from its body in POST_UPDATE. Otherwise the bow renders at the
-   *  pre-sync (last frame) player position and visibly lags during movement. */
-  private _syncBowToPlayer = () => {
-    const p = this.player;
-    if (!p || !p.bow) return;
-    p.bow.setPosition(p.x + this._bowOffsetX, p.y + this._bowOffsetY);
-    p.nockedArrow.setPosition(p.x + this._nockOffsetX, p.y + this._nockOffsetY);
-  };
-
-
-
-
 
   shutdown() {
     this.enemyDeaths.destroy();
+    this.desertCombat.destroy();
+    this.desertEncounters.destroy();
     this.toadPoison.destroy();
     this.infectedBlobs.destroy();
     SFX.stopBgm();
@@ -1345,6 +1170,5 @@ export class GameScene extends Phaser.Scene {
     this._onUiPause = undefined;
     this._onUiResume = undefined;
     this.menuPaused = false;
-    this.events.off(Phaser.Scenes.Events.POST_UPDATE, this._syncBowToPlayer);
   }
 }

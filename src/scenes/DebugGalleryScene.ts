@@ -1,13 +1,31 @@
 import Phaser from 'phaser';
 import { CFG } from '../config';
 import { generateAllArt, registerAnimations } from '../assets/generateArt';
-import { CANNON_PIVOT_Y } from '../assets/art/cannon';
-import towerBaseImg from '../assets/sprites/tower_base.png';
-import arrowBase1Img from '../assets/sprites/arrow_base_1.png';
-import arrowBase2Img from '../assets/sprites/arrow_base_2.png';
-import cannonBaseImg from '../assets/sprites/cannon_base.png';
-import cannonBase1Img from '../assets/sprites/cannon_base_1.png';
-import cannonBase2Img from '../assets/sprites/cannon_base_2.png';
+import { COIN_TEXTURE, coinFrame } from '../assets/art/coins';
+import { WALL_ART_SCALE, WALL_TEXTURE_SIZE, wallTextureKey } from '../assets/art/fieldstone';
+import { MEADOW_ENEMY_ART } from '../assets/art/meadowEnemies/textures';
+import { MEADOW_RAM_ART } from '../assets/art/meadowRam';
+import { FOREST_BEAR_ART } from '../assets/art/forestEnemies/bear';
+import { registerForestAnimations } from '../assets/art/forestEnemies/textures';
+import { registerInfectedAnimations } from '../assets/art/infectedEnemies/textures';
+import { BLOB_SPRITE_SCALE } from '../assets/art/infectedBlob';
+import { registerDesertEnemyAnimations } from '../assets/art/desertEnemies';
+import { registerCastleEnemyAnimations } from '../assets/art/castleEnemies/textures';
+import { registerRiverEnemyAnimations, RIVER_FLIER_ART } from '../assets/art/riverEnemies/textures';
+import { registerGaleclawAnimations } from '../assets/art/riverEnemies/griffin';
+import { FOREST_WENDIGO_ART } from '../assets/art/forestEnemies/wendigo';
+import { ARROW_TOWER_PROJECTILE_TEXTURE, createArrowTowerArcher } from '../assets/art/arrowTower/rig';
+import { CANNON_TOWER_GALLERY_KEYS, generateCannonTowerGalleryTextures } from '../assets/art/cannonTower/gallery';
+import { createCannonTowerGun } from '../assets/art/cannonTower/rig';
+import { CANNON_TOWER_BASE_SCALE, CANNON_TOWER_PLATFORM_Y, CANNON_TOWER_PROJECTILE_TEXTURE } from '../assets/art/cannonTower/textures';
+import {
+  registerRangerGalleryArt,
+  RANGER_GALLERY_ANIMS,
+  RANGER_GALLERY_IDLE_FRAME,
+  RANGER_SCALE,
+  RANGER_TEXTURE_FEET,
+  RANGER_TEXTURE_HEIGHT,
+} from '../assets/art/ranger/textures';
 import {
   loadTreeOverrides,
   TREE_CLUSTER_CONFIG,
@@ -33,22 +51,36 @@ const MUTED = '#7f93b3';
 const ACCENT = '#4ad96a';
 const WARN = '#ffd36a';
 
+const RANGER_ENTRY: SpriteDebugEntry = {
+  folder: 'player',
+  texPrefix: 'ranger',
+  kind: 'player',
+  anims: RANGER_GALLERY_ANIMS,
+};
+
 const ENTITY_PROC_SCALES: Record<string, number> = {
+  boss_meadow: CFG.bossScale,
+  boss_forest: CFG.bossScale,
+  boss_infected: CFG.bossScale,
+  boss_river: CFG.bossScale,
   basic: 0.5,
   heavy: 0.5,
-  snake: 0.5,
+  snake: MEADOW_ENEMY_ART.snake.spriteScale,
   rat: 0.45,
-  deer: 0.55,
-  wolf: 0.45,
-  bear: 0.55,
-  spider: 0.45,
-  infected_basic: 0.5,
-  infected_heavy: 0.5,
+  castle_rat: 0.45,
+  deer: MEADOW_ENEMY_ART.deer.spriteScale,
+  wolf: 0.54,
+  bear: FOREST_BEAR_ART.spriteScale,
+  spider: 0.40,
+  infected_basic: BLOB_SPRITE_SCALE,
+  infected_runner: 0.425,
+  infected_heavy: 0.6,
   toad: 0.55,
-  crow: 0.5,
-  bat: 0.5,
-  dragonfly: 0.45,
-  mosquito: 0.45,
+  crow: RIVER_FLIER_ART.crow.scale,
+  river_bat: RIVER_FLIER_ART.bat.scale,
+  bat: 0.45,
+  dragonfly: RIVER_FLIER_ART.dragonfly.scale,
+  mosquito: RIVER_FLIER_ART.mosquito.scale,
   skeleton: 0.5,
   warlock: 0.5,
   golem: 0.55,
@@ -79,26 +111,30 @@ type GalleryCard = {
 type StaticDebugGroup = {
   title: string;
   subtitle: string;
-  textures: { key: string; label: string; frame?: number }[];
+  textures: { key: string; label: string; frame?: number | string }[];
 };
 
 const STATIC_GROUPS: StaticDebugGroup[] = [
   {
-    title: 'towers',
-    subtitle: 'tower art',
+    title: 'cannon towers',
+    subtitle: 'upgrade levels',
+    textures: CANNON_TOWER_GALLERY_KEYS.map((key, tier) => ({ key, label: `level ${tier + 1}` })),
+  },
+  {
+    title: 'arrow towers',
+    subtitle: 'tower bases',
     textures: [
-      { key: 't_base', label: 'arrow base' },
-      { key: 'ta0_idle_0', label: 'archer' },
-      { key: 'c_base', label: 'cannon base' },
-      { key: 'c_top', label: 'cannon', frame: 0 },
+      { key: 't_base', label: 'level 1' },
+      { key: 't_base_1', label: 'level 2' },
+      { key: 't_base_2', label: 'level 3' },
     ],
   },
   {
     title: 'projectiles',
     subtitle: 'combat art',
     textures: [
-      { key: 'arrow_0', label: 'arrow' },
-      { key: 'cball_0', label: 'cannonball' },
+      { key: ARROW_TOWER_PROJECTILE_TEXTURE, label: 'tower arrow' },
+      { key: CANNON_TOWER_PROJECTILE_TEXTURE, label: 'cannonball' },
       { key: 'boulder_0', label: 'boulder' },
       { key: 'dfball_0', label: 'dragon fire' },
     ],
@@ -107,7 +143,7 @@ const STATIC_GROUPS: StaticDebugGroup[] = [
     title: 'effects',
     subtitle: 'fx art',
     textures: [
-      { key: 'coin_0', label: 'coin' },
+      { key: COIN_TEXTURE, frame: coinFrame('gold', 0), label: 'coin' },
       { key: 'fx_hit_0', label: 'hit' },
       { key: 'fx_death_0', label: 'death' },
       { key: 'dfexpl_0', label: 'explosion' },
@@ -117,10 +153,12 @@ const STATIC_GROUPS: StaticDebugGroup[] = [
     title: 'terrain',
     subtitle: 'world props',
     textures: [
-      { key: 'wall_15', label: 'wall' },
+      { key: wallTextureKey(), label: 'wall' },
       { key: 'tree_cluster_0', label: 'trees' },
       { key: 'infected_plant_0', label: 'plants' },
-      { key: 'castle_spikes_0', label: 'spikes' },
+      { key: 'castle_wall_0_0', label: 'castle wall' },
+      { key: 'castle_tomb_0', label: 'tomb' },
+      { key: 'castle_trap_active', label: 'spikes' },
     ],
   },
   {
@@ -178,12 +216,6 @@ export class DebugGalleryScene extends Phaser.Scene {
   constructor() { super('DebugGallery'); }
 
   preload() {
-    if (!this.textures.exists('t_base_png')) this.load.image('t_base_png', towerBaseImg);
-    if (!this.textures.exists('t_base_1_png')) this.load.image('t_base_1_png', arrowBase1Img);
-    if (!this.textures.exists('t_base_2_png')) this.load.image('t_base_2_png', arrowBase2Img);
-    if (!this.textures.exists('c_base_png')) this.load.image('c_base_png', cannonBaseImg);
-    if (!this.textures.exists('c_base_1_png')) this.load.image('c_base_1_png', cannonBase1Img);
-    if (!this.textures.exists('c_base_2_png')) this.load.image('c_base_2_png', cannonBase2Img);
     loadTreeOverrides(this);
     loadInfectedPlantOverrides(this);
     loadSpriteOverrides(this, null);
@@ -193,6 +225,14 @@ export class DebugGalleryScene extends Phaser.Scene {
     this.resizeDebugCanvas();
     generateAllArt(this);
     registerAnimations(this);
+    generateCannonTowerGalleryTextures(this);
+    registerForestAnimations(this);
+    registerInfectedAnimations(this);
+    registerCastleEnemyAnimations(this);
+    registerDesertEnemyAnimations(this);
+    registerRiverEnemyAnimations(this);
+    registerGaleclawAnimations(this);
+    registerRangerGalleryArt(this);
     applySpriteOverrides(this);
     reregisterSpriteOverrideAnimations(this);
 
@@ -215,7 +255,7 @@ export class DebugGalleryScene extends Phaser.Scene {
     this.sandbox = this.add.container(0, this.headerH).setDepth(16).setVisible(false);
 
     this.buildCards();
-    this.selectEntry(getSpriteDebugCatalog()[0] ?? null);
+    this.selectEntry(RANGER_ENTRY);
     this.rebuildSandbox();
     this.setMode(initialDebugTab());
     this.updateScroll(0);
@@ -282,7 +322,7 @@ export class DebugGalleryScene extends Phaser.Scene {
   }
 
   private buildCards() {
-    const entries = getSpriteDebugCatalog();
+    const entries = [RANGER_ENTRY, ...getSpriteDebugCatalog()];
     const W = this.layoutW;
     const cardW = 284;
     const cardH = 116;
@@ -694,10 +734,10 @@ export class DebugGalleryScene extends Phaser.Scene {
     const treeKey = TREE_CLUSTER_CONFIG.pngKey(0) ?? 'tree_cluster_0';
     const plantKey = INFECTED_PLANT_CLUSTER_CONFIG.pngKey(0) ?? 'infected_plant_0';
     const items = [
-      { label: 'player', key: 'p_idle_0', anim: 'player-idle', scale: 0.5 },
-      { label: entry.folder, key: this.firstTextureFor(animKey), anim: animKey, selected: true },
+      { label: 'player', key: RANGER_GALLERY_IDLE_FRAME, anim: RANGER_GALLERY_ANIMS[0].animKey, scale: RANGER_SCALE, ranger: true },
+      { label: entry.folder, key: this.firstTextureFor(animKey), anim: animKey, selected: true, ranger: entry.kind === 'player' },
       { label: 'arrow tower', key: 't_base', scale: 0.5 },
-      { label: 'cannon', key: 'c_base', scale: 0.5 },
+      { label: 'cannon', key: 'c_base', scale: CANNON_TOWER_BASE_SCALE },
       { label: 'tree', key: treeKey, scale: this.worldHeightScale(treeKey, TREE_CLUSTER_CONFIG.targetWorldHeight) },
       {
         label: 'plant',
@@ -708,7 +748,7 @@ export class DebugGalleryScene extends Phaser.Scene {
             * (INFECTED_PLANT_CLUSTER_CONFIG.variantScales?.[0] ?? 1),
         ),
       },
-      { label: 'wall', key: 'wall_15', scale: 0.5 },
+      { label: 'wall', key: wallTextureKey(), scale: WALL_ART_SCALE, originY: 0.5 + CFG.tile / (2 * WALL_TEXTURE_SIZE) },
     ];
     const step = w / items.length;
     const startX = x - w / 2 + step / 2;
@@ -724,7 +764,8 @@ export class DebugGalleryScene extends Phaser.Scene {
       const item = items[i];
       if (!this.textures.exists(item.key)) continue;
       const itemX = startX + step * i;
-      const sprite = this.add.sprite(itemX, baseY, item.key).setOrigin(0.5, 1);
+      const sprite = this.add.sprite(itemX, baseY, item.key)
+        .setOrigin(0.5, item.ranger ? RANGER_TEXTURE_FEET / RANGER_TEXTURE_HEIGHT : (item.originY ?? 1));
       if (item.anim && this.anims.exists(item.anim)) sprite.play(item.anim);
       if (item.selected) {
         this.sandboxLineupSprite = sprite;
@@ -749,13 +790,17 @@ export class DebugGalleryScene extends Phaser.Scene {
 
   private updateSandboxLineupScale() {
     if (!this.sandboxLineupSprite || !this.selected) return;
+    const { folder } = this.selected;
+    const artScale = folder === 'boss_meadow' ? MEADOW_RAM_ART.scale
+      : folder === 'boss_forest' ? FOREST_WENDIGO_ART.scale
+      : folder === 'snake' || folder === 'deer' ? MEADOW_ENEMY_ART[folder].scale : 1;
     const baseScale = this.selected.kind === 'player'
-      ? 0.5
-      : getEntityVisualScale(this, this.selected.folder, 'move', ENTITY_PROC_SCALES[this.selected.folder] ?? 0.5);
+      ? RANGER_SCALE
+      : getEntityVisualScale(this, folder, 'move', ENTITY_PROC_SCALES[folder] ?? 0.5, artScale);
     this.sandboxLineupSprite.setScale(baseScale * this.previewScale);
     this.sandboxLineupSprite.y = Math.max(
       this.sandboxLineupBaseY,
-      this.sandboxLineupTopY + this.sandboxLineupSprite.displayHeight,
+      this.sandboxLineupTopY + this.sandboxLineupSprite.displayOriginY * this.sandboxLineupSprite.scaleY,
     );
     this.sandboxLineupSprite.anims.timeScale = this.playbackSpeed;
     if (this.paused) this.sandboxLineupSprite.anims.pause();
@@ -770,18 +815,12 @@ export class DebugGalleryScene extends Phaser.Scene {
   }
 
   private addLineupTowerTop(x: number, baseY: number, baseH: number) {
-    const centerY = baseY - baseH / 2;
-    if (!this.textures.exists('ta0_idle_0')) return;
-    this.sandbox.add(this.add.sprite(x, centerY - 24, 'ta0_idle_0').setScale(0.5));
-    this.sandbox.add(this.add.sprite(x + 10, centerY - 22, 't_top0_0').setOrigin(0.25, 0.5).setScale(0.5));
+    this.sandbox.add(createArrowTowerArcher(this, x, baseY - baseH / 2));
   }
 
   private addLineupCannonTop(x: number, baseY: number, baseH: number) {
     const centerY = baseY - baseH / 2;
-    for (const key of ['c_mount', 'c_top']) {
-      if (!this.textures.exists(key)) continue;
-      this.sandbox.add(this.add.sprite(x, centerY + CANNON_PIVOT_Y, key, key === 'c_top' ? 0 : undefined).setScale(0.5));
-    }
+    this.sandbox.add(createCannonTowerGun(this, x, centerY + CANNON_TOWER_PLATFORM_Y));
   }
 
   private cycleAnim(dir: number) {

@@ -8,6 +8,17 @@ import {
   pxIdx, pxEq, scale2x, makeCanvas, mirrorX,
   rect, disc, ring, line, hexToRgb, add,
 } from './canvas';
+import { MEADOW_TILE_PX, drawMeadowChunk } from './groundMeadow';
+import { FOREST_TILE_PX, drawForestChunk } from './groundForest';
+import { INFECTED_TILE_PX, drawInfectedChunk } from './groundInfected';
+import { CASTLE_TILE_PX, drawCastleChunk } from './groundCastle';
+import { drawInfectedPlantCanvasHD } from './infectedPlants';
+import { drawTreeClusterCanvasHD } from './forestTrees';
+import { RIVER_TILE_PX, drawRiverChunk } from './groundRiver';
+import { createFissuresGroundCanvas } from './fissures/ground';
+import { createDunesGroundCanvas } from './sandDunes/ground';
+import { createTempleGroundCanvas } from './desertTemple/ground';
+import type { RiverNet } from './riverGeometry';
 
 // ==================================================================
 //  GROUND TILE (32x32) — noise speckle
@@ -337,273 +348,6 @@ function drawGroundRiver(tileX: number, tileY: number) {
   };
 }
 
-// Grasslands ground — gradient transitions between green shades like Bounty of One
-// Dark green → medium green → light green → yellow-green in large smooth zones
-function drawGroundWorld(tileX: number, tileY: number) {
-  return (put: Put) => {
-    // 4 grass shades from dark to light
-    const shades = [
-      [0x2a, 0x48, 0x26],
-      [0x32, 0x52, 0x2e],
-      [0x3c, 0x5e, 0x36],
-      [0x48, 0x6a, 0x3e],
-    ];
-    // Pre-compute hex strings for the 4 base shades
-    const shadeHex = shades.map(([r, g, b]) =>
-      '#' + r.toString(16).padStart(2, '0') + g.toString(16).padStart(2, '0') + b.toString(16).padStart(2, '0')
-    );
-    // Lerp helper for transition bands
-    const lerpCol = (a: number[], b: number[], t: number): string => {
-      const r = Math.round(a[0] + (b[0] - a[0]) * t);
-      const g = Math.round(a[1] + (b[1] - a[1]) * t);
-      const bl = Math.round(a[2] + (b[2] - a[2]) * t);
-      return '#' + r.toString(16).padStart(2, '0') + g.toString(16).padStart(2, '0') + bl.toString(16).padStart(2, '0');
-    };
-
-    // Per-tile RNG for small detail placement
-    let s = ((tileX * 73856093 + tileY * 19349669) >>> 0) % 2147483647;
-    const rnd = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
-
-    // Transition: fade-out, solid mid band, fade-in (each as fraction of shade range)
-    const fadeW = 0.06;  // fade from current shade to midpoint
-    const midW  = 0.03;  // thin solid band of the midpoint color
-    const totalW = fadeW + midW + fadeW; // full transition zone width
-
-    // Precompute noise at 1/4 resolution for performance
-    const sampleN = precomputeNoise(tileX, tileY, 8000, 1000, 400);
-
-    for (let py = 0; py < 32; py++) {
-      for (let px = 0; px < 32; px++) {
-        const n = sampleN(px, py);
-
-        // Continuous position within shade space (0..4 mapped to 4 shades)
-        const pos = Math.min(3.999, n * 4);
-        const idx = Math.floor(pos);
-        const frac = pos - idx; // 0..1 within this shade
-
-        // Two-layer transition at boundaries between shades
-        // Layout: [solid shade] [fade→mid] [solid mid] [fade→next] [solid next shade]
-        const bandStart = 1 - totalW;
-        if (idx < 3 && frac > bandStart) {
-          const mid = shades[idx].map((c, i) => Math.round((c + shades[idx + 1][i]) / 2));
-          const t = frac - bandStart; // 0..totalW
-          if (t < fadeW) {
-            // Fade from current shade toward midpoint
-            put(px, py, lerpCol(shades[idx], mid, t / fadeW));
-          } else if (t < fadeW + midW) {
-            // Thin solid midpoint band
-            put(px, py, lerpCol(mid, mid, 0)); // just mid color
-          } else {
-            // Fade from midpoint toward next shade
-            put(px, py, lerpCol(mid, shades[idx + 1], (t - fadeW - midW) / fadeW));
-          }
-        } else {
-          put(px, py, shadeHex[idx]);
-        }
-      }
-    }
-
-    // Scattered single flowers (0-2 per tile, ~15% of tiles)
-    const flowerCount = rnd() < 0.15 ? (rnd() < 0.5 ? 1 : 2) : 0;
-    const flowerColors = ['#e84060', '#e8d040', '#d070e0', '#70a0e8', '#e8a040'];
-    for (let i = 0; i < flowerCount; i++) {
-      const fx = 2 + Math.floor(rnd() * 28);
-      const fy = 2 + Math.floor(rnd() * 28);
-      const col = flowerColors[Math.floor(rnd() * flowerColors.length)];
-      put(fx, fy, col);
-      put(fx, fy + 1, '#1a3a18');
-    }
-
-    // Scattered single rock (0-1, ~10% of tiles)
-    if (rnd() < 0.1) {
-      const rx = 2 + Math.floor(rnd() * 28);
-      const ry = 2 + Math.floor(rnd() * 28);
-      put(rx, ry, '#7a8290');
-      put(rx + 1, ry, '#6a7280');
-      put(rx, ry + 1, '#5a6270');
-    }
-
-    // Rare grass tuft (~20% of tiles)
-    if (rnd() < 0.2) {
-      const tx = 3 + Math.floor(rnd() * 26);
-      const ty = 3 + Math.floor(rnd() * 26);
-      put(tx, ty, '#4a7a42');
-      put(tx + 1, ty, '#4a7a42');
-      put(tx, ty - 1, '#4a7a42');
-    }
-  };
-}
-
-// Castle ground — smooth flagstone and courtyard dirt with decorations
-function drawGroundCastle(tileX: number, tileY: number) {
-  return (put: Put) => {
-    let s = ((tileX * 73856093 + tileY * 19349669) >>> 0) % 2147483647;
-    const rnd = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
-
-    // Use noise to decide flagstone vs dirt zones
-    const sampleN = precomputeNoise(tileX, tileY, 5000, 3000, 600);
-
-    // Flagstone shades
-    const stoneShades = ['#4e5864', '#5a6270', '#525c68', '#636d7a'];
-    // Dirt shades
-    const dirtShades = ['#4a3a28', '#5a4a38', '#6a5a46', '#524232'];
-    // Mortar color
-    const mortar = '#3e4654';
-
-    // Per-pixel hash for dithering at transitions
-    const pxHash = (x: number, y: number) => {
-      let h = ((x * 374761393 + y * 668265263 + 1274126177) >>> 0);
-      h = ((h ^ (h >> 13)) * 1103515245 + 12345) >>> 0;
-      return (h & 0xffff) / 0xffff;
-    };
-    const transitionW = 0.06; // noise range over which we dither
-
-    for (let py = 0; py < 32; py++) {
-      for (let px = 0; px < 32; px++) {
-        const n = sampleN(px, py);
-        const worldPx = tileX * 32 + px;
-        const worldPy = tileY * 32 + py;
-
-        // Transition dithering: in the band around 0.45, randomly mix both textures
-        const threshold = 0.45;
-        let useStone: boolean;
-        if (n > threshold + transitionW) {
-          useStone = true;
-        } else if (n < threshold - transitionW) {
-          useStone = false;
-        } else {
-          // Dither zone: probability ramps from 0 to 1 across the band
-          const t = (n - (threshold - transitionW)) / (2 * transitionW);
-          useStone = pxHash(worldPx, worldPy) < t;
-        }
-
-        if (useStone) {
-          // Flagstone zone
-          // Grid pattern for stone slabs (16x16 slabs with offset rows)
-          const slabRow = Math.floor(worldPy / 16);
-          const slabOff = (slabRow % 2) * 8;
-          const localX = (worldPx + slabOff) % 16;
-          const localY = worldPy % 16;
-          // Mortar lines
-          if (localX === 0 || localY === 0) {
-            put(px, py, mortar);
-          } else {
-            // Shade variation per slab
-            const slabSeed = ((Math.floor((worldPx + slabOff) / 16) * 7919 + slabRow * 104729) >>> 0) % 4;
-            put(px, py, stoneShades[slabSeed]);
-          }
-        } else {
-          // Dirt zone
-          const di = Math.floor(rnd() * dirtShades.length);
-          put(px, py, dirtShades[di < dirtShades.length ? di : 0]);
-        }
-      }
-    }
-
-    // Subtle stone speckles in flagstone areas
-    for (let i = 0; i < 20; i++) {
-      const sx = Math.floor(rnd() * 32), sy = Math.floor(rnd() * 32);
-      const n = sampleN(sx, sy);
-      if (n > 0.45) put(sx, sy, rnd() > 0.5 ? '#6a747e' : '#4a5462');
-    }
-
-    // Pebbles in dirt areas
-    for (let i = 0; i < 8; i++) {
-      const sx = Math.floor(rnd() * 32), sy = Math.floor(rnd() * 32);
-      const n = sampleN(sx, sy);
-      if (n <= 0.45) put(sx, sy, '#7a7060');
-    }
-
-    // --- Decorations (deterministic per tile) ---
-
-    // Crack pattern (~12% of tiles)
-    if (rnd() < 0.12) {
-      const cx = 4 + Math.floor(rnd() * 24);
-      const cy = 4 + Math.floor(rnd() * 24);
-      const len = 4 + Math.floor(rnd() * 8);
-      const dx = rnd() > 0.5 ? 1 : 0;
-      const dy = rnd() > 0.5 ? 1 : (dx === 0 ? 1 : 0);
-      for (let i = 0; i < len; i++) {
-        put(cx + i * dx + Math.floor(rnd() * 2 - 0.5), cy + i * dy + Math.floor(rnd() * 2 - 0.5), '#3a4250');
-      }
-    }
-
-    // Scorch mark (~2% of tiles)
-    if (rnd() < 0.02) {
-      const sx = 8 + Math.floor(rnd() * 16);
-      const sy = 8 + Math.floor(rnd() * 16);
-      for (let dy = -3; dy <= 3; dy++) {
-        for (let dx = -3; dx <= 3; dx++) {
-          if (dx * dx + dy * dy <= 9) {
-            const px2 = sx + dx, py2 = sy + dy;
-            if (px2 >= 0 && px2 < 32 && py2 >= 0 && py2 < 32) {
-              put(px2, py2, dx * dx + dy * dy <= 4 ? '#1a1a22' : '#2a2a30');
-            }
-          }
-        }
-      }
-    }
-
-    // Moss patch (~10% of tiles)
-    if (rnd() < 0.10) {
-      const mx = 8 + Math.floor(rnd() * 16);
-      const my = 8 + Math.floor(rnd() * 16);
-      for (let i = 0; i < 8; i++) {
-        put(mx + Math.floor(rnd() * 6 - 3), my + Math.floor(rnd() * 6 - 3), rnd() > 0.5 ? '#2e4a2a' : '#3e5f38');
-      }
-    }
-
-    // Bones (~6% of tiles) — varied patterns
-    if (rnd() < 0.06) {
-      const bx = 6 + Math.floor(rnd() * 20);
-      const by = 8 + Math.floor(rnd() * 16);
-      const bone = '#c8c0b0';
-      const boneHi = '#d8d0c0';
-      const boneLo = '#a8a090';
-      const pattern = Math.floor(rnd() * 5);
-      if (pattern === 0) {
-        // Femur — diagonal with knobs
-        put(bx, by, boneHi); put(bx + 1, by, bone);
-        put(bx + 1, by + 1, bone); put(bx + 2, by + 1, bone);
-        put(bx + 2, by + 2, bone); put(bx + 3, by + 2, boneHi);
-        put(bx - 1, by, boneLo); put(bx + 4, by + 2, boneLo);
-      } else if (pattern === 1) {
-        // Skull fragment — small circle
-        put(bx, by, bone); put(bx + 1, by, boneHi); put(bx + 2, by, bone);
-        put(bx, by + 1, boneHi); put(bx + 1, by + 1, '#2a2228'); put(bx + 2, by + 1, boneHi);
-        put(bx, by + 2, boneLo); put(bx + 1, by + 2, boneLo); put(bx + 2, by + 2, boneLo);
-      } else if (pattern === 2) {
-        // Ribcage — curved lines
-        put(bx, by, bone); put(bx + 1, by - 1, bone); put(bx + 2, by - 1, boneHi); put(bx + 3, by, bone);
-        put(bx, by + 2, boneLo); put(bx + 1, by + 1, boneLo); put(bx + 2, by + 1, bone); put(bx + 3, by + 2, boneLo);
-      } else if (pattern === 3) {
-        // Crossed bones — X shape
-        put(bx, by, boneHi); put(bx + 3, by, boneHi);
-        put(bx + 1, by + 1, bone); put(bx + 2, by + 1, bone);
-        put(bx + 1, by + 2, bone); put(bx + 2, by + 2, bone);
-        put(bx, by + 3, boneLo); put(bx + 3, by + 3, boneLo);
-      } else {
-        // Scattered small bones — 2-3 fragments
-        put(bx, by, bone); put(bx + 1, by, boneHi);
-        put(bx + 3, by + 2, bone); put(bx + 4, by + 2, boneLo);
-        if (rnd() > 0.4) { put(bx + 1, by + 3, boneLo); put(bx + 2, by + 3, bone); }
-      }
-    }
-
-    // Fallen leaves (~10% of tiles)
-    if (rnd() < 0.10) {
-      const leafColors = ['#6a4a20', '#8a5a20', '#5a3a10', '#9a6a30'];
-      for (let i = 0; i < 3; i++) {
-        const lx = 4 + Math.floor(rnd() * 24);
-        const ly = 4 + Math.floor(rnd() * 24);
-        const col = leafColors[Math.floor(rnd() * leafColors.length)];
-        put(lx, ly, col);
-        put(lx + 1, ly, col);
-      }
-    }
-  };
-}
-
 function drawGroundDesert(tileX: number, tileY: number, levelId = 6) {
   return (put: Put) => {
     let s = ((tileX * 73856093 + tileY * 19349669 + levelId * 83492791) >>> 0) % 2147483647;
@@ -667,239 +411,6 @@ function drawGroundDesert(tileX: number, tileY: number, levelId = 6) {
       const ry = 2 + Math.floor(rnd() * 28);
       put(rx, ry, '#6d5942');
       if (rnd() < 0.6) put(rx + 1, ry, '#4f3f30');
-    }
-  };
-}
-
-function drawWorldFissures(ctx: CanvasRenderingContext2D, chunkX: number, chunkY: number, chunkSize: number, tileSize: number) {
-  const pxSize = chunkSize * tileSize;
-  const worldX0 = chunkX * chunkSize * tileSize;
-  const worldY0 = chunkY * chunkSize * tileSize;
-  const cellPx = tileSize * 1.48;
-  const rowPx = cellPx * 0.96;
-  const cellX0 = Math.floor(worldX0 / cellPx) - 1;
-  const cellX1 = Math.floor((worldX0 + pxSize) / cellPx) + 1;
-  const cellY0 = Math.floor(worldY0 / rowPx) - 1;
-  const cellY1 = Math.floor((worldY0 + pxSize) / rowPx) + 1;
-
-  const hash01 = (a: number, b: number, salt: number) => {
-    let h = ((a * 374761393 + b * 668265263 + salt * 2246822519) >>> 0);
-    h ^= h >>> 13;
-    h = Math.imul(h, 1274126177) >>> 0;
-    return (h & 0xffff) / 0xffff;
-  };
-
-  const crackPoint = (cx: number, cy: number) => ({
-    x: cx * cellPx + (hash01(cx, cy, 2001) - 0.5) * cellPx * 0.48,
-    y: cy * rowPx + (hash01(cx, cy, 3001) - 0.5) * rowPx * 0.48,
-  });
-
-  const strokePath = (pts: { x: number; y: number }[], width: number, color: string, alpha: number, close = false) => {
-    if (pts.length < 2) return;
-    ctx.save();
-    ctx.globalAlpha = alpha;
-    ctx.strokeStyle = color;
-    ctx.lineWidth = width;
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    ctx.beginPath();
-    ctx.moveTo(pts[0].x - worldX0, pts[0].y - worldY0);
-    for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x - worldX0, pts[i].y - worldY0);
-    if (close) ctx.closePath();
-    ctx.stroke();
-    ctx.restore();
-  };
-
-  const drawCrack = (from: { x: number; y: number }, to: { x: number; y: number }, seedA: number, seedB: number, salt: number) => {
-    const dx = to.x - from.x;
-    const dy = to.y - from.y;
-    const invLen = 1 / Math.max(1, Math.hypot(dx, dy));
-    const nx = -dy * invLen;
-    const ny = dx * invLen;
-    const pts = [from];
-    const segments = 2 + Math.floor(hash01(seedA, seedB, salt + 11) * 3);
-    for (let i = 1; i < segments; i++) {
-      const t = i / segments;
-      const wobble = (hash01(seedA + i * 17, seedB - i * 23, salt + 101) - 0.5) * cellPx * 0.18;
-      pts.push({
-        x: from.x + dx * t + nx * wobble,
-        y: from.y + dy * t + ny * wobble,
-      });
-    }
-    pts.push(to);
-    const strength = 0.7 + hash01(seedA, seedB, salt + 211) * 0.24;
-    strokePath(pts, 2.5, '#6d4a2b', 0.07 * strength);
-    strokePath(pts, 1.25, '#9a7044', 0.09 * strength);
-    strokePath(pts, 0.75, '#59402a', 0.1 * strength);
-  };
-
-  for (let cy = cellY0; cy <= cellY1 + 1; cy++) {
-    for (let cx = cellX0; cx <= cellX1 + 1; cx++) {
-      const p = crackPoint(cx, cy);
-      if (cx <= cellX1 && hash01(cx, cy, 7001) < 0.96) {
-        drawCrack(p, crackPoint(cx + 1, cy), cx, cy, 7001);
-      }
-      if (cy <= cellY1 && hash01(cx, cy, 8001) < 0.92) {
-        drawCrack(p, crackPoint(cx, cy + 1), cx, cy, 8001);
-      }
-      if (hash01(cx, cy, 10001) < 0.1) {
-        const target = crackPoint(cx + (hash01(cx, cy, 11001) < 0.5 ? -1 : 1), cy + 1);
-        drawCrack(p, {
-          x: p.x + (target.x - p.x) * 0.45,
-          y: p.y + (target.y - p.y) * 0.45,
-        }, cx, cy, 10001);
-      }
-    }
-  }
-}
-
-// Forest ground — darker greens with brown dirt patches, leaf litter, mushrooms, moss
-function drawGroundForest(tileX: number, tileY: number) {
-  return (put: Put) => {
-    // Forest green shades — tighter range so transitions are subtle
-    const greenHex = ['#2a4626', '#2e4c2c', '#324f30', '#365434'];
-
-    // Dirt shades — earthy browns
-    const dirtHex = ['#4a3828', '#3e2e20', '#32261a'];
-
-    let s = ((tileX * 73856093 + tileY * 19349669) >>> 0) % 2147483647;
-    const rnd = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
-
-    // Per-pixel hash for dithering — use two rounds to break diagonal patterns
-    const pxHash = (x: number, y: number) => {
-      let h = ((x * 374761393 + y * 668265263 + 1274126177) >>> 0);
-      h = ((h ^ (h >> 13)) * 1103515245 + 12345) >>> 0;
-      return (h & 0xffff) / 0xffff;
-    };
-
-    // Dither zone width (fraction of shade range where mixing occurs)
-    const ditherW = 0.06;
-
-    // Precompute both noise layers at 1/4 resolution
-    const sampleN = precomputeNoise(tileX, tileY, 8000, 1000, 400);
-    const sampleDirt = precomputeNoise(tileX, tileY, 5000, 2000, 300);
-
-    for (let py = 0; py < 32; py++) {
-      for (let px = 0; px < 32; px++) {
-        const wx = tileX * 32 + px;
-        const wy = tileY * 32 + py;
-
-        const n = sampleN(px, py);
-        const dirtN = sampleDirt(px, py);
-        const h = pxHash(wx, wy); // 0..1 random per pixel
-
-        // Jitter the dirt threshold per-pixel for ragged edges
-        const dirtThresh = 0.62 + (h - 0.5) * 0.03;
-
-        if (dirtN > dirtThresh) {
-          // Green-to-dirt edge dithering
-          const edgeDither = 0.025;
-          if (dirtN < dirtThresh + edgeDither) {
-            // Mix green and dirt pixels randomly at the border
-            const mixChance = (dirtN - dirtThresh) / edgeDither;
-            if (h > mixChance) {
-              // Green pixel
-              const gPos = Math.min(3.999, n * 4);
-              put(px, py, greenHex[Math.floor(gPos)]);
-            } else {
-              put(px, py, dirtHex[0]); // lightest dirt
-            }
-          } else {
-            // Inner dirt — dithered shade transitions
-            const inner = (dirtN - dirtThresh - edgeDither) / (1.0 - dirtThresh - edgeDither);
-            const dPos = Math.min(2.999, Math.max(0, inner * 3));
-            const dIdx = Math.floor(dPos);
-            const dFrac = dPos - dIdx;
-            // Dither near boundaries
-            if (dIdx < 2 && dFrac > (1 - ditherW) && h > (dFrac - (1 - ditherW)) / ditherW) {
-              put(px, py, dirtHex[dIdx]);
-            } else if (dIdx < 2 && dFrac > (1 - ditherW)) {
-              put(px, py, dirtHex[dIdx + 1]);
-            } else {
-              put(px, py, dirtHex[dIdx]);
-            }
-          }
-        } else {
-          // Green shades — dithered transitions
-          const gPos = Math.min(3.999, n * 4);
-          const gIdx = Math.floor(gPos);
-          const gFrac = gPos - gIdx;
-          // Dither near shade boundaries
-          if (gIdx < 3 && gFrac > (1 - ditherW) && h > (gFrac - (1 - ditherW)) / ditherW) {
-            put(px, py, greenHex[gIdx]);
-          } else if (gIdx < 3 && gFrac > (1 - ditherW)) {
-            put(px, py, greenHex[gIdx + 1]);
-          } else {
-            put(px, py, greenHex[gIdx]);
-          }
-        }
-      }
-    }
-
-    // Scattered leaf litter (~12% of tiles, 1-2 leaves)
-    if (rnd() < 0.12) {
-      const leafColors = ['#c07030', '#8a5020', '#b09040', '#a06828', '#7a4018'];
-      const count = 1 + Math.floor(rnd() * 2);
-      for (let i = 0; i < count; i++) {
-        const lx = 1 + Math.floor(rnd() * 30);
-        const ly = 1 + Math.floor(rnd() * 30);
-        put(lx, ly, leafColors[Math.floor(rnd() * leafColors.length)]);
-      }
-    }
-
-    // Scattered mushrooms (~2.5% of tiles)
-    if (rnd() < 0.025) {
-      const mx = 2 + Math.floor(rnd() * 28);
-      const my = 2 + Math.floor(rnd() * 28);
-      put(mx, my - 1, '#d04040');    // red cap
-      put(mx + 1, my - 1, '#b03030');
-      put(mx, my, '#e8e0d0');        // white stem
-    }
-
-    // Moss patches (~6% of tiles)
-    if (rnd() < 0.06) {
-      const mx = 3 + Math.floor(rnd() * 26);
-      const my = 3 + Math.floor(rnd() * 26);
-      put(mx, my, '#4a8a30');
-      put(mx + 1, my, '#3a7a28');
-      put(mx, my + 1, '#4a8a30');
-    }
-
-    // Rare rock (~4%) on any ground
-    if (rnd() < 0.04) {
-      const rx = 2 + Math.floor(rnd() * 28);
-      const ry = 2 + Math.floor(rnd() * 28);
-      put(rx, ry, '#5a6270');
-      put(rx + 1, ry, '#4a5260');
-      put(rx, ry + 1, '#3e4654');
-    }
-
-    // Small rocks/pebbles in dirt patches (~30% of tiles, placed only if in dirt)
-    if (rnd() < 0.30) {
-      const rockColors = ['#6a6260', '#5a5450', '#7a7068', '#4e4844'];
-      const count = 1 + Math.floor(rnd() * 3);
-      for (let i = 0; i < count; i++) {
-        const rx = 2 + Math.floor(rnd() * 28);
-        const ry = 2 + Math.floor(rnd() * 28);
-        // Only place if this pixel is in a dirt region
-        const wx = tileX * 32 + rx;
-        const wy = tileY * 32 + ry;
-        const dn = wnoise(wx + 5000, wy + 2000, 300);
-        if (dn > 0.68) {
-          const col = rockColors[Math.floor(rnd() * rockColors.length)];
-          put(rx, ry, col);
-          if (rnd() > 0.5) put(rx + 1, ry, col); // sometimes 2px wide
-        }
-      }
-    }
-
-    // Rare grass tuft (~8%)
-    if (rnd() < 0.08) {
-      const tx = 3 + Math.floor(rnd() * 26);
-      const ty = 3 + Math.floor(rnd() * 26);
-      put(tx, ty, '#2a5a20');
-      put(tx + 1, ty, '#2a5a20');
-      put(tx, ty - 1, '#3a6a28');
     }
   };
 }
@@ -1198,256 +709,16 @@ export function drawTempleBlockCanvas(variantIdx: number): HTMLCanvasElement {
   return canvas;
 }
 
-// Draw a WC2-style conifer tree cluster — triangular tiered pine trees packed tightly
+// Forest tree cluster — HD "Layered Pine" conifers (forestTrees.ts). The
+// canvas is at 64 px per tile; ChunkSystem shows it at half scale.
 export function drawTreeClusterCanvas(patternIdx: number): HTMLCanvasElement {
-  const pattern = TREE_PATTERNS[patternIdx];
-  const T = 32; // tile size in pixels (world space)
-  // Large padding — trees are much taller than a single tile
-  const pad = 40;
-  const cw = pattern.w * T + pad * 2;
-  const ch = pattern.h * T + pad * 2;
-
-  const canvas = document.createElement('canvas');
-  canvas.width = cw;
-  canvas.height = ch;
-  const ctx = canvas.getContext('2d')!;
-  ctx.imageSmoothingEnabled = false;
-
-  // Seeded RNG per pattern
-  let seed = (patternIdx * 73856093 + 54321) >>> 0;
-  const rnd = () => { seed = (seed * 16807 + 1) % 2147483647; return seed / 2147483647; };
-
-  // Place 2-3 trees per tile, tightly packed with jitter for dense clumps
-  type TreeDef = { cx: number; cy: number; h: number; baseW: number; shade: number };
-  const trees: TreeDef[] = [];
-
-  for (const t of pattern.tiles) {
-    const tileCx = t.dx * T + T / 2 + pad;
-    const tileCy = t.dy * T + T * 0.85 + pad;
-    const treesPerTile = 2 + (rnd() > 0.5 ? 1 : 0); // 2-3 trees per tile
-    for (let i = 0; i < treesPerTile; i++) {
-      const cx = tileCx + (rnd() - 0.5) * T * 0.7;
-      const cy = tileCy + (rnd() - 0.5) * T * 0.4;
-      const treeH = 48 + Math.floor(rnd() * 14); // much taller: 48-62px
-      trees.push({
-        cx, cy, h: treeH,
-        baseW: 26 + Math.floor(rnd() * 8), // wider: 26-34px
-        shade: Math.floor(rnd() * 3)
-      });
-    }
-  }
-
-  // Sort back-to-front (higher cy = closer to camera = drawn later)
-  trees.sort((a, b) => a.cy - b.cy);
-
-  // Color palettes — 3 shade variants
-  const palettes = [
-    { dark: '#0e2408', mid: '#1a3a12', light: '#28521e', highlight: '#38682c', bright: '#4a7e3a' },
-    { dark: '#102608', mid: '#1c3e14', light: '#2a5420', highlight: '#3a6a2e', bright: '#4c823c' },
-    { dark: '#0c2206', mid: '#183810', light: '#26501c', highlight: '#36642a', bright: '#488038' },
-  ];
-
-  for (const tree of trees) {
-    const p = palettes[tree.shade];
-    const { cx, cy, h, baseW } = tree;
-    const topY = cy - h;
-
-    // Trunk — short, visible below the lowest branches
-    const trunkW = 4;
-    const trunkH = 7;
-    ctx.fillStyle = '#2a1808';
-    ctx.fillRect(Math.floor(cx - trunkW / 2) - 1, Math.floor(cy - trunkH), trunkW + 2, trunkH + 1);
-    ctx.fillStyle = '#4a2e14';
-    ctx.fillRect(Math.floor(cx - trunkW / 2), Math.floor(cy - trunkH), trunkW, trunkH);
-
-    // 3 tiers of triangular branch layers, bottom to top
-    const tiers = 3;
-    for (let tier = 0; tier < tiers; tier++) {
-      const t0 = tier / tiers;
-      const t1 = (tier + 1) / tiers;
-      const tierBot = cy - h * t0 * 0.75 - 3;
-      const tierTop = cy - h * (t0 + (t1 - t0) * 0.85) - 3;
-      const tierMid = (tierBot + tierTop) / 2;
-      const tierW = baseW * (1 - t0 * 0.55);
-
-      // Dark shadow triangle (slightly offset)
-      ctx.fillStyle = p.dark;
-      ctx.beginPath();
-      ctx.moveTo(cx, tierTop - 1);
-      ctx.lineTo(cx - tierW / 2 - 1, tierBot + 1);
-      ctx.lineTo(cx + tierW / 2 + 1, tierBot + 1);
-      ctx.closePath();
-      ctx.fill();
-
-      // Main body triangle
-      ctx.fillStyle = p.mid;
-      ctx.beginPath();
-      ctx.moveTo(cx, tierTop);
-      ctx.lineTo(cx - tierW / 2, tierBot);
-      ctx.lineTo(cx + tierW / 2, tierBot);
-      ctx.closePath();
-      ctx.fill();
-
-      // Left-side highlight (light from top-left)
-      ctx.fillStyle = p.light;
-      ctx.beginPath();
-      ctx.moveTo(cx - 1, tierTop + 1);
-      ctx.lineTo(cx - tierW / 2 + 1, tierBot);
-      ctx.lineTo(cx - tierW * 0.15, tierBot);
-      ctx.lineTo(cx - 1, tierMid);
-      ctx.closePath();
-      ctx.fill();
-
-      // Bright highlight near top-left
-      ctx.fillStyle = p.highlight;
-      ctx.beginPath();
-      ctx.moveTo(cx - 1, tierTop + 2);
-      ctx.lineTo(cx - tierW * 0.3, tierMid + 1);
-      ctx.lineTo(cx - 1, tierMid - 1);
-      ctx.closePath();
-      ctx.fill();
-
-      // Branch edge detail — jagged pixels along edges
-      const steps = Math.floor(tierBot - tierTop);
-      for (let i = 0; i < steps; i += 2) {
-        const fy = tierTop + i;
-        const frac = i / steps;
-        const edgeW = tierW / 2 * frac;
-        if (rnd() > 0.3) {
-          const jx = cx - edgeW - 1 + rnd() * 2;
-          ctx.fillStyle = rnd() > 0.5 ? p.dark : p.mid;
-          ctx.fillRect(Math.floor(jx), Math.floor(fy), 1, 1);
-        }
-        if (rnd() > 0.3) {
-          const jx = cx + edgeW - 1 + rnd() * 2;
-          ctx.fillStyle = rnd() > 0.5 ? p.dark : p.mid;
-          ctx.fillRect(Math.floor(jx), Math.floor(fy), 1, 1);
-        }
-      }
-    }
-
-    // Pointed tip
-    ctx.fillStyle = p.bright;
-    ctx.fillRect(Math.floor(cx), Math.floor(topY - 2), 1, 3);
-    ctx.fillStyle = p.highlight;
-    ctx.fillRect(Math.floor(cx - 1), Math.floor(topY - 1), 1, 1);
-
-    // Scattered bright needle highlights
-    for (let i = 0; i < 10; i++) {
-      const hx = cx + (rnd() - 0.5) * baseW * 0.6;
-      const hy = cy - rnd() * h * 0.8 - 3;
-      ctx.fillStyle = rnd() > 0.5 ? p.bright : p.highlight;
-      ctx.fillRect(Math.floor(hx), Math.floor(hy), 1, 1);
-    }
-  }
-
-  return canvas;
+  return drawTreeClusterCanvasHD(TREE_PATTERNS[patternIdx], patternIdx);
 }
 
-// Draw infected plant cluster — bulbous, sickly purple/green growths
+// Infected plant cluster — HD "Faithful" pod stacks (infectedPlants.ts).
+// The canvas is at 64 px per tile; ChunkSystem shows it at half scale.
 export function drawInfectedPlantCanvas(patternIdx: number): HTMLCanvasElement {
-  const pattern = TREE_PATTERNS[patternIdx];
-  const T = 32;
-  const pad = 30;
-  const cw = pattern.w * T + pad * 2;
-  const ch = pattern.h * T + pad * 2;
-
-  const canvas = document.createElement('canvas');
-  canvas.width = cw;
-  canvas.height = ch;
-  const ctx = canvas.getContext('2d')!;
-  ctx.imageSmoothingEnabled = false;
-
-  let seed = (patternIdx * 48271 + 99991) >>> 0;
-  const rnd = () => { seed = (seed * 16807 + 1) % 2147483647; return seed / 2147483647; };
-
-  type PlantDef = { cx: number; cy: number; h: number; w: number; variant: number };
-  const plants: PlantDef[] = [];
-
-  for (const t of pattern.tiles) {
-    const tileCx = t.dx * T + T / 2 + pad;
-    const tileCy = t.dy * T + T * 0.85 + pad;
-    const plantsPerTile = 2 + (rnd() > 0.6 ? 1 : 0);
-    for (let i = 0; i < plantsPerTile; i++) {
-      plants.push({
-        cx: tileCx + (rnd() - 0.5) * T * 0.6,
-        cy: tileCy + (rnd() - 0.5) * T * 0.3,
-        h: 30 + Math.floor(rnd() * 20),
-        w: 18 + Math.floor(rnd() * 10),
-        variant: Math.floor(rnd() * 3)
-      });
-    }
-  }
-
-  plants.sort((a, b) => a.cy - b.cy);
-
-  const palettes = [
-    { stem: '#2a1040', dark: '#4a2070', mid: '#6a30a0', light: '#8a48c0', glow: '#50e070' },
-    { stem: '#1a2030', dark: '#2a4038', mid: '#3a6050', light: '#4a8068', glow: '#80ff90' },
-    { stem: '#2a1838', dark: '#5a2880', mid: '#7a38b0', light: '#9a50d0', glow: '#60e880' },
-  ];
-
-  for (const plant of plants) {
-    const p = palettes[plant.variant];
-    const { cx, cy, h, w } = plant;
-
-    // Thick stem
-    const stemW = 3 + Math.floor(rnd() * 2);
-    ctx.fillStyle = p.stem;
-    ctx.fillRect(Math.floor(cx - stemW / 2), Math.floor(cy - h * 0.4), stemW, Math.floor(h * 0.4));
-
-    // Bulbous infected growth — stacked ovals
-    const layers = 2 + Math.floor(rnd() * 2);
-    for (let l = 0; l < layers; l++) {
-      const ly = cy - h * 0.3 - l * h * 0.2;
-      const lw = w * (1 - l * 0.2) / 2;
-      const lh = h * 0.25;
-
-      // Dark outline
-      ctx.fillStyle = p.dark;
-      ctx.beginPath();
-      ctx.ellipse(cx, ly, lw + 1, lh / 2 + 1, 0, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Main body
-      ctx.fillStyle = p.mid;
-      ctx.beginPath();
-      ctx.ellipse(cx, ly, lw, lh / 2, 0, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Highlight
-      ctx.fillStyle = p.light;
-      ctx.beginPath();
-      ctx.ellipse(cx - lw * 0.2, ly - lh * 0.15, lw * 0.5, lh * 0.3, 0, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    // Glowing spore tips
-    const sporeCount = 3 + Math.floor(rnd() * 4);
-    for (let i = 0; i < sporeCount; i++) {
-      const sx = cx + (rnd() - 0.5) * w * 0.8;
-      const sy = cy - h * 0.5 - rnd() * h * 0.4;
-      ctx.fillStyle = p.glow;
-      ctx.fillRect(Math.floor(sx), Math.floor(sy), 2, 2);
-      // Subtle glow around spore
-      ctx.globalAlpha = 0.3;
-      ctx.fillRect(Math.floor(sx) - 1, Math.floor(sy) - 1, 4, 4);
-      ctx.globalAlpha = 1;
-    }
-
-    // Dripping tendrils from bottom
-    const tendrils = 2 + Math.floor(rnd() * 3);
-    for (let i = 0; i < tendrils; i++) {
-      const tx = cx + (rnd() - 0.5) * w * 0.5;
-      const tLen = 4 + Math.floor(rnd() * 8);
-      ctx.fillStyle = rnd() > 0.5 ? '#40c060' : '#6030a0';
-      for (let j = 0; j < tLen; j++) {
-        ctx.fillRect(Math.floor(tx + (rnd() - 0.5) * 2), Math.floor(cy + j), 1, 1);
-      }
-    }
-  }
-
-  return canvas;
+  return drawInfectedPlantCanvasHD(TREE_PATTERNS[patternIdx], patternIdx);
 }
 
 export function drawFoundation(put: Put) {
@@ -1519,12 +790,44 @@ export function drawFoundation(put: Put) {
     put(x, y, '#a08060');
   }
 }
-/** Create and register a ground chunk texture covering chunkSize×chunkSize tiles */
+/**
+ * Create and register a ground chunk texture covering chunkSize×chunkSize
+ * tiles. The texture is `tileSize` px per tile for the legacy biomes and
+ * MEADOW_TILE_PX for grasslands, so callers size the display from the
+ * chunk's world extent rather than the texture.
+ */
 export function createGroundChunk(scene: Phaser.Scene, chunkX: number, chunkY: number, chunkSize: number, tileSize: number, biome = 'grasslands'): string {
   const sceneLevelId = (scene as any).levelId ?? 1;
-  const terrainKey = biome === 'desert' ? `${biome}_${sceneLevelId}` : biome;
+  // the River's ground depends on the run's seeded network, so its textures carry the seed
+  const riverNet = (scene as any).riverNet as RiverNet | null | undefined;
+  const terrainKey = biome === 'desert' ? `${biome}_${sceneLevelId}` : biome === 'river' ? `river_${riverNet?.seed ?? 0}` : biome;
   const key = `gnd_chunk_${terrainKey}_${chunkX}_${chunkY}`;
   if (scene.textures.exists(key)) return key;
+  if (biome === 'desert' && (sceneLevelId === 6 || sceneLevelId === 7 || sceneLevelId === 8)) {
+    const extent = chunkSize * tileSize;
+    const paint = sceneLevelId === 6 ? createFissuresGroundCanvas : sceneLevelId === 7 ? createDunesGroundCanvas : createTempleGroundCanvas;
+    scene.textures.addCanvas(key, paint(chunkX * extent, chunkY * extent, extent))!
+      .setFilter(Phaser.Textures.FilterMode.LINEAR);
+    return key;
+  }
+  // HD biomes: 64 texture px per tile, drawn straight into an RGBA buffer
+  const hd = biome === 'grasslands' ? { tilePx: MEADOW_TILE_PX, draw: drawMeadowChunk }
+           : biome === 'forest' ? { tilePx: FOREST_TILE_PX, draw: drawForestChunk }
+           : biome === 'infected' ? { tilePx: INFECTED_TILE_PX, draw: drawInfectedChunk }
+           : biome === 'castle' ? { tilePx: CASTLE_TILE_PX, draw: drawCastleChunk }
+           : biome === 'river' && riverNet ? { tilePx: RIVER_TILE_PX, draw: (buf: Uint8ClampedArray, size: number, x0: number, y0: number) => drawRiverChunk(buf, size, x0, y0, riverNet) }
+           : null;
+  if (hd) {
+    const pxSize = chunkSize * hd.tilePx;
+    const canvas = document.createElement('canvas');
+    canvas.width = pxSize; canvas.height = pxSize;
+    const ctx = canvas.getContext('2d')!;
+    const imageData = ctx.createImageData(pxSize, pxSize);
+    hd.draw(imageData.data, pxSize, chunkX * pxSize, chunkY * pxSize);
+    ctx.putImageData(imageData, 0, 0);
+    scene.textures.addCanvas(key, canvas);
+    return key;
+  }
   const pxSize = chunkSize * tileSize; // e.g. 16 * 32 = 512
   const canvas = document.createElement('canvas');
   canvas.width = pxSize; canvas.height = pxSize;
@@ -1538,12 +841,9 @@ export function createGroundChunk(scene: Phaser.Scene, chunkX: number, chunkY: n
     for (let tx = 0; tx < chunkSize; tx++) {
       const worldTX = startTX + tx;
       const worldTY = startTY + ty;
-      const draw = biome === 'forest' ? drawGroundForest(worldTX, worldTY)
-                 : biome === 'infected' ? drawGroundInfected(worldTX, worldTY)
+      const draw = biome === 'infected' ? drawGroundInfected(worldTX, worldTY)
                  : biome === 'river' ? drawGroundRiver(worldTX, worldTY)
-                 : biome === 'castle' ? drawGroundCastle(worldTX, worldTY)
-                 : biome === 'desert' ? drawGroundDesert(worldTX, worldTY, sceneLevelId)
-                 : drawGroundWorld(worldTX, worldTY);
+                 : drawGroundDesert(worldTX, worldTY, sceneLevelId);
       const ox = tx * tileSize;
       const oy = ty * tileSize;
       const put: Put = (x, y, col) => {
@@ -1563,9 +863,6 @@ export function createGroundChunk(scene: Phaser.Scene, chunkX: number, chunkY: n
     }
   }
   ctx.putImageData(imageData, 0, 0);
-  if (biome === 'desert' && sceneLevelId === 6) {
-    drawWorldFissures(ctx, chunkX, chunkY, chunkSize, tileSize);
-  }
   if (scene.textures.exists(key)) scene.textures.remove(key);
   scene.textures.addCanvas(key, canvas);
   return key;

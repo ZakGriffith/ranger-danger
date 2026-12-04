@@ -2,10 +2,9 @@ import Phaser from 'phaser';
 import { Biome, Difficulty } from '../levels';
 import { measureOpaqueBounds } from '../entities/spriteBounds';
 import { CFG } from '../config';
-
-/** Folders whose sheets are needed in every level — Player is always rendered;
- *  endless mode loads everything else on top. */
-const UNIVERSAL_FOLDERS = ['player'];
+import { IRONCAP_SIZE } from './art/ironcap';
+import { RIVER_FLIER_SIZE, riverBatTexturePrefix } from './art/riverEnemies/textures';
+import { GALECLAW_CANVAS_SIZE } from './art/riverEnemies/griffin';
 
 /** Campaign-mode roster per biome. Endless ignores this and loads every
  *  folder. Keys in the inner arrays match the `folder` field in BUILTIN /
@@ -13,10 +12,10 @@ const UNIVERSAL_FOLDERS = ['player'];
 const CAMPAIGN_BIOME_FOLDERS: Record<Biome, string[]> = {
   grasslands: ['basic', 'heavy', 'snake', 'rat', 'deer', 'boss_meadow', 'boss_grasslands'],
   forest:     ['bear', 'spider', 'wolf', 'boss_forest'],
-  infected:   ['toad', 'infected_basic', 'infected_heavy', 'boss_infected'],
-  river:      ['crow', 'bat', 'dragonfly', 'mosquito', 'boss_river'],
-  castle:     ['skeleton', 'warlock', 'golem', 'shadow_imp', 'bat', 'rat', 'boss_castle_q', 'boss_castle_d'],
-  desert:     ['scorpion', 'boss_scorpion', 'scarab', 'sand_mite', 'cactus_hopper', 'dune_strider', 'sand_wraith', 'temple_guardian', 'sun_mote', 'boss_desert_burrower', 'boss_desert_scorpion', 'boss_desert_sandstorm', 'boss_desert_wraith', 'boss_desert_construct', 'boss_desert_sun_priest'],
+  infected:   ['toad', 'infected_basic', 'infected_heavy', 'infected_runner', 'boss_infected'],
+  river:      ['crow', 'river_bat', 'dragonfly', 'mosquito', 'boss_river'],
+  castle:     ['skeleton', 'warlock', 'golem', 'shadow_imp', 'bat', 'castle_rat', 'boss_castle_q', 'boss_castle_d'],
+  desert:     ['scorpion', 'boss_scorpion', 'scarab', 'sand_mite', 'cactus_hopper', 'dune_strider', 'sand_wraith', 'temple_guardian', 'sun_mote', 'dune_behemoth', 'ironback_scarab', 'ancient_cactus', 'boss_desert_burrower', 'boss_desert_scorpion', 'boss_desert_sandstorm', 'boss_desert_wraith', 'boss_desert_construct', 'boss_desert_sun_priest'],
   // Unimplemented biomes — fall back to loading everything if a future level
   // somehow routes here, so a missing entry doesn't ship as broken sprites.
   tundra:   [],
@@ -30,7 +29,7 @@ export function biomeFolderFilter(biome: Biome, difficulty: Difficulty): Set<str
   if (difficulty === 'endless') return null;
   const biomeFolders = CAMPAIGN_BIOME_FOLDERS[biome];
   if (!biomeFolders || biomeFolders.length === 0) return null;
-  return new Set([...UNIVERSAL_FOLDERS, ...biomeFolders]);
+  return new Set(biomeFolders);
 }
 
 // ============================================================================
@@ -38,7 +37,7 @@ export function biomeFolderFilter(biome: Biome, difficulty: Difficulty): Set<str
 // ============================================================================
 //
 // Drop a horizontal sprite sheet at src/assets/sprites/<name>/<anim>.png
-// where <name> is the enemy/character folder name (e.g. 'rat', 'wolf', 'player')
+// where <name> is the enemy/character folder name (e.g. 'rat' or 'wolf')
 // and <anim> is the animation suffix (move, atk, shoot, hit, die, birth).
 // Frames are auto-sliced from the sheet by assuming square frames.
 //
@@ -65,9 +64,9 @@ export function biomeFolderFilter(biome: Biome, difficulty: Difficulty): Set<str
 //
 // Names that work in OVERRIDES match the sprite-folder names: basic, heavy,
 // snake, rat, deer, wolf, bear, spider, infected_basic, infected_heavy, crow,
-// bat, dragonfly, mosquito, skeleton, warlock, golem, shadow_imp,
+// bat, river_bat, dragonfly, mosquito, skeleton, warlock, golem, shadow_imp,
 // toad, scorpion, boss_scorpion, scarab, sand_mite, cactus_hopper, dune_strider,
-// sand_wraith, temple_guardian, sun_mote, player, plus the bosses (boss_grasslands, boss_meadow,
+// sand_wraith, temple_guardian, sun_mote, plus the bosses (boss_grasslands, boss_meadow,
 // boss_infected, boss_forest, boss_river, boss_castle_q, boss_castle_d).
 // Bosses only need move.png + atk.png — hit flash and death pop are programmatic.
 //
@@ -99,15 +98,16 @@ const OVERRIDES: Record<string, CharacterOverrides> = {
   spider:  { pngScaleMultiplier: 1.2,  anims: { move: { fps: 18 } } },
   wolf:  { anims: { move: { fps: 24 } } },
   bear:  { pngScaleMultiplier: 2.4,  anims: { move: { fps: 18 }, atk: { fps: 24 } } },
-  golem:  { pngScaleMultiplier: 1.3, anims: { atk: { fps: 20 } } },
+  golem:  { pngScaleMultiplier: 1.3 * 64 / IRONCAP_SIZE, anims: { atk: { fps: 20 } } },
   crow:  { pngScaleMultiplier: 1.2,  anims: { move: { fps: 14 }, atk: { fps: 14 } }  },
   dragonfly:  { pngScaleMultiplier: 1.2,  anims: { move: { fps: 24 }, atk: { fps: 24 } }  },
   mosquito:  { pngScaleMultiplier: 1.1 },
   bat:  { pngScaleMultiplier: 1.2 },
+  river_bat:  { pngScaleMultiplier: 1.2 },
   shadow_imp:  { anims: { move: { fps: 18 } } },
   toad:  { pngScaleMultiplier: 1.2 },
   infected_basic:  { pngScaleMultiplier: 1.2,  anims: { atk: { fps: 22 } } },
-  infected_heavy:  { anims: { atk: { fps: 18 } } },
+  infected_heavy:  { anims: { move: { fps: 24 }, atk: { fps: 30 } } },
   heavy:  { pngScaleMultiplier: 1.3 },
   // Boss slam: the wind-up state is 600 ms (EnemyBossSystem.slam_wind), and
   // every boss's atk.png is 12 frames. 12 / 0.6 = 20 fps makes the swing
@@ -179,51 +179,52 @@ const bossAnims = (texPrefix: string): AnimSpec[] => [
   { suffix: 'idle',   indexed: true, indexSep: '', animKey: `${texPrefix}-idle`,   derivedFrom: 'move' },
 ];
 
+const galeclawAnims = bossAnims('rboss').map(anim =>
+  anim.suffix === 'atk' ? { ...anim, animKey: 'rboss-buffet' } : anim,
+);
+
 const BUILTIN: CharacterSpec[] = [
   { folder: 'basic',          texPrefix: 'eb',    anims: stdEnemyAnims('eb') },
   { folder: 'heavy',          texPrefix: 'eh',    anims: stdEnemyAnims('eh') },
   { folder: 'snake',          texPrefix: 'esnk',  anims: stdEnemyAnims('esnk') },
   { folder: 'rat',            texPrefix: 'erat',  anims: stdEnemyAnims('erat') },
+  { folder: 'castle_rat',     texPrefix: 'ecrat0', anims: stdEnemyAnims('ecrat0') },
   { folder: 'deer',           texPrefix: 'eder',  anims: stdEnemyAnims('eder') },
   { folder: 'wolf',           texPrefix: 'ew',    anims: stdEnemyAnims('ew') },
   { folder: 'spider',         texPrefix: 'es',    anims: stdEnemyAnims('es') },
-  { folder: 'infected_basic', texPrefix: 'eib',   anims: stdEnemyAnims('eib') },
-  { folder: 'infected_heavy', texPrefix: 'eih',   anims: stdEnemyAnims('eih') },
-  { folder: 'crow',           texPrefix: 'ecr',   anims: stdEnemyAnims('ecr') },
+  { folder: 'infected_basic', texPrefix: 'eiblob0', anims: stdEnemyAnims('eiblob0'), proceduralCanvasSize: 112 },
+  { folder: 'infected_runner', texPrefix: 'eir0', anims: stdEnemyAnims('eir0') },
+  { folder: 'infected_heavy', texPrefix: 'eifb',  anims: stdEnemyAnims('eifb'), proceduralCanvasSize: 96 },
+  { folder: 'crow',           texPrefix: 'ecr',   anims: stdEnemyAnims('ecr'), proceduralCanvasSize: RIVER_FLIER_SIZE },
+  { folder: 'river_bat',      texPrefix: riverBatTexturePrefix(0), anims: stdEnemyAnims(riverBatTexturePrefix(0)), proceduralCanvasSize: RIVER_FLIER_SIZE },
   { folder: 'bat',            texPrefix: 'ebt',   anims: stdEnemyAnims('ebt') },
-  { folder: 'dragonfly',      texPrefix: 'edf',   anims: stdEnemyAnims('edf') },
-  { folder: 'mosquito',       texPrefix: 'emq',   anims: stdEnemyAnims('emq') },
-  { folder: 'skeleton',       texPrefix: 'esk',   anims: stdEnemyAnims('esk') },
-  { folder: 'warlock',        texPrefix: 'ewl',   anims: stdEnemyAnims('ewl') },
-  { folder: 'golem',          texPrefix: 'ego',   anims: stdEnemyAnims('ego') },
-  { folder: 'shadow_imp',     texPrefix: 'esi',   anims: stdEnemyAnims('esi') },
-  { folder: 'scorpion',        texPrefix: 'escp',  anims: stdEnemyAnims('escp') },
-  { folder: 'boss_scorpion',   texPrefix: 'ebsc',  anims: stdEnemyAnims('ebsc') },
-  { folder: 'scarab',          texPrefix: 'esrb',  anims: stdEnemyAnims('esrb') },
-  { folder: 'sand_mite',       texPrefix: 'esmt',  anims: stdEnemyAnims('esmt') },
-  { folder: 'cactus_hopper',   texPrefix: 'echp',  anims: stdEnemyAnims('echp') },
-  { folder: 'dune_strider',    texPrefix: 'edst',  anims: stdEnemyAnims('edst') },
-  { folder: 'sand_wraith',     texPrefix: 'eswr',  anims: stdEnemyAnims('eswr') },
-  { folder: 'temple_guardian', texPrefix: 'etgd',  anims: stdEnemyAnims('etgd') },
-  { folder: 'sun_mote',        texPrefix: 'esun',  anims: stdEnemyAnims('esun') },
+  { folder: 'dragonfly',      texPrefix: 'edf',   anims: stdEnemyAnims('edf'), proceduralCanvasSize: RIVER_FLIER_SIZE },
+  { folder: 'mosquito',       texPrefix: 'emq',   anims: stdEnemyAnims('emq'), proceduralCanvasSize: RIVER_FLIER_SIZE },
+  { folder: 'skeleton',       texPrefix: 'esk',   anims: stdEnemyAnims('esk'), proceduralCanvasSize: 96 },
+  { folder: 'warlock',        texPrefix: 'ewl',   anims: stdEnemyAnims('ewl'), proceduralCanvasSize: 96 },
+  { folder: 'golem',          texPrefix: 'ego',   anims: stdEnemyAnims('ego'), proceduralCanvasSize: IRONCAP_SIZE },
+  { folder: 'shadow_imp',     texPrefix: 'esi',   anims: stdEnemyAnims('esi'), proceduralCanvasSize: 96 },
+  { folder: 'scorpion',        texPrefix: 'escp',  anims: stdEnemyAnims('escp'), proceduralCanvasSize: 96 },
+  { folder: 'boss_scorpion',   texPrefix: 'ebsc',  anims: stdEnemyAnims('ebsc'), proceduralCanvasSize: 96 },
+  { folder: 'scarab',          texPrefix: 'esrb',  anims: stdEnemyAnims('esrb'), proceduralCanvasSize: 96 },
+  { folder: 'sand_mite',       texPrefix: 'esmt',  anims: stdEnemyAnims('esmt'), proceduralCanvasSize: 96 },
+  { folder: 'cactus_hopper',   texPrefix: 'echp',  anims: stdEnemyAnims('echp'), proceduralCanvasSize: 96 },
+  { folder: 'dune_strider',    texPrefix: 'edst',  anims: stdEnemyAnims('edst'), proceduralCanvasSize: 96 },
+  { folder: 'sand_wraith',     texPrefix: 'eswr',  anims: stdEnemyAnims('eswr'), proceduralCanvasSize: 96 },
+  { folder: 'temple_guardian', texPrefix: 'etgd',  anims: stdEnemyAnims('etgd'), proceduralCanvasSize: 96 },
+  { folder: 'dune_behemoth', texPrefix: 'edbh', anims: stdEnemyAnims('edbh'), proceduralCanvasSize: 96 },
+  { folder: 'ironback_scarab', texPrefix: 'edironback', anims: stdEnemyAnims('edironback'), proceduralCanvasSize: 96 },
+  { folder: 'ancient_cactus', texPrefix: 'eancient_cactus', anims: stdEnemyAnims('eancient_cactus'), proceduralCanvasSize: 96 },
+  { folder: 'sun_mote',        texPrefix: 'esun',  anims: stdEnemyAnims('esun'), proceduralCanvasSize: 96 },
   // Bear sheets face right; the mirrored texture set serves left-facing AI.
   { folder: 'bear', texPrefix: 'ear', mirrorTexPrefix: 'eal', anims: [
     ...stdEnemyAnims('ear'),
     { suffix: 'bite', indexed: true, indexSep: '', animKey: 'ear-bite' },
   ] },
-  // Toad — drops in as move.png (in-game animation is etd-hop). Idle derives
-  // from move frame_0.
-  { folder: 'toad', texPrefix: 'etd', anims: [
-    { suffix: 'move', indexed: true,  indexSep: '', animKey: 'etd-hop'  },
-    { suffix: 'atk',  indexed: true,  indexSep: '', animKey: 'etd-atk'  },
-    { suffix: 'idle', indexed: true,  indexSep: '', animKey: 'etd-idle', derivedFrom: 'move' },
-  ]},
-  // Player — keys use an underscore separator before the index (p_move_0, p_idle_0, etc.).
-  { folder: 'player', texPrefix: 'p', anims: [
-    { suffix: 'move',  indexed: true, indexSep: '_', animKey: 'player-move'  },
-    { suffix: 'shoot', indexed: true, indexSep: '_', animKey: 'player-shoot' },
-    { suffix: 'hit',   indexed: true, indexSep: '_', animKey: 'player-hit'   },
-    { suffix: 'idle',  indexed: true, indexSep: '_', animKey: 'player-idle', derivedFrom: 'move' },
+  { folder: 'toad', texPrefix: 'etd0', anims: [
+    { suffix: 'move', indexed: true,  indexSep: '', animKey: 'etd0-hop'  },
+    { suffix: 'atk',  indexed: true,  indexSep: '', animKey: 'etd0-atk'  },
+    { suffix: 'idle', indexed: true,  indexSep: '', animKey: 'etd0-idle', derivedFrom: 'move' },
   ]},
   // Bosses — chargeWind isn't overridable (its anim alternates with idle0).
   // Hit flash and death pop are programmatic, so bosses only need move.png + atk.png.
@@ -231,7 +232,7 @@ const BUILTIN: CharacterSpec[] = [
   { folder: 'boss_meadow',     texPrefix: 'ram',    anims: bossAnims('ram'),    proceduralCanvasSize: 128 },
   { folder: 'boss_infected',   texPrefix: 'iboss',  anims: bossAnims('iboss'),  proceduralCanvasSize: 128 },
   { folder: 'boss_forest',     texPrefix: 'fboss',  anims: bossAnims('fboss'),  proceduralCanvasSize: 128 },
-  { folder: 'boss_river',      texPrefix: 'rboss',  anims: bossAnims('rboss'),  proceduralCanvasSize: 128 },
+  { folder: 'boss_river',      texPrefix: 'rboss',  anims: galeclawAnims,        proceduralCanvasSize: GALECLAW_CANVAS_SIZE },
   { folder: 'boss_castle_q',   texPrefix: 'cqboss', anims: bossAnims('cqboss'), proceduralCanvasSize: 128 },
   { folder: 'boss_castle_d',   texPrefix: 'cdboss', anims: bossAnims('cdboss'), proceduralCanvasSize: 128 },
   { folder: 'boss_desert_scorpion',   texPrefix: 'dsboss', anims: bossAnims('dsboss'), proceduralCanvasSize: 128 },
@@ -389,12 +390,17 @@ export function reregisterSpriteOverrideAnimations(scene: Phaser.Scene) {
       if (a.derivedAllFrames) {
         const sourceSpec = findAnim(c, a.derivedAllFrames);
         if (!sourceSpec) continue;
-        // Source canonical keys exist after generateAllArt/applySpriteOverrides,
-        // whether procedural or PNG-backed.
-        let n = 0;
-        while (scene.textures.exists(canonicalKey(sourceSpec, c.texPrefix, n))) n++;
-        if (n === 0) continue;
-        const used = Math.max(1, n - (sourceSpec.skipLast ?? 0));
+        const sourceSheet = sheetKey(c.texPrefix, sourceSpec.suffix);
+        const hasSourceSheet = scene.textures.exists(sourceSheet);
+        if (!hasSourceSheet && scene.anims.exists(a.animKey)) continue;
+        let frameCount = 0;
+        if (hasSourceSheet) {
+          frameCount = inferFrameCount(scene, sourceSheet, sourceSpec.frameCount);
+        } else {
+          while (scene.textures.exists(canonicalKey(sourceSpec, c.texPrefix, frameCount))) frameCount++;
+        }
+        if (frameCount === 0) continue;
+        const used = Math.max(1, frameCount - (sourceSpec.skipLast ?? 0));
         const frameRate = a.fps ?? 24;
         if (scene.anims.exists(a.animKey)) scene.anims.remove(a.animKey);
         const keys = Array.from({ length: used }, (_, i) => canonicalKey(sourceSpec, c.texPrefix, i));
@@ -461,7 +467,7 @@ export function getSpriteDebugCatalog(): SpriteDebugEntry[] {
   return CHARACTERS.map(c => ({
     folder: c.folder,
     texPrefix: c.texPrefix,
-    kind: c.folder === 'player' ? 'player' : c.folder.startsWith('boss_') ? 'boss' : 'enemy',
+    kind: c.folder.startsWith('boss_') ? 'boss' : 'enemy',
     anims: c.anims.map(a => ({ suffix: a.suffix, animKey: a.animKey })),
   }));
 }
@@ -475,6 +481,7 @@ export function applyEntityVisual(
   procBodyH: number,
   procOffsetX: number,
   procOffsetY: number,
+  proceduralArt?: { scale: number; feetY: number; bodyOffsetX?: number },
 ): void {
   const c = CHARACTERS.find(cs => cs.folder === characterFolder);
   const sheetK = c ? sheetKey(c.texPrefix, primarySuffix) : '';
@@ -521,6 +528,15 @@ export function applyEntityVisual(
       sprite.setSize(procBodyW * ratio, procBodyH * ratio);
       sprite.setOffset(procOffsetX * ratio, procOffsetY * ratio);
     }
+  } else if (proceduralArt) {
+    const { scale, feetY, bodyOffsetX = 0 } = proceduralArt;
+    const { displayOriginX, displayOriginY } = sprite;
+    // Scale around the feet and convert the existing collision box back to source pixels.
+    const originY = feetY + (displayOriginY - feetY) / scale;
+    sprite.setScale(procScale * scale).setDisplayOrigin(displayOriginX, originY);
+    sprite.setSize(procBodyW / scale, procBodyH / scale);
+    sprite.setOffset(displayOriginX + (procOffsetX + bodyOffsetX - displayOriginX) / scale,
+      originY + (procOffsetY - displayOriginY) / scale);
   } else {
     sprite.setScale(procScale);
     sprite.setSize(procBodyW, procBodyH);
@@ -533,10 +549,11 @@ export function getEntityVisualScale(
   characterFolder: string,
   primarySuffix: string,
   procScale: number,
+  proceduralBoost = 1,
 ): number {
   const c = CHARACTERS.find(cs => cs.folder === characterFolder);
   const sheetK = c ? sheetKey(c.texPrefix, primarySuffix) : '';
-  if (!c || !scene.textures.exists(sheetK)) return procScale;
+  if (!c || !scene.textures.exists(sheetK)) return procScale * proceduralBoost;
 
   const img = scene.textures.get(sheetK).getSourceImage() as HTMLImageElement;
   const proc = c.proceduralCanvasSize ?? 64;

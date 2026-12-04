@@ -14,7 +14,7 @@ export class PathingSystem {
     return { x: Math.floor(x / CFG.tile), y: Math.floor(y / CFG.tile) };
   }
 
-  /** Tile-grid raycast: returns true if no wall (1) or tower (2) tiles block the line. */
+  /** Raycast against built walls, towers, and Castle architecture. */
   hasLineOfSight(x1: number, y1: number, x2: number, y2: number): boolean {
     const t = CFG.tile;
     const grid = this.scene.grid;
@@ -26,7 +26,7 @@ export class PathingSystem {
     while (true) {
       if (tx === ex && ty === ey) return true;
       const v = gridGet(grid, tx, ty);
-      if (v === 1 || v === 2) return false; // wall or tower blocks
+      if (v === 1 || v === 2 || v === 10) return false; // wall or tower blocks
       const e2 = err * 2;
       if (e2 > -dy) { err -= dy; tx += sx; }
       if (e2 < dx)  { err += dx; ty += sy; }
@@ -69,7 +69,7 @@ export class PathingSystem {
         const ni = idx(nx, ny);
         if (visited[ni]) continue;
         const nv = gridGet(grid, nx, ny);
-        if (nv >= 1 && nv !== 5) continue; // 5 = bridge, walkable
+        if (nv >= 1 && nv !== 5) continue; // Bridges are walkable.
         visited[ni] = 1;
         queue.push(ni);
       }
@@ -84,8 +84,8 @@ export class PathingSystem {
         if (dv >= 1 && dv !== 5) continue;
         const c1 = gridGet(grid, cx + dx, cy);
         const c2 = gridGet(grid, cx, cy + dy);
-        const solid1 = c1 === 1 || c1 === 3 || c1 === 4 || c1 === 7 || c1 === 8 || c1 === 9;
-        const solid2 = c2 === 1 || c2 === 3 || c2 === 4 || c2 === 7 || c2 === 8 || c2 === 9;
+        const solid1 = c1 === 1 || c1 === 3 || c1 === 4 || c1 === 6 || c1 === 7 || c1 === 8 || c1 === 9 || c1 === 10;
+        const solid2 = c2 === 1 || c2 === 3 || c2 === 4 || c2 === 6 || c2 === 7 || c2 === 8 || c2 === 9 || c2 === 10;
         if (solid1 || solid2 || (c1 >= 1 && c2 >= 1)) continue;
         visited[ni] = 1;
         queue.push(ni);
@@ -117,38 +117,46 @@ export class PathingSystem {
   }
 
   /**
-   * Body-aware sweep test: returns true if a body of the given half-size,
-   * swept along the line from (x0,y0) to (x1,y1), would intersect any
-   * full-tile blocker (wall, tree, water). Used in pathfinding lookahead so
-   * wide enemies (deer, snake) can't pick shortcut waypoints whose
-   * point-sized LOS clears a wall corner that their AABB body would clip.
+   * Sweep the collision body against terrain and placed physics bodies.
+   * The same clearance is used for route nodes and shortcuts, so a route
+   * cannot suggest a turn that its own movement sweep refuses.
    */
   bodyLineBlocked(x0: number, y0: number, x1: number, y1: number, halfW: number, halfH: number): boolean {
-    const grid = this.scene.grid;
-    const dx = x1 - x0, dy = y1 - y0;
-    const len = Math.hypot(dx, dy);
-    if (len < 0.001) return false;
-    // Sample step must be small enough that the body can't sweep through a
-    // wall between samples. At least half the smaller body dimension keeps
-    // every overlapped tile visited. With 8-px steps, a body could enter
-    // and exit a wall corner between samples — exactly what was making the
-    // lookahead pick targets that physics then blocks.
-    const stepSize = Math.max(1, Math.min(halfW, halfH));
-    const steps = Math.max(2, Math.ceil(len / stepSize));
-    for (let i = 0; i <= steps; i++) {
-      const u = i / steps;
-      const cx = x0 + dx * u;
-      const cy = y0 + dy * u;
-      const minTX = Math.floor((cx - halfW) / CFG.tile);
-      const maxTX = Math.floor((cx + halfW) / CFG.tile);
-      const minTY = Math.floor((cy - halfH) / CFG.tile);
-      const maxTY = Math.floor((cy + halfH) / CFG.tile);
-      for (let ty = minTY; ty <= maxTY; ty++) {
-        for (let tx = minTX; tx <= maxTX; tx++) {
-          const v = gridGet(grid, tx, ty);
-          if (v === 1 || v === 3 || v === 4) return true;
+    const dx = x1 - x0, dy = y1 - y0, tile = CFG.tile;
+    const intersects = (left: number, top: number, right: number, bottom: number) => {
+      const minX = left - halfW, maxX = right + halfW;
+      const minY = top - halfH, maxY = bottom + halfH;
+      let enter = 0, exit = 1;
+      for (const [position, delta, min, max] of [[x0, dx, minX, maxX], [y0, dy, minY, maxY]]) {
+        if (delta === 0) { if (position < min || position > max) return false; }
+        else {
+          const a = (min - position) / delta, b = (max - position) / delta;
+          enter = Math.max(enter, Math.min(a, b)); exit = Math.min(exit, Math.max(a, b));
         }
       }
+      if (enter > exit) return false;
+      // A body touching physics geometry may be inside the navigation margin; allow it to move away.
+      if (x0 >= minX && x0 <= maxX && y0 >= minY && y0 <= maxY && exit < 1) {
+        const nearest = Math.min(x0 - minX, maxX - x0, y0 - minY, maxY - y0);
+        if ((x0 - minX === nearest && dx < 0) || (maxX - x0 === nearest && dx > 0)
+          || (y0 - minY === nearest && dy < 0) || (maxY - y0 === nearest && dy > 0)) return false;
+      }
+      return true;
+    };
+    for (let ty = Math.floor((Math.min(y0, y1) - halfH) / tile); ty <= Math.floor((Math.max(y0, y1) + halfH) / tile); ty++) {
+      for (let tx = Math.floor((Math.min(x0, x1) - halfW) / tile); tx <= Math.floor((Math.max(x0, x1) + halfW) / tile); tx++) {
+        const value = gridGet(this.scene.grid, tx, ty);
+        if (value === 0 || value === 2 || value === 5 || value === 8) continue;
+        if (intersects(tx * tile, ty * tile, (tx + 1) * tile, (ty + 1) * tile)) return true;
+      }
+    }
+    for (const tower of this.scene.towers) {
+      const body = tower.body as Phaser.Physics.Arcade.StaticBody;
+      if (tower.active && body.enable && intersects(body.left, body.top, body.right, body.bottom)) return true;
+    }
+    if (this.scene.gapBlockers) for (const object of this.scene.gapBlockers.getChildren()) {
+      const body = object.body as Phaser.Physics.Arcade.StaticBody;
+      if (body.enable && intersects(body.left, body.top, body.right, body.bottom)) return true;
     }
     return false;
   }
@@ -167,18 +175,18 @@ export class PathingSystem {
       if (x === tx1 && y === ty1) return false;
       const v = gridGet(grid, x, y);
       // Water/rock (4) and quicksand (8) don't block line of sight.
-      if (v >= 1 && v !== 4 && v !== 8 && !(x === tx0 && y === ty0)) return true;
+      if (v >= 1 && v !== 4 && v !== 6 && v !== 8 && !(x === tx0 && y === ty0)) return true;
       const prevX = x, prevY = y;
       const e2 = 2 * err;
       if (e2 > -dy) { err -= dy; x += sx; }
       if (e2 < dx) { err += dx; y += sy; }
-      // Diagonal step: walls (1) and trees (3) always block; towers (2) allow squeeze-through
+      // Full-tile terrain blocks diagonal shortcuts; smaller tower bodies allow gaps.
       if (x !== prevX && y !== prevY) {
         const c1 = gridGet(grid, prevX, y);
         const c2 = gridGet(grid, x, prevY);
-        const s1 = c1 === 1 || c1 === 3 || c1 === 7 || c1 === 9;
-        const s2 = c2 === 1 || c2 === 3 || c2 === 7 || c2 === 9;
-        if (s1 || s2 || (c1 >= 1 && c2 >= 1)) return true;
+        const s1 = c1 === 1 || c1 === 3 || c1 === 7 || c1 === 9 || c1 === 10;
+        const s2 = c2 === 1 || c2 === 3 || c2 === 7 || c2 === 9 || c2 === 10;
+        if (s1 || s2 || (c1 >= 1 && c1 !== 6 && c2 >= 1 && c2 !== 6)) return true;
       }
     }
     return false;
@@ -193,7 +201,7 @@ export class PathingSystem {
       for (let dx = -1; dx <= 1; dx++) {
         if (dx === 0 && dy === 0) continue;
         const v = gridGet(grid, gx + dx, gy + dy);
-        if (v === 1 || v === 2 || v === 3 || v === 4 || v === 7 || v === 8 || v === 9) return true;
+        if (v === 1 || v === 2 || v === 3 || v === 4 || v === 7 || v === 8 || v === 9 || v === 10) return true;
       }
     }
     return false;
@@ -209,8 +217,9 @@ export class PathingSystem {
   }
 
   /**
-   * Place invisible physics rectangles at diagonal gaps between walls and
-   * towers so the player can't squeeze through. Rebuilds from scratch each
+   * Place invisible physics rectangles where the player could otherwise
+   * squeeze through: diagonal gaps between walls and towers, and the seam
+   * between two towers that sit edge to edge. Rebuilds from scratch each
    * call.
    */
   rebuildGapBlockers() {
@@ -219,6 +228,51 @@ export class PathingSystem {
     scene.gapBlockers.clear(true, true);
     const t = CFG.tile;
     const checked = new Set<string>();
+    const addBlocker = (cx: number, cy: number, w: number, h: number) => {
+      const blocker = scene.add.zone(cx, cy, w, h);
+      scene.physics.add.existing(blocker, true);
+      (blocker.body as Phaser.Physics.Arcade.StaticBody).setSize(w, h);
+      (blocker.body as Phaser.Physics.Arcade.StaticBody).position.set(cx - w / 2, cy - h / 2);
+      scene.gapBlockers!.add(blocker);
+    };
+
+    // Tower bodies are circles smaller than their footprint, so a strip of
+    // walkable ground runs along each edge between the circle and the tile
+    // boundary. Where that edge meets another tower or a solid tile (wall,
+    // tree, water) the strip becomes a channel. Enemies beeline through
+    // tower footprints during direct pursuit and the circle-vs-box physics
+    // can squeeze them through it, so close the shared edge with a blocker
+    // thick enough to reach the circle's tangent on the tower side.
+    const towers = scene.towers;
+    const inset = 10; // Tower.ts: bodyRadius = (tile * size - 20) / 2, so 10 px of ground per edge
+    const seam = (inset + 2) * 2; // centred on the edge, reaching 2 px past the tangent
+    const isSolid = (v: number) => v === 1 || v === 3 || v === 4 || v === 7 || v === 9 || v === 10;
+    for (let a = 0; a < towers.length; a++) {
+      const A = towers[a];
+      const ax0 = A.tileX, ax1 = A.tileX + A.size, ay0 = A.tileY, ay1 = A.tileY + A.size;
+      for (let b = a + 1; b < towers.length; b++) {
+        const B = towers[b];
+        const bx0 = B.tileX, bx1 = B.tileX + B.size, by0 = B.tileY, by1 = B.tileY + B.size;
+        if (ax1 === bx0 || bx1 === ax0) {
+          // side by side: a vertical seam over the rows they share
+          const y0 = Math.max(ay0, by0), y1 = Math.min(ay1, by1);
+          if (y1 > y0) addBlocker((ax1 === bx0 ? ax1 : bx1) * t, (y0 + y1) / 2 * t, seam, (y1 - y0) * t);
+        } else if (ay1 === by0 || by1 === ay0) {
+          // one above the other: a horizontal seam over the columns they share
+          const x0 = Math.max(ax0, bx0), x1 = Math.min(ax1, bx1);
+          if (x1 > x0) addBlocker((x0 + x1) / 2 * t, (ay1 === by0 ? ay1 : by1) * t, (x1 - x0) * t, seam);
+        }
+      }
+      // Solid tiles along each edge of this tower: one seam per shared tile edge.
+      for (let x = ax0; x < ax1; x++) {
+        if (isSolid(gridGet(scene.grid, x, ay0 - 1))) addBlocker((x + 0.5) * t, ay0 * t, t, seam);
+        if (isSolid(gridGet(scene.grid, x, ay1)))     addBlocker((x + 0.5) * t, ay1 * t, t, seam);
+      }
+      for (let y = ay0; y < ay1; y++) {
+        if (isSolid(gridGet(scene.grid, ax0 - 1, y))) addBlocker(ax0 * t, (y + 0.5) * t, seam, t);
+        if (isSolid(gridGet(scene.grid, ax1, y)))     addBlocker(ax1 * t, (y + 0.5) * t, seam, t);
+      }
+    }
 
     // Scan all blocked tiles and check their corners
     for (const [key] of scene.grid) {
@@ -238,20 +292,13 @@ export class PathingSystem {
         // Only block corners where a wall/tree (solid) meets a tower (2) diagonally.
         // Wall-to-wall corners don't need blockers (both are full-tile rectangles).
         // Tower-to-tower corners are intentional gaps (gameplay feature).
-        const isSolid = (v: number) => v === 1 || v === 3 || v === 4 || v === 7 || v === 9;
         const tlbrNeedBlock = (isSolid(tr) && bl === 2) || (tr === 2 && isSolid(bl));
         const trblNeedBlock = (isSolid(tl) && br === 2) || (tl === 2 && isSolid(br));
 
         if (!tlbrNeedBlock && !trblNeedBlock) continue;
 
         // Place a small square blocker at this corner
-        const wx = cx * t, wy = cy * t;
-        const size = 18; // big enough to block the player's radius-14 circle
-        const blocker = scene.add.zone(wx, wy, size, size);
-        scene.physics.add.existing(blocker, true);
-        (blocker.body as Phaser.Physics.Arcade.StaticBody).setSize(size, size);
-        (blocker.body as Phaser.Physics.Arcade.StaticBody).position.set(wx - size/2, wy - size/2);
-        scene.gapBlockers!.add(blocker);
+        addBlocker(cx * t, cy * t, 18, 18); // big enough to block the player's radius-7 circle
       }
     }
   }
