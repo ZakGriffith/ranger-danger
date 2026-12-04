@@ -3,14 +3,22 @@ import { CFG } from '../config';
 import { DesertAttackState, type DesertAttack } from '../state/DesertAttackState';
 import type { Enemy, EnemyKind } from '../entities/Enemy';
 import type { GameScene } from '../scenes/GameScene';
+import { drawSandTrail, drawSandHand } from '../assets/art/desertEnemies/sandHand';
 import { gridGet } from './Pathfinding';
 
 const ATTACKS: Partial<Record<EnemyKind, DesertAttack>> = {
   scorpion: 'sting', scarab: 'charge', cactus_hopper: 'needles', dune_strider: 'lunge',
-  sand_wraith: 'ambush', temple_guardian: 'slam', sun_mote: 'solar', dune_behemoth: 'quake',
+  sand_wraith: 'sand_hand', temple_guardian: 'slam', sun_mote: 'solar', dune_behemoth: 'quake',
 };
 type Shot = { x: number; y: number; vx: number; vy: number; radius: number; damage: number; until: number; color: number };
-type AttackVisual = { state: DesertAttackState; hint: Phaser.GameObjects.Graphics };
+type TrailPoint = { x: number; y: number; distance: number };
+type SandTrail = { tip: TrailPoint; segments: TrailPoint[]; angle: number; range: number; updatedAt: number; arrived?: number };
+type AttackVisual = { state: DesertAttackState; hint: Phaser.GameObjects.Graphics; trail?: SandTrail };
+const SAND_TRAIL_SPEED = .24;
+const SAND_TRAIL_TURN_RATE = .0022;
+const SAND_TRAIL_RADIUS = 7;
+const SAND_HAND_RADIUS = 21;
+const SAND_HAND_LIFETIME = 500;
 
 export function segmentDistance(x: number, y: number, ax: number, ay: number, bx: number, by: number): number {
   const dx = bx - ax, dy = by - ay;
@@ -39,7 +47,7 @@ export class DesertCombatSystem {
     if (this.scene.vTime >= state.nextAttack) return false;
     const player = this.scene.player;
     const distance = Math.hypot(player.x - enemy.x, player.y - enemy.y);
-    return distance < 28 || ((enemy.kind === 'sun_mote' || enemy.kind === 'cactus_hopper')
+    return distance < 28 || ((enemy.kind === 'sun_mote' || enemy.kind === 'cactus_hopper' || enemy.kind === 'sand_wraith')
       && distance < 160 + this.stage * 30 && this.onScreen(enemy)
       && this.scene.desertTerrain.clear(enemy.x, enemy.y, player.x, player.y));
   }
@@ -81,7 +89,7 @@ export class DesertCombatSystem {
     if (!entry) {
       const state = new DesertAttackState();
       state.pursue(time, 700 + Phaser.Math.Between(0, 600));
-      entry = { state, hint: this.scene.add.graphics().setDepth(12) };
+      entry = { state, hint: this.scene.add.graphics().setDepth(attack === 'sand_hand' ? 1200 : 12) };
       this.attacks.set(enemy, entry);
     }
     const { state, hint } = entry;
@@ -95,19 +103,15 @@ export class DesertCombatSystem {
     if (state.phase === 'pursuit') {
       hint.clear();
       if (time >= state.nextAttack && distance < range && this.onScreen(enemy)
-        && (attack === 'ambush' || this.scene.desertTerrain.clear(enemy.x, enemy.y, player.x, player.y))) {
+        && this.scene.desertTerrain.clear(enemy.x, enemy.y, player.x, player.y)) {
         const wind = attack === 'sting' ? 650 : attack === 'charge' ? 850 : attack === 'lunge' ? 600
-          : attack === 'slam' || attack === 'quake' ? 1100 : attack === 'ambush' ? 1000 : 800;
-        let targetX = player.x, targetY = player.y;
-        if (attack === 'ambush') {
-          const angle = Math.atan2(dy, dx);
-          const point = this.scene.desertTerrain.safePoint(player.x - Math.cos(angle) * 42, player.y - Math.sin(angle) * 42);
-          targetX = point.x; targetY = point.y;
-        }
-        state.windUp(attack, time, wind - this.stage * 70, targetX, targetY, Math.atan2(dy, dx));
+          : attack === 'slam' || attack === 'quake' ? 1100 : 800;
+        const target = attack === 'sand_hand' ? (player.body as Phaser.Physics.Arcade.Body).center : player;
+        const origin = attack === 'sand_hand' ? (enemy.body as Phaser.Physics.Arcade.Body).center : enemy;
+        state.windUp(attack, time, wind - this.stage * 70, target.x, target.y, Math.atan2(target.y - origin.y, target.x - origin.x));
+        if (attack === 'sand_hand') enemy.setFlipX(target.x < origin.x);
         enemy.setVelocity(0, 0);
         enemy.play(`${enemy.dirPrefix()}-atk`);
-        if (attack === 'ambush') enemy.setAlpha(.35);
       } else {
         if (this.waiting(enemy, state)) {
           enemy.setVelocity(0, 0);
@@ -121,10 +125,12 @@ export class DesertCombatSystem {
 
     if (state.phase === 'windup') {
       hint.clear().lineStyle(2, 0xe7aa58, .85).fillStyle(0xd58e41, .14);
-      const radius = attack === 'ambush' ? 56 : attack === 'slam' ? 78 : attack === 'quake' ? 108 : 28;
-      if (attack === 'ambush' || attack === 'slam' || attack === 'quake') {
-        const x = attack === 'ambush' ? state.x : enemy.x, y = attack === 'ambush' ? state.y : enemy.y;
-        hint.fillCircle(x, y, radius).strokeCircle(x, y, radius);
+      const radius = attack === 'slam' ? 78 : attack === 'quake' ? 108 : 28;
+      if (attack === 'sand_hand') {
+        const origin = (enemy.body as Phaser.Physics.Arcade.Body).center;
+        hint.lineStyle(2, 0x82cbb0, .75).strokeEllipse(origin.x, origin.y, 26, 13);
+      } else if (attack === 'slam' || attack === 'quake') {
+        hint.fillCircle(enemy.x, enemy.y, radius).strokeCircle(enemy.x, enemy.y, radius);
       } else {
         const length = attack === 'sting' ? 90 : attack === 'charge' || attack === 'lunge' ? 150 : 100;
         hint.lineBetween(enemy.x, enemy.y, enemy.x + Math.cos(state.angle) * length, enemy.y + Math.sin(state.angle) * length);
@@ -135,15 +141,12 @@ export class DesertCombatSystem {
       if (time < state.until) return true;
       hint.clear();
       state.strike(time, attack === 'charge' ? 650 : attack === 'lunge' ? 380 : attack === 'needles' ? 350 : 180);
-      if (attack === 'ambush') {
-        const body = enemy.body as Phaser.Physics.Arcade.Body;
-        enemy.setAlpha(1);
-        if (!this.scene.desertTerrain.clear(state.x, state.y, state.x, state.y, body.width / 2, body.height / 2)) {
-          state.recover(time);
-          return true;
-        }
-        enemy.setPosition(enemy.x + state.x - body.center.x, enemy.y + state.y - body.center.y);
-        (enemy.body as Phaser.Physics.Arcade.Body).updateFromGameObject();
+      if (attack === 'sand_hand') {
+        const { center } = enemy.body as Phaser.Physics.Arcade.Body;
+        const length = Math.hypot(state.x - center.x, state.y - center.y);
+        const tip = { x: center.x, y: center.y, distance: 0 };
+        entry.trail = { tip, segments: [tip], angle: Math.atan2(state.y - center.y, state.x - center.x),
+          range: Math.min(360, length + 86), updatedAt: time };
       }
       if (attack === 'needles') enemy.play(`${enemy.dirPrefix()}-hop`);
       if (attack === 'solar') this.fan(enemy, state, 3 + this.stage * 2, .65 + this.stage * .25, 0xffce6a, 5);
@@ -152,10 +155,14 @@ export class DesertCombatSystem {
     }
 
     if (state.phase === 'active') {
-      if (attack === 'ambush' || attack === 'slam' || attack === 'quake') {
-        const radius = attack === 'ambush' ? 56 : attack === 'slam' ? 78 : 108;
-        const x = attack === 'ambush' ? state.x : enemy.x, y = attack === 'ambush' ? state.y : enemy.y;
-        hint.clear().lineStyle(3, 0xf2c47c, .8).fillStyle(0xeab477, .15).fillCircle(x, y, radius).strokeCircle(x, y, radius);
+      if (attack === 'sand_hand') {
+        this.advanceSandHand(entry, enemy.dmg, time);
+        return true;
+      }
+      if (attack === 'slam' || attack === 'quake') {
+        const radius = attack === 'slam' ? 78 : 108;
+        hint.clear().lineStyle(3, 0xf2c47c, .8).fillStyle(0xeab477, .15)
+          .fillCircle(enemy.x, enemy.y, radius).strokeCircle(enemy.x, enemy.y, radius);
       }
       if (attack === 'charge' || attack === 'lunge') {
         const speed = attack === 'charge' ? (champion ? 145 : 190) : 205;
@@ -168,8 +175,8 @@ export class DesertCombatSystem {
       const playerRadius = Math.max(body.width, body.height) / 2;
       const hit = attack === 'sting'
         ? segmentDistance(px, py, enemy.x, enemy.y, enemy.x + Math.cos(state.angle) * 90, enemy.y + Math.sin(state.angle) * 90) < 14 + playerRadius
-        : attack === 'slam' || attack === 'ambush' || attack === 'quake'
-          ? Math.hypot(px - (attack === 'ambush' ? state.x : enemy.x), py - (attack === 'ambush' ? state.y : enemy.y)) < (attack === 'quake' ? 108 : attack === 'slam' ? 78 : 56) + playerRadius
+        : attack === 'slam' || attack === 'quake'
+          ? Math.hypot(px - enemy.x, py - enemy.y) < (attack === 'quake' ? 108 : 78) + playerRadius
           : attack === 'charge' || attack === 'lunge' ? Math.hypot(px - enemy.x, py - enemy.y) < 23 + playerRadius : false;
       if (hit && !state.hit && this.scene.desertTerrain.clear(enemy.x, enemy.y, px, py)) {
         this.hurt(enemy.dmg); state.recordHit();
@@ -188,6 +195,62 @@ export class DesertCombatSystem {
     return true;
   }
 
+  private advanceSandHand(entry: AttackVisual, damage: number, time: number) {
+    const { state, hint, trail } = entry;
+    const cast = trail!;
+    const body = this.scene.player.body as Phaser.Physics.Arcade.Body;
+    const { x, y } = body.center;
+    const pathing = this.scene.pathing;
+    hint.clear();
+    while (cast.arrived === undefined && cast.updatedAt < time) {
+      const step = Math.min(16, time - cast.updatedAt);
+      cast.updatedAt += step;
+      const { tip } = cast;
+      const targetX = x - tip.x, targetY = y - tip.y;
+      const targetDistance = Math.hypot(targetX, targetY);
+      const canTrack = !pathing.bodyLineBlocked(tip.x, tip.y, x, y, SAND_TRAIL_RADIUS, SAND_TRAIL_RADIUS);
+      if ((canTrack && targetDistance <= 10) || tip.distance >= cast.range) {
+        cast.arrived = cast.updatedAt;
+        state.x = tip.x;
+        state.y = tip.y;
+        break;
+      }
+      if (canTrack) {
+        const desired = Math.atan2(targetY, targetX);
+        const turn = Math.atan2(Math.sin(desired - cast.angle), Math.cos(desired - cast.angle));
+        cast.angle += Phaser.Math.Clamp(turn, -SAND_TRAIL_TURN_RATE * step, SAND_TRAIL_TURN_RATE * step);
+      }
+      const travel = Math.min(step * SAND_TRAIL_SPEED, cast.range - tip.distance);
+      const nextX = tip.x + Math.cos(cast.angle) * travel, nextY = tip.y + Math.sin(cast.angle) * travel;
+      if (pathing.bodyLineBlocked(tip.x, tip.y, nextX, nextY, SAND_TRAIL_RADIUS, SAND_TRAIL_RADIUS)) {
+        entry.trail = undefined;
+        state.recover(time);
+        return;
+      }
+      cast.tip = { x: nextX, y: nextY, distance: tip.distance + travel };
+      const last = cast.segments[cast.segments.length - 1];
+      if (cast.tip.distance - last.distance >= 5) cast.segments.push(cast.tip);
+      while (cast.segments[0].distance < cast.tip.distance - 104) cast.segments.shift();
+    }
+    if (cast.arrived === undefined) {
+      drawSandTrail(hint, cast.segments, cast.tip, cast.angle);
+      return;
+    }
+    const age = (time - cast.arrived) / SAND_HAND_LIFETIME;
+    if (age >= 1) {
+      entry.trail = undefined;
+      state.recover(time);
+      return;
+    }
+    if (age >= .46 && age < .75 && !state.hit
+      && Math.hypot(x - state.x, y - state.y) < SAND_HAND_RADIUS + body.width / 2
+      && !pathing.bodyLineBlocked(state.x, state.y, x, y, 1, 1)) {
+      state.recordHit();
+      this.hurt(damage);
+    }
+    drawSandHand(hint, state.x, state.y, age);
+  }
+
   private moveVector(enemy: Enemy, vx: number, vy: number, delta: number) {
     const body = enemy.body as Phaser.Physics.Arcade.Body;
     const dt = delta / 1000;
@@ -203,7 +266,7 @@ export class DesertCombatSystem {
     } else {
       const velocity = this.scene.desertTerrain.velocity(enemy, time, delta);
       vx = velocity.x; vy = velocity.y;
-      // Later wraiths use quicksand as a staging point while their next ambush charges.
+      // Later wraiths use quicksand as a staging point while their next spell charges.
       if (enemy.kind === 'sand_wraith' && this.stage > 0 && time < this.attacks.get(enemy)!.state.nextAttack) {
         const tx = Math.floor(enemy.x / CFG.tile), ty = Math.floor(enemy.y / CFG.tile);
         let best = Infinity;

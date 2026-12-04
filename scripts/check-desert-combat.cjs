@@ -10,7 +10,7 @@ const phaser = { Math: { Clamp: (n, min, max) => Math.max(min, Math.min(max, n))
 
 function graphic() {
   const object = {};
-  for (const method of ['setDepth', 'setOrigin', 'setVisible', 'setText', 'setPosition', 'clear', 'lineStyle', 'fillStyle', 'fillCircle', 'strokeCircle', 'lineBetween', 'fillRoundedRect', 'destroy']) object[method] = () => object;
+  for (const method of ['setDepth', 'setOrigin', 'setVisible', 'setText', 'setPosition', 'clear', 'lineStyle', 'fillStyle', 'fillCircle', 'strokeCircle', 'fillEllipse', 'strokeEllipse', 'lineBetween', 'fillRoundedRect', 'destroy']) object[method] = () => object;
   return object;
 }
 
@@ -153,6 +153,27 @@ for (const level of [6, 7, 8]) {
   assert.equal(s.desertCombat.shots.length, 0, 'Shots must expire');
 }
 
+for (const outcome of ['hit', 'track', 'dodge', 'wall', 'tower']) {
+  const { scene: s } = scene(8, 176), e = new TestEnemy(s, 16, 16, 'sand_wraith');
+  enemyTick(s, e, 0, 16);
+  enemyTick(s, e, 1400, 16);
+  enemyTick(s, e, 2060, 16);
+  assert.equal(s.player.hp, 100, 'The spell must travel before the hand can hit');
+  if (outcome === 'wall') s.grid.set('3,0', 9);
+  if (outcome === 'tower') {
+    s.grid.set('3,0', 2);
+    s.towers.push({ active: true, tileX: 3, tileY: 0, size: 1, body: { enable: true, left: 102, right: 122, top: 6, bottom: 26 } });
+  }
+  for (let time = 2076; time <= 3600; time += 16) {
+    if (outcome === 'track' && time === 2236) s.player.body.center.y = s.player.y = 64;
+    if (outcome === 'dodge' && s.desertCombat.attacks.get(e).trail?.arrived !== undefined) s.player.body.center.y = s.player.y = 60;
+    enemyTick(s, e, time, 16);
+  }
+  assert.equal(s.player.hp, outcome === 'hit' || outcome === 'track' ? 88 : 100,
+    `Sand hand scenario ${outcome} must respect tracking, committed eruptions, and cover`);
+  assert.equal(e.x, 16, 'Casting must leave the wraith in place');
+}
+
 for (const kind of ['scarab', 'dune_strider', 'sand_wraith', 'temple_guardian', 'sun_mote', 'dune_behemoth']) {
   const { scene: s } = scene(8, 60);
   const e = new TestEnemy(s, 16, 16, kind);
@@ -164,10 +185,11 @@ for (const kind of ['scarab', 'dune_strider', 'sand_wraith', 'temple_guardian', 
   assert.ok(Number.isFinite(e.body.velocity.x) && Number.isFinite(e.body.velocity.y));
   enemyTick(s, e, 3400, 16);
   enemyTick(s, e, 4000, 16);
+  if (kind === 'sand_wraith') enemyTick(s, e, 4500, 16);
   assert.equal(s.desertCombat.attacks.get(e).state.phase, 'pursuit', `${kind} must return to pursuit after attacking`);
   if (kind === 'sun_mote') assert.equal(s.desertCombat.isActing(e), true, 'A ranged enemy waiting for its cooldown must be exempt from stuck recovery');
   e.active = false;
-  s.desertCombat.update(4100, 16);
+  s.desertCombat.update(4600, 16);
   assert.equal(s.desertCombat.attacks.size, 0, 'Dead enemies must release their telegraph graphics');
 }
 
