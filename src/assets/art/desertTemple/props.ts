@@ -1,3 +1,4 @@
+import { drawVentFire } from './fire';
 import { drawDunesProp } from '../sandDunes/props';
 
 type Trace = (ctx: CanvasRenderingContext2D) => void;
@@ -28,7 +29,7 @@ export function drawTempleProp(ctx: CanvasRenderingContext2D, x: number, y: numb
     ctx.fillStyle = '#6f9186'; ctx.fillRect(-12, -64, 23, 10);
     line(ctx, '#c3c8a3', 1, p => { p.moveTo(-9, -60); p.lineTo(-5, -57); p.lineTo(0, -61); p.lineTo(5, -57); p.lineTo(9, -60); });
     line(ctx, '#7b6953', 1, p => { p.moveTo(12, -38); p.lineTo(4, -41); p.lineTo(0, -37); });
-  } else if (variant === 2) {
+  } else {
     shape(ctx, wash(ctx, -76, 1, '#d7c19a', '#a38d6d'), p => {
       p.moveTo(-25, 0); p.lineTo(-25, -59); p.lineTo(-18, -75); p.lineTo(16, -77); p.lineTo(26, -61); p.lineTo(26, 0);
     });
@@ -38,14 +39,6 @@ export function drawTempleProp(ctx: CanvasRenderingContext2D, x: number, y: numb
     line(ctx, '#665b48', 2, p => { p.moveTo(-10, -32); p.lineTo(9, -32); p.moveTo(-11, -16); p.lineTo(9, -16); });
     shape(ctx, '#70968c', p => { p.moveTo(0, -44); p.lineTo(5, -39); p.lineTo(0, -34); p.lineTo(-5, -39); });
     line(ctx, '#f2ddb4', 2, p => { p.moveTo(-22, -4); p.lineTo(-22, -57); p.lineTo(-16, -70); });
-  } else {
-    shape(ctx, wash(ctx, -9, 4, '#dfc39a', '#9a805b'), p => { p.moveTo(-22, -9); p.lineTo(19, -10); p.lineTo(22, 0); p.lineTo(11, 5); p.lineTo(-19, 3); });
-    shape(ctx, '#b99c70', p => { p.moveTo(-16, -9); p.lineTo(-14, -26); p.lineTo(13, -26); p.lineTo(17, -9); });
-    ctx.fillStyle = '#715d42'; ctx.beginPath(); ctx.ellipse(0, -19, 18, 10, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#cfa856'; ctx.beginPath(); ctx.ellipse(0, -20, 14, 8, 0, 0, Math.PI * 2); ctx.fill();
-    const glow = ctx.createRadialGradient(-2, -18, 1, 0, -17, 13); glow.addColorStop(0, '#fff0b6'); glow.addColorStop(.4, '#e8b95c'); glow.addColorStop(1, '#a07d3a');
-    ctx.fillStyle = glow; ctx.beginPath(); ctx.ellipse(0, -16, 10, 7, 0, 0, Math.PI * 2); ctx.fill();
-    line(ctx, '#f0d6a1', 1.5, p => { p.moveTo(-18, -8); p.lineTo(16, -8); });
   }
   ctx.fillStyle = '#dcc391'; ctx.beginPath(); ctx.ellipse(-6, 2, 15, 3, 0, 0, Math.PI * 2); ctx.fill();
   ctx.restore();
@@ -67,16 +60,7 @@ export function drawTempleVent(ctx: CanvasRenderingContext2D, x: number, y: numb
     for (let i = 0; i < 3; i++) { const sway = Math.sin(frame + i) * 2;
       line(ctx, '#e6d1a180', 1.5, p => { p.moveTo(-8 + i * 8, -8); p.bezierCurveTo(-13 + i * 8, -15, -4 + i * 8 + sway, -16, -8 + i * 8, -23); }); }
   }
-  if (phase === 'active') {
-    for (let i = 0; i < 3; i++) {
-      const xx = (i - 1) * 8, height = 42 + Math.sin(frame * Math.PI / 4 + i * 2) * 10, sway = Math.sin(frame * Math.PI / 4 + i) * 6;
-      shape(ctx, wash(ctx, -height, 2, '#f5bf5a', '#ce6031'), p => {
-        p.moveTo(xx - 7, -1); p.bezierCurveTo(xx - 12, -15, xx + sway + 4, -height + 17, xx + sway, -height);
-        p.bezierCurveTo(xx + 15, -height + 15, xx + 10, -19, xx + 7, -1);
-      }, '#aa5d34');
-      shape(ctx, '#ffe4a0', p => { p.moveTo(xx - 3, -1); p.quadraticCurveTo(xx - 5, -14, xx + 2, -29); p.quadraticCurveTo(xx + 3, -13, xx + 5, -1); }, '');
-    }
-  }
+  if (phase === 'active') drawVentFire(ctx, frame);
   ctx.restore();
 }
 
@@ -90,14 +74,21 @@ export function drawTempleDartLauncher(ctx: CanvasRenderingContext2D, x: number,
   shape(ctx, '#917a57', p => { p.moveTo(0, -20); p.lineTo(20, -24); p.lineTo(20, 0); p.lineTo(0, 2); }, '');
   line(ctx, '#f5dfb3', 1.5, p => { p.moveTo(-15, -3); p.lineTo(-15, -19); });
   line(ctx, '#719184', 2, p => { p.moveTo(-13, -29); p.lineTo(-7, -31); p.lineTo(-2, -27); p.lineTo(5, -29); });
-  const angle = direction * Math.PI / 2, px = Math.cos(angle) * 11, py = -16 + Math.sin(angle) * 7;
-  ctx.save(); ctx.translate(px, py); ctx.rotate(angle);
-  shape(ctx, '#8b754b', p => { p.roundRect(-8, -8, 16, 16, 3); });
-  shape(ctx, phase === 'dormant' ? '#393c32' : '#a46536', p => { p.roundRect(-4, -5, 9, 10, 2); }, '');
-  line(ctx, '#d1b377', 1.5, p => { p.moveTo(-7, -6); p.lineTo(5, -6); });
-  if (phase !== 'dormant') {
-    const glow = ctx.createRadialGradient(2, 0, 1, 2, 0, 14); glow.addColorStop(0, '#f2c077b0'); glow.addColorStop(1, '#f2c07700');
-    ctx.fillStyle = glow; ctx.fillRect(-13, -15, 30, 30);
+  line(ctx, '#695740', 1, p => {
+    p.moveTo(-17, -11); p.lineTo(-10, -12); p.lineTo(-7, -8);
+    p.moveTo(8, -32); p.lineTo(10, -27); p.lineTo(16, -26);
+  });
+  ctx.save(); ctx.translate(0, -16); ctx.scale(1, .64); ctx.rotate(direction * Math.PI / 2);
+  shape(ctx, '#a68a5e', p => {
+    p.moveTo(-15, -12); p.lineTo(11, -12); p.lineTo(23, -7);
+    p.lineTo(23, 7); p.lineTo(11, 12); p.lineTo(-15, 12);
+  }, '#644c35');
+  shape(ctx, '#dbc39a', p => { p.moveTo(-14, -11); p.lineTo(11, -11); p.lineTo(21, -6); p.lineTo(4, -5); p.lineTo(-14, -6); }, '');
+  shape(ctx, '#745739', p => { p.moveTo(10, -6); p.lineTo(22, -5); p.lineTo(22, 5); p.lineTo(10, 6); }, '');
+  shape(ctx, '#30271e', p => { p.moveTo(13, -3); p.lineTo(23, -3); p.lineTo(23, 3); p.lineTo(13, 3); }, '');
+  line(ctx, phase === 'dormant' ? '#998361' : '#f3af58', 1.6, p => { p.moveTo(15, 4); p.lineTo(23, 4); });
+  for (const offset of [-9, -4, 1]) {
+    line(ctx, '#6d563a', 1.15, p => { p.moveTo(offset, -5); p.lineTo(offset + 3, 0); p.lineTo(offset, 5); });
   }
   ctx.restore();
   ctx.fillStyle = '#dcc391'; ctx.beginPath(); ctx.ellipse(-5, 2, 15, 3, 0, 0, Math.PI * 2); ctx.fill();

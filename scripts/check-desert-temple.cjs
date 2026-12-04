@@ -32,7 +32,7 @@ const { canReachFromSpawnDirections } = load('src/systems/Pathfinding.ts');
 const textures = new Map();
 function graphics() {
   const g = {};
-  for (const method of ['setDepth', 'setOrigin', 'setVisible', 'setText', 'setScale', 'play', 'once', 'destroy', 'clear', 'lineStyle', 'lineBetween', 'beginPath', 'arc', 'strokePath', 'fillStyle', 'fillCircle']) g[method] = () => g;
+  for (const method of ['setDepth', 'setOrigin', 'setVisible', 'setText', 'setScale', 'play', 'once', 'destroy', 'clear', 'lineStyle', 'lineBetween', 'beginPath', 'moveTo', 'lineTo', 'arc', 'strokePath', 'fillStyle', 'fillCircle']) g[method] = () => g;
   return g;
 }
 function fixture(seed) {

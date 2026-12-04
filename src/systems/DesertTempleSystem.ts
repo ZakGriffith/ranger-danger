@@ -2,6 +2,7 @@ import { CFG } from '../config';
 import type { GameScene } from '../scenes/GameScene';
 import { desertHash } from '../assets/art/desertNoise';
 import { templeMosaicTile } from '../assets/art/desertTemple/layout';
+import { templeRotorKey } from '../assets/art/desertTemple/rotor';
 import { TEMPLE_PROP, templePropKey, templeDartLauncherKey, registerTempleTextures } from '../assets/art/desertTemple/textures';
 import { gridGet, gridSet } from './Pathfinding';
 import { TempleHazardSystem } from './TempleHazardSystem';
@@ -57,8 +58,9 @@ export class DesertTempleSystem {
     const beamX = (beamTile.x + .5) * t, beamY = (beamTile.y + .5) * t;
     let hasBeam = false;
     if (hash(601) < .36 && Math.hypot(beamX, beamY) > 320 && this.canPlace([beamTile], 2)) {
-      const image = this.placeSolid(beamTile.x, beamTile.y, templePropKey(3));
-      this.hazards.addEmitter(beamX, beamY, hash(603) * Math.PI * 2, hash(605) < .5 ? -1 : 1, hash(607) * 4200, image);
+      const angle = hash(603) * Math.PI * 2;
+      const image = this.placeSolid(beamTile.x, beamTile.y, templeRotorKey(angle));
+      this.hazards.addEmitter(beamX, beamY, angle, hash(605) < .5 ? -1 : 1, hash(607) * 4200, image);
       hasBeam = true;
     }
     if (!hasBeam || hash(609) < .3) {

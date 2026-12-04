@@ -2,6 +2,7 @@ import type Phaser from 'phaser';
 import type { GameScene } from '../scenes/GameScene';
 import { TempleHazardState, TEMPLE_HAZARDS } from '../state/TempleHazardState';
 import { TEMPLE_VENT, templeVentKey } from '../assets/art/desertTemple/textures';
+import { TEMPLE_FIRE_FRAMES } from '../assets/art/desertTemple/fire';
 import { TempleDartSystem } from './TempleDartSystem';
 import { TempleBeamSystem } from './TempleBeamSystem';
 
@@ -40,7 +41,8 @@ export class TempleHazardSystem {
       vent.image.setVisible(visible);
       if (!visible) continue;
       vent.state.reveal(time);
-      const { phase } = vent.state.sample(time), frame = phase === 'active' ? Math.floor(time / 100) % 8 : 0;
+      const { phase, elapsed } = vent.state.sample(time);
+      const frame = phase === 'active' ? Math.floor(elapsed * 30 / 1000) % TEMPLE_FIRE_FRAMES : 0;
       const key = templeVentKey(phase, frame);
       if (vent.image.texture.key !== key) vent.image.setTexture(key);
       if (phase === 'active' && body.right > vent.x - 12 && body.left < vent.x + 12

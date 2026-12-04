@@ -2,6 +2,7 @@ import type Phaser from 'phaser';
 import type { Enemy } from '../entities/Enemy';
 import type { GameScene } from '../scenes/GameScene';
 import { TempleHazardState, TEMPLE_HAZARDS } from '../state/TempleHazardState';
+import { templeRotorKey } from '../assets/art/desertTemple/rotor';
 
 type Emitter = { x: number; y: number; angle: number; direction: number; state: TempleHazardState;
   image: Phaser.GameObjects.Image; graphics: Phaser.GameObjects.Graphics; label: Phaser.GameObjects.Text;
@@ -33,7 +34,7 @@ export class TempleBeamSystem {
 
   addEmitter(x: number, y: number, angle: number, direction: number, delay: number, image: Phaser.GameObjects.Image) {
     this.emitters.push({ x, y, angle, direction, image, state: new TempleHazardState('beam', delay), hits: new WeakMap(),
-      graphics: this.scene.add.graphics().setDepth(3), label: this.scene.add.text(x, y - 25, '', {
+      graphics: this.scene.add.graphics().setDepth(3), label: this.scene.add.text(x, y - 32, '', {
         fontFamily: 'Arial', fontSize: '9px', color: '#ffe4a0', stroke: '#4e3c26', strokeThickness: 3,
       }).setOrigin(.5, 1).setDepth(2000).setVisible(false) });
   }
@@ -92,12 +93,20 @@ export class TempleBeamSystem {
     const base = emitter.angle + sample.cycle * Math.PI * emitter.direction;
     const angle = base + (sample.phase === 'active' ? sample.elapsed / config.active
       : sample.phase === 'dormant' && emitter.state.hasStarted(time) ? 1 : 0) * Math.PI * emitter.direction;
+    const key = templeRotorKey(angle);
+    if (emitter.image.texture.key !== key) emitter.image.setTexture(key);
     const length = reach(angle), ex = emitter.x + Math.cos(angle) * length, ey = emitter.y + Math.sin(angle) * length;
+    const muzzleX = emitter.x + Math.cos(angle) * 21, muzzleY = emitter.y - 12 + Math.sin(angle) * 12;
     if (sample.phase === 'active') {
-      g.lineStyle(18, 0xe8a74e, .15).lineBetween(emitter.x, emitter.y, ex, ey);
-      g.lineStyle(9, 0xe5a24e, .7).lineBetween(emitter.x, emitter.y, ex, ey);
-      g.lineStyle(3, 0xffe4a3, .95).lineBetween(emitter.x, emitter.y, ex, ey);
-      g.fillStyle(0xffdf8c, .9).fillCircle(ex, ey, 4).fillCircle(emitter.x, emitter.y, 8);
+      // Join the raised muzzle to the floor ray before it reaches walkable space.
+      const join = Math.min(24, length);
+      const joinX = emitter.x + Math.cos(angle) * join, joinY = emitter.y + Math.sin(angle) * join;
+      for (const [width, color, alpha] of [[18, 0xe8a74e, .15], [9, 0xe5a24e, .7], [3, 0xffe4a3, .95]]) {
+        g.lineStyle(width, color, alpha).beginPath();
+        g.moveTo(muzzleX, muzzleY).lineTo(joinX, joinY).lineTo(ex, ey);
+        g.strokePath();
+      }
+      g.fillStyle(0xffdf8c, .9).fillCircle(ex, ey, 4);
     } else if (sample.phase === 'warning') {
       const charge = sample.elapsed / config.warning, end = base + Math.PI * emitter.direction;
       g.lineStyle(2.5, 0xc28d46, .7 + Math.sin(time * .015) * .15).lineBetween(emitter.x, emitter.y, ex, ey);
