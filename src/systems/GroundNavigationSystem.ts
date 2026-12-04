@@ -7,11 +7,66 @@ import { findPath } from './Pathfinding';
 
 type Walker = Enemy | Boss;
 type Route = { goalX: number; goalY: number; version: number; width: number; height: number };
+type Tile = { x: number; y: number };
 
 export class GroundNavigationSystem {
   private routes = new WeakMap<Walker, Route>();
 
   constructor(private scene: GameScene) {}
+
+  private approachTile(targetX: number, targetY: number, canStand: (x: number, y: number) => boolean): Tile | undefined {
+    const goal = this.scene.pathing.worldToTile(targetX, targetY);
+    if (canStand(goal.x, goal.y)) return goal;
+    for (let radius = 1; radius <= 8; radius++) {
+      let approach: Tile | undefined;
+      let closest = Infinity;
+      for (let oy = -radius; oy <= radius; oy++) for (let ox = -radius; ox <= radius; ox++) {
+        if (Math.max(Math.abs(ox), Math.abs(oy)) !== radius || !canStand(goal.x + ox, goal.y + oy)) continue;
+        const x = goal.x + ox, y = goal.y + oy;
+        if (this.scene.pathing.lineBlocked((x + .5) * CFG.tile, (y + .5) * CFG.tile, targetX, targetY)) continue;
+        const distance = Math.hypot((x + .5) * CFG.tile - targetX, (y + .5) * CFG.tile - targetY);
+        if (distance < closest) { closest = distance; approach = { x, y }; }
+      }
+      if (approach) return approach;
+    }
+  }
+
+  reachableSpawnPoint(actor: Walker, x: number, y: number): { x: number; y: number } | undefined {
+    const body = actor.body as Phaser.Physics.Arcade.Body;
+    const player = this.scene.player.body as Phaser.Physics.Arcade.Body;
+    const t = CFG.tile, halfW = body.width / 2 + .5, halfH = body.height / 2 + .5;
+    const clear = (x0: number, y0: number, x1: number, y1: number) =>
+      !this.scene.pathing.bodyLineBlocked(x0, y0, x1, y1, halfW, halfH);
+    const desired = this.scene.pathing.worldToTile(x, y);
+    const wx = (desired.x + .5) * t, wy = (desired.y + .5) * t;
+    if (clear(wx, wy, wx, wy) && clear(wx, wy, player.center.x, player.center.y)) return { x: wx, y: wy };
+    const standable = new Map<string, boolean>();
+    const canStand = (tx: number, ty: number) => {
+      const key = `${tx},${ty}`;
+      if (!standable.has(key)) standable.set(key, clear((tx + .5) * t, (ty + .5) * t, (tx + .5) * t, (ty + .5) * t));
+      return standable.get(key)!;
+    };
+    const start = this.approachTile(player.center.x, player.center.y, canStand);
+    if (!start) return undefined;
+    const minX = Math.min(start.x, desired.x) - 20, maxX = Math.max(start.x, desired.x) + 20;
+    const minY = Math.min(start.y, desired.y) - 20, maxY = Math.max(start.y, desired.y) + 20;
+    const queue = [start], visited = new Set([`${start.x},${start.y}`]);
+    let best = start, bestDistance = Infinity;
+    // Flood from the ranger's approach tile so an empty pocket cannot become a spawn destination.
+    for (let head = 0; head < queue.length; head++) {
+      const current = queue[head];
+      const distance = ((current.x + .5) * t - x) ** 2 + ((current.y + .5) * t - y) ** 2;
+      if (distance < bestDistance) { best = current; bestDistance = distance; }
+      if (current.x === desired.x && current.y === desired.y) break;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nx = current.x + dx, ny = current.y + dy, key = `${nx},${ny}`;
+        if (nx < minX || nx > maxX || ny < minY || ny > maxY || visited.has(key) || !canStand(nx, ny)) continue;
+        if (!clear((current.x + .5) * t, (current.y + .5) * t, (nx + .5) * t, (ny + .5) * t)) continue;
+        visited.add(key); queue.push({ x: nx, y: ny });
+      }
+    }
+    return { x: (best.x + .5) * t, y: (best.y + .5) * t };
+  }
 
   velocity(actor: Walker, time: number, delta: number): { x: number; y: number } {
     const body = actor.body as Phaser.Physics.Arcade.Body;
@@ -34,20 +89,16 @@ export class GroundNavigationSystem {
           if (!standable.has(key)) standable.set(key, clear((tx + .5) * CFG.tile, (ty + .5) * CFG.tile, (tx + .5) * CFG.tile, (ty + .5) * CFG.tile));
           return standable.get(key)!;
         };
-        let approach = goal;
-        if (!canStand(goal.x, goal.y)) {
-          let found = false;
-          for (let radius = 1; radius <= 8 && !found; radius++) {
-            let closest = Infinity;
-            for (let oy = -radius; oy <= radius; oy++) for (let ox = -radius; ox <= radius; ox++) {
-              if (Math.max(Math.abs(ox), Math.abs(oy)) !== radius || !canStand(goal.x + ox, goal.y + oy)) continue;
-              const distance = Math.hypot((goal.x + ox + .5) * CFG.tile - targetX, (goal.y + oy + .5) * CFG.tile - targetY);
-              if (distance < closest) { closest = distance; approach = { x: goal.x + ox, y: goal.y + oy }; found = true; }
-            }
-          }
-        }
-        actor.path = findPath(this.scene.grid, start.x, start.y, approach.x, approach.y, canStand);
-        if (actor.path.length) actor.path.unshift(start);
+        const approach = this.approachTile(targetX, targetY, canStand);
+        actor.path = approach ? findPath(this.scene.grid, start.x, start.y, approach.x, approach.y, canStand,
+          (x0, y0, x1, y1) => {
+            // Shortcuts can leave a body in a tile whose center is inside a tower or gap blocker.
+            const firstStep = x0 === start.x && y0 === start.y;
+            return clear(firstStep ? x : (x0 + .5) * CFG.tile, firstStep ? y : (y0 + .5) * CFG.tile,
+              (x1 + .5) * CFG.tile, (y1 + .5) * CFG.tile);
+          }) : [];
+        if (actor.path.length && canStand(start.x, start.y)
+          && clear(x, y, (start.x + .5) * CFG.tile, (start.y + .5) * CFG.tile)) actor.path.unshift(start);
         actor.pathIdx = 0;
         this.routes.set(actor, { goalX: goal.x, goalY: goal.y, version: this.scene.gridVersion, width: body.width, height: body.height });
       }

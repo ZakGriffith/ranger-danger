@@ -123,6 +123,7 @@ export class EnemyBossSystem {
     if (e.body && (e.body as any).enable) e.setVelocity(0, 0);
     e.path = [];
     e.pathIdx = 0;
+    e.lastPath = -Infinity;
     e.lastMovingAt = time;
     e.stuckMsec = 0;
     e.prevX = e.x;
@@ -367,10 +368,13 @@ export class EnemyBossSystem {
 
       // Castle detours can legitimately lead away from the ranger before reaching a doorway.
       if (dist2 > TELEPORT_DIST_SQ && (scene.biome !== 'castle' || e.flying) && !DEBUG.disableStuckRecovery) {
+        if (scene.biome === 'desert' && !e.flying) {
+          this.teleportEnemyToSpawnRing(e, time, 'distance');
+          return true;
+        }
         const dx = e.x - tx, dy = e.y - ty;
         const inv = 1 / Math.sqrt(dx * dx + dy * dy);
         e.setPosition(tx + dx * inv * respawnR, ty + dy * inv * respawnR);
-        if (scene.biome === 'desert' && !e.flying) scene.desertTerrain.alignSpawn(e);
         if (e.body && (e.body as any).enable) e.setVelocity(0, 0);
         e.path = [];
         e.pathIdx = 0;
@@ -384,11 +388,14 @@ export class EnemyBossSystem {
       // wedged-on-tree case is handled by the displacement check above; this
       // covers the complementary "AI couldn't even pick a velocity" case.
       if (stragglersPhase && !skipsStuckCheck && !DEBUG.disableStuckRecovery && time - e.lastMovingAt > STUCK_TELEPORT_MS) {
+        if (scene.biome === 'desert' && !e.flying) {
+          this.teleportEnemyToSpawnRing(e, time, 'straggler');
+          return true;
+        }
         const dx = e.x - tx, dy = e.y - ty;
         const d = Math.sqrt(dx * dx + dy * dy) || 1;
         e.setPosition(tx + (dx / d) * respawnR, ty + (dy / d) * respawnR);
         if (scene.biome === 'castle' && !e.flying) scene.castleNavigation.alignSpawn(e);
-        if (scene.biome === 'desert' && !e.flying) scene.desertTerrain.alignSpawn(e);
         if (e.body && (e.body as any).enable) e.setVelocity(0, 0);
         e.path = [];
         e.pathIdx = 0;

@@ -61,9 +61,13 @@ export class DesertTerrainSystem {
   alignSpawn(actor: Walker) {
     const body = actor.body as Phaser.Physics.Arcade.Body;
     body.updateFromGameObject();
-    const point = this.safePoint(body.center.x, body.center.y, body.width / 2 + .5, body.height / 2 + .5);
+    const point = this.scene.groundNavigation.reachableSpawnPoint(actor, body.center.x, body.center.y);
+    if (!point) return;
     actor.setPosition(actor.x + point.x - body.center.x, actor.y + point.y - body.center.y);
     body.updateFromGameObject();
+    actor.path = [];
+    actor.pathIdx = 0;
+    actor.lastPath = -Infinity;
   }
 
   velocity(actor: Walker, time: number, delta: number): { x: number; y: number } {

@@ -26,7 +26,8 @@ export function findPath(
   g: SparseGrid,
   sx: number, sy: number,
   tx: number, ty: number,
-  canStand?: (x: number, y: number) => boolean
+  canStand?: (x: number, y: number) => boolean,
+  canStep?: (x0: number, y0: number, x1: number, y1: number) => boolean
 ): { x: number; y: number }[] {
   // Bound the search area: rectangle covering start+goal with generous padding
   const pad = 20;
@@ -69,6 +70,7 @@ export function findPath(
       if (visited[ni]) continue;
       const nv = gridGet(g, nx, ny);
       if (canStand ? !canStand(nx, ny) : nv >= 1 && nv !== 5) continue; // Bridges are walkable.
+      if (canStep && !canStep(cx, cy, nx, ny)) continue;
       visited[ni] = 1;
       prev[ni] = cur;
       queue.push(ni);
