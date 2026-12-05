@@ -79,11 +79,11 @@ assert.equal(TEMPLE_HAZARDS.beam.warning + TEMPLE_HAZARDS.beam.active + TEMPLE_H
 assert.equal(TEMPLE_HAZARDS.beam.active, 1500);
 for (const direction of [-1, 1]) {
   const s = fixture(1), beams = new TempleBeamSystem(s), g = graphics();
-  const image = s.add.image(0, 0, 'emitter');
-  let styles = [], points = [];
-  g.clear = () => { styles = []; points = []; return g; };
-  g.lineStyle = (_width, _color, alpha) => { styles.push(alpha); return g; };
-  g.lineTo = (x, y) => { points.push([x, y]); return g; };
+  const image = s.add.image(0, 16, 'emitter');
+  let styles = [], core = [], width;
+  g.clear = () => { styles = []; core = []; return g; };
+  g.lineStyle = (size, _color, alpha) => { width = size; styles.push(alpha); return g; };
+  g.lineBetween = (...line) => { if (width === 3) core.push(line); return g; };
   s.add.graphics = () => g;
   s.add.text = () => assert.fail('The beam warning must not create a countdown label');
   beams.addEmitter(0, 0, 0, direction, 0, image);
@@ -92,17 +92,18 @@ for (const direction of [-1, 1]) {
   const bright = styles[0];
   beams.update(2030, 230);
   assert.ok(bright - styles[0] > .5, 'The warning line must visibly flash');
-  assert.equal(points.length, 0, 'The warning must not draw an active beam');
-  beams.update(3800, 1770);
-  assert.deepEqual(points.at(-1), [150, 0]);
-  beams.update(4525, 725);
-  assert.ok(Math.abs(points.at(-1)[0]) < 1e-6 && points.at(-1)[1] === direction * 150);
-  beams.update(5275, 750);
-  assert.equal(image.texture.key, 'temple_rotor_32');
-  assert.ok(points.at(-1)[0] === -150 && Math.abs(points.at(-1)[1]) < 1e-6,
-    'The visible beam must reach 180 degrees before turning off');
-  beams.update(5300, 25);
-  assert.equal(points.length, 0, 'The beam must turn off after 1.5 seconds');
+  assert.equal(core.length, 0, 'The warning must not draw an active beam');
+  for (let eighth = 0; eighth <= 8; eighth++) {
+    beams.update(3800 + 1450 * eighth / 8, eighth === 0 ? 1770 : 1450 / 8);
+    const angle = direction * eighth * Math.PI / 4;
+    const dx = Math.cos(angle), dy = Math.sin(angle);
+    assert.equal(core.length, 1, 'The active beam must be one straight segment');
+    const expected = [dx * 19, dy * 19 - 9, dx * 150, dy * 150 - 9];
+    for (const [index, value] of expected.entries()) assert.ok(Math.abs(core[0][index] - value) < 1e-6);
+    assert.equal(image.texture.key, `temple_rotor_${(64 + direction * eighth * 8) % 64}`);
+  }
+  beams.update(5300, 50);
+  assert.equal(core.length, 0, 'The beam must turn off after 1.5 seconds');
 }
 function target(x, y, hp, width = 14, height = width) {
   return { x, y, hp, maxHp: hp, active: true, dying: false, kind: 'scarab', noCoinDrop: false,
@@ -127,15 +128,18 @@ function target(x, y, hp, width = 14, height = width) {
   assert.equal(s.runStats.damageDealt, 31);
   beams.update(4216, 100); assert.equal(regular.hp, 40, 'A target spanning consecutive sweep frames can only be hit once');
   assert.equal(s.player.kills, 2); assert.equal(s.coins.list.length, 13);
-  Object.assign(regular, { x: -70, y: -35 }); Object.assign(regular.body, { left: -90, right: -50, top: -55, bottom: -15 });
-  beams.update(14116, 9900); assert.equal(regular.hp, 30, 'The next activation may hit the same surviving target once again');
+  beams.update(14116, 9900); assert.equal(regular.hp, 30, 'The next activation starts on the same heading and can hit the target again');
 }
 {
-  const s = fixture(1), beams = new TempleBeamSystem(s), inSweep = target(80, 80, 50), outside = target(-80, -80, 50);
-  s.enemies.list.push(inSweep, outside); beams.addEmitter(0, 0, 0, 1, 0, s.add.image(0, 0, 'emitter'));
+  const s = fixture(1), beams = new TempleBeamSystem(s);
+  const quadrants = [[80, 80], [-80, 80], [-80, -80], [80, -80]].map(([x, y]) => target(x, y, 50));
+  const seam = target(100, 0, 50), outside = target(170, 0, 50);
+  s.enemies.list.push(...quadrants, seam, outside);
+  beams.addEmitter(0, 0, 0, 1, 0, s.add.image(0, 0, 'emitter'));
   beams.update(16, 16); beams.update(6000, 5984);
-  assert.equal(inSweep.hp, 40, 'A slow frame that crosses the entire active window must still register the sweep');
-  assert.equal(outside.hp, 50, 'A half-circle sweep must not hit the opposite half of the room');
+  for (const enemy of quadrants) assert.equal(enemy.hp, 40, 'A slow frame must register the sweep in every quadrant');
+  assert.equal(seam.hp, 40, 'The overlapping start and end directions must only hit once');
+  assert.equal(outside.hp, 50, 'The beam must only hit targets in range');
 }
 {
   const s = fixture(1), beams = new TempleBeamSystem(s), covered = target(80, 16, 50);
@@ -288,4 +292,4 @@ for (const [key, canvas] of textures) {
   for (let y = 0; y < canvas.height; y++) for (let x = 0; x < canvas.width; x++) if (x === 0 || y === 0 || x === canvas.width - 1 || y === canvas.height - 1)
     assert.equal(data[(y * canvas.width + x) * 4 + 3], 0, `${key} must not clip`);
 }
-console.log('Temple checks passed: timed half-circle sweeps, once-per-target damage, normal enemy/boss loot and kill credit, slow-frame collision, warned volleys, cover, projectile expiry, pause, dry routes, 12 off-screen ground-enemy approaches, chunk seams, unclipped art.');
+console.log('Temple checks passed: timed full-circle sweeps, once-per-target damage, normal enemy/boss loot and kill credit, slow-frame collision, warned volleys, cover, projectile expiry, pause, dry routes, 12 off-screen ground-enemy approaches, chunk seams, unclipped art.');

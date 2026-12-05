@@ -2,7 +2,7 @@ import type Phaser from 'phaser';
 import type { Enemy } from '../entities/Enemy';
 import type { GameScene } from '../scenes/GameScene';
 import { TempleHazardState, TEMPLE_HAZARDS } from '../state/TempleHazardState';
-import { templeRotorKey } from '../assets/art/desertTemple/rotor';
+import { TEMPLE_ROTOR_LIFT, TEMPLE_ROTOR_MOUTH, templeRotorKey } from '../assets/art/desertTemple/rotor';
 
 type Emitter = { x: number; y: number; angle: number; direction: number; state: TempleHazardState;
   image: Phaser.GameObjects.Image; graphics: Phaser.GameObjects.Graphics;
@@ -11,8 +11,9 @@ type Rect = { left: number; right: number; top: number; bottom: number };
 
 // Keep the final heading visible before the active phase turns the beam off.
 const SWEEP_FRACTION = (TEMPLE_HAZARDS.beam.active - 50) / TEMPLE_HAZARDS.beam.active;
-function sweepAngle(emitter: Emitter, cycle: number, progress: number) {
-  return emitter.angle + (cycle + Math.min(1, progress / SWEEP_FRACTION)) * Math.PI * emitter.direction;
+const FULL_TURN = Math.PI * 2;
+function sweepAngle(emitter: Emitter, progress: number) {
+  return emitter.angle + Math.min(1, progress / SWEEP_FRACTION) * FULL_TURN * emitter.direction;
 }
 
 export function templeBeamReach(x: number, y: number, angle: number, solid: (x: number, y: number) => boolean) {
@@ -57,10 +58,10 @@ export class TempleBeamSystem {
       const sample = emitter.state.sample(time);
       const reach = (angle: number) => templeBeamReach(emitter.x, emitter.y, angle,
         (x, y) => scene.pathing.bodyLineBlocked(x, y, x, y, 0, 0));
-      if (visible) this.draw(emitter, sample, time, reach);
+      if (visible) this.draw(emitter, sample, reach);
       for (const window of emitter.state.activeWindows(time - delta, time)) {
-        const start = sweepAngle(emitter, window.cycle, window.from);
-        const arc = sweepAngle(emitter, window.cycle, window.to) - start;
+        const start = sweepAngle(emitter, window.from);
+        const arc = sweepAngle(emitter, window.to) - start;
         // Sample the swept area at three-pixel tip intervals so slow frames cannot skip targets.
         const steps = Math.max(1, Math.ceil(Math.abs(arc) * config.reach / 3));
         const rays = Array.from({ length: steps + 1 }, (_, index) => ({
@@ -93,37 +94,34 @@ export class TempleBeamSystem {
     return playerDamage;
   }
 
-  private draw(emitter: Emitter, sample: ReturnType<TempleHazardState['sample']>, time: number, reach: (angle: number) => number) {
+  private draw(emitter: Emitter, sample: ReturnType<TempleHazardState['sample']>, reach: (angle: number) => number) {
     const g = emitter.graphics, config = TEMPLE_HAZARDS.beam;
-    const progress = sample.phase === 'active' ? sample.elapsed / config.active
-      : sample.phase === 'dormant' && emitter.state.hasStarted(time) ? 1 : 0;
-    const angle = sweepAngle(emitter, sample.cycle, progress);
+    const angle = sweepAngle(emitter, sample.phase === 'active' ? sample.elapsed / config.active : 0);
     const key = templeRotorKey(angle);
     if (emitter.image.texture.key !== key) emitter.image.setTexture(key);
-    const length = reach(angle), ex = emitter.x + Math.cos(angle) * length, ey = emitter.y + Math.sin(angle) * length;
-    const muzzleX = emitter.x + Math.cos(angle) * 21, muzzleY = emitter.y - 12 + Math.sin(angle) * 12;
+    const dx = Math.cos(angle), dy = Math.sin(angle), length = reach(angle);
+    const ex = emitter.x + dx * length, ey = emitter.y + dy * length;
     if (sample.phase === 'active') {
-      // Join the raised muzzle to the floor ray before it reaches walkable space.
-      const join = Math.min(24, length);
-      const joinX = emitter.x + Math.cos(angle) * join, joinY = emitter.y + Math.sin(angle) * join;
+      const beamY = emitter.image.y - TEMPLE_ROTOR_LIFT;
+      const muzzleX = emitter.x + dx * TEMPLE_ROTOR_MOUTH, muzzleY = beamY + dy * TEMPLE_ROTOR_MOUTH;
+      const tipY = beamY + dy * length;
       for (const [width, color, alpha] of [[18, 0xe8a74e, .15], [9, 0xe5a24e, .7], [3, 0xffe4a3, .95]]) {
-        g.lineStyle(width, color, alpha).beginPath();
-        g.moveTo(muzzleX, muzzleY).lineTo(joinX, joinY).lineTo(ex, ey);
-        g.strokePath();
+        g.lineStyle(width, color, alpha).lineBetween(muzzleX, muzzleY, ex, tipY);
       }
-      g.fillStyle(0xffdf8c, .9).fillCircle(ex, ey, 4);
+      g.fillStyle(0xffdf8c, .9).fillCircle(ex, tipY, 4);
     } else if (sample.phase === 'warning') {
       const pulse = .5 + .5 * Math.cos(sample.elapsed * 2 * Math.PI / 460);
-      const end = sweepAngle(emitter, sample.cycle, 1);
+      const arrowAngle = angle + Math.PI / 4 * emitter.direction;
+      const radius = config.reach * .8;
       g.lineStyle(2.5, 0xffcc70, .2 + pulse * .65).lineBetween(emitter.x, emitter.y, ex, ey);
       g.lineStyle(1.5, 0xbda56f, .45).beginPath();
-      g.arc(emitter.x, emitter.y, config.reach * .8, angle, end, emitter.direction < 0); g.strokePath();
-      const ax = emitter.x + Math.cos(end) * config.reach * .8, ay = emitter.y + Math.sin(end) * config.reach * .8;
-      const tangent = end + Math.PI / 2 * emitter.direction;
+      g.arc(emitter.x, emitter.y, radius, 0, FULL_TURN); g.strokePath();
+      const ax = emitter.x + Math.cos(arrowAngle) * radius, ay = emitter.y + Math.sin(arrowAngle) * radius;
+      const tangent = arrowAngle + Math.PI / 2 * emitter.direction;
       for (const side of [-1, 1]) g.lineBetween(ax, ay, ax - Math.cos(tangent) * 7 + Math.sin(tangent) * side * 4,
         ay - Math.sin(tangent) * 7 - Math.cos(tangent) * side * 4);
       g.lineStyle(3, 0xffca67, .15 + pulse * .75).beginPath();
-      g.arc(emitter.x, emitter.y, 27, 0, Math.PI * 2);
+      g.arc(emitter.x, emitter.y, 27, 0, FULL_TURN);
       g.strokePath();
     } else {
       g.lineStyle(1, 0x7e896d, .28).lineBetween(emitter.x, emitter.y, ex, ey);

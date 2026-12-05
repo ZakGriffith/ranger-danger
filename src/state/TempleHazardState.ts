@@ -14,8 +14,6 @@ export class TempleHazardState {
     if (this.startAt === null) this.startAt = time + 1800 + this.delay;
   }
 
-  hasStarted(time: number) { return this.startAt !== null && time >= this.startAt; }
-
   sample(time: number): { phase: TempleHazardPhase; elapsed: number; cycle: number } {
     if (this.startAt === null || time < this.startAt) return { phase: 'dormant', elapsed: 0, cycle: 0 };
     const timing = TEMPLE_HAZARDS[this.kind], duration = timing.warning + timing.active + timing.rest;
