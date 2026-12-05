@@ -20,10 +20,16 @@ class TestEnemy {
     Object.assign(this, CFG.enemy[kind]);
     Object.assign(this, { scene, x, y, kind, active: true, dying: false, flying: kind === 'sun_mote', maxHp: this.hp,
       desertChampion: null, path: [], pathIdx: 0, lastPath: 0, scaleX: .5, scaleY: .5, displayHeight: 48, texture: { key: '' }, anims: { currentAnim: { key: '' } } });
-    this.body = { width: 14, height: 14, velocity: { x: 0, y: 0 }, center: { x, y },
+    this.body = { width: 14, height: 14, velocity: { x: 0, y: 0 }, center: { x, y }, position: { x, y },
+      prevFrame: { copy(position) { this.x = position.x; this.y = position.y; } },
       setSize: (w, h) => { this.body.width = w * this.scaleX; this.body.height = h * this.scaleY; return this.body; },
-      setOffset: () => this.body, updateFromGameObject: () => { this.body.center = { x: this.x, y: this.y }; } };
+      setOffset: () => this.body, updateFromGameObject: () => {
+        this.body.center = { x: this.x, y: this.y };
+        this.body.position = { x: this.x - this.body.width / 2, y: this.y - this.body.height / 2 };
+      },
+      reset: (x, y) => { this.setPosition(x, y); this.setVelocity(0, 0); } };
   }
+  destroy() { this.active = false; }
   setPosition(x, y) { this.x = x; this.y = y; return this; }
   setVelocity(x, y) { this.body.velocity = { x, y }; return this; }
   setScale(scale) { this.scaleX = this.scaleY = scale; return this; }
@@ -215,6 +221,66 @@ for (const kind of ['scarab', 'dune_strider', 'sand_wraith', 'temple_guardian', 
     assert.equal(coins.length, count, 'Loot must be awarded only once');
   }
   assert.ok(kinds.includes('dune_behemoth'), 'The first desert must introduce the new behemoth');
+  finale.destroy();
+}
+
+{
+  const { scene: s, enemies, coins } = scene(7, 16);
+  const finale = new DesertEncounterSystem(s);
+  s.waveState.wave = 1;
+  s.cameras.main.worldView = { left: -150, right: 150, top: -100, bottom: 100 };
+  for (let y = -4; y <= 4; y++) s.grid.set(`-2,${y}`, 7);
+  const inView = enemy => enemy.x >= -118 && enemy.x <= 118 && enemy.y >= -68 && enemy.y <= 68;
+  assert.equal(finale.holdWaveEnd(), true);
+  const [enemy] = enemies;
+  assert.equal(enemy.kind, 'dune_behemoth');
+  assert.ok(inView(enemy), 'The guardian must enter in view even when its preferred side is blocked');
+  assert.ok(enemy.x > -32, 'The guardian must favor a clear approach on the ranger’s side of the cacti');
+
+  enemy.hp -= 25;
+  const injuredHp = enemy.hp;
+  enemy.setPosition(-304, 16).setVelocity(0, 22);
+  enemy.body.updateFromGameObject();
+  enemy.path = [{ x: -10, y: 0 }];
+  enemy.pathIdx = 1;
+  for (let y = -1; y <= 1; y++) for (let x = -11; x <= -9; x++) {
+    if (x !== -10 || y !== 0) s.grid.set(`${x},${y}`, 7);
+  }
+  s.vTime = 5999;
+  finale.update();
+  assert.equal(enemy.x, -304, 'The guardian should have time to follow a normal off-screen route');
+  s.vTime = 6000;
+  finale.update();
+  assert.ok(inView(enemy) && enemy.x > -32, 'A stranded guardian must come back in view on a clear approach');
+  assert.equal(enemy.hp, injuredHp, 'Recovery must preserve guardian damage');
+  assert.equal(enemy.path.length, 0);
+  assert.equal(enemy.pathIdx, 0);
+  assert.equal(enemy.body.velocity.y, 0);
+  assert.equal(enemy.body.prevFrame.x, enemy.body.position.x);
+  assert.equal(enemy.body.prevFrame.y, enemy.body.position.y);
+  assert.equal(enemies.length, 1, 'Recovery must move the same guardian');
+  assert.equal(finale.holdWaveEnd(), true);
+  enemy.hp = 0;
+  enemy.dying = true;
+  assert.equal(finale.holdWaveEnd(), false, 'The recovered guardian must release the wave when defeated');
+  assert.equal(coins.reduce((sum, coin) => sum + coin.value, 0), 48);
+  finale.destroy();
+}
+
+{
+  const { scene: s, enemies } = scene(7, 16);
+  const finale = new DesertEncounterSystem(s);
+  s.waveState.wave = 1;
+  s.cameras.main.worldView = { left: -100, right: 132, top: -100, bottom: 132 };
+  for (let y = -2; y <= 2; y++) for (let x = -2; x <= 2; x++) {
+    if (x !== 0 || y !== 0) s.grid.set(`${x},${y}`, 9);
+  }
+  assert.equal(finale.holdWaveEnd(), true);
+  assert.equal(enemies.length, 0, 'The guardian must wait when every safe entry point is blocked');
+  s.grid.clear();
+  s.vTime = 750;
+  assert.equal(finale.holdWaveEnd(), true);
+  assert.equal(enemies.length, 1, 'The guardian must spawn once open ground becomes available');
   finale.destroy();
 }
 

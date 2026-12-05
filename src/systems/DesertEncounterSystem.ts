@@ -5,7 +5,11 @@ import { DesertFinaleState } from '../state/DesertFinaleState';
 import type { GameScene } from '../scenes/GameScene';
 import type Phaser from 'phaser';
 import { CFG } from '../config';
+import { DEBUG } from '../debug.config';
 import { gridGet } from './Pathfinding';
+
+const GUARDIAN_VIEW_INSET = 32;
+const GUARDIAN_RECALL_MS = 6000;
 
 const CHAMPIONS: readonly { kind: EnemyKind; name: string; hp: number; speed: number; prefix: string }[] = [
   { kind: 'scarab', name: 'IRONBACK SCARAB', hp: 240, speed: 30, prefix: 'edironback' },
@@ -17,6 +21,8 @@ export class DesertEncounterSystem {
   private state = new DesertFinaleState();
   private bar: Phaser.GameObjects.Graphics;
   private title: Phaser.GameObjects.Text;
+  private nextSpawnAttemptAt = 0;
+  private nextRecallAt = 0;
 
   constructor(private scene: GameScene) {
     this.bar = scene.add.graphics().setDepth(1500);
@@ -26,16 +32,17 @@ export class DesertEncounterSystem {
 
   holdWaveEnd(): boolean {
     const scene = this.scene;
-    if (this.state.wave !== scene.waveState.wave) this.state.beginWave(scene.waveState.wave);
+    if (this.state.wave !== scene.waveState.wave) {
+      this.state.beginWave(scene.waveState.wave);
+      this.nextSpawnAttemptAt = 0;
+    }
     if (this.state.phase === 'complete') return false;
     if (this.state.phase === 'ready') {
       const live = (scene.enemies.getChildren() as Enemy[]).some(e => e.active && !e.dying);
-      if (live) return true;
+      if (live || scene.vTime < this.nextSpawnAttemptAt) return true;
       const ordinaryWave = scene.waveState.wave - Math.floor((scene.waveState.wave + 1) / 3);
       const champion = CHAMPIONS[(ordinaryWave + scene.levelId - 6) % CHAMPIONS.length];
-      const angle = scene.waveState.wave * 2.4 + .7;
-      const point = scene.desertTerrain.safePoint(scene.player.x + Math.cos(angle) * 290, scene.player.y + Math.sin(angle) * 220);
-      const enemy = new Enemy(scene, point.x, point.y, champion.kind);
+      const enemy = new Enemy(scene, scene.player.x, scene.player.y, champion.kind);
       scene.spawn.applyEnemyDifficulty(enemy);
       const growth = 1 + scene.waveState.wave * .13 + Math.max(0, scene.levelId - 6) * .2;
       enemy.hp = enemy.maxHp = Math.round(champion.hp * growth * scene.enemyHpMult);
@@ -49,7 +56,12 @@ export class DesertEncounterSystem {
       const body = enemy.body as Phaser.Physics.Arcade.Body;
       const bodyCenterY = champion.kind === 'scarab' ? 48 : 60;
       body.setSize(28 / enemy.scaleX, 24 / enemy.scaleY).setOffset(48 - 14 / enemy.scaleX, bodyCenterY - 12 / enemy.scaleY);
-      scene.desertTerrain.alignSpawn(enemy);
+      if (!this.repositionGuardian(enemy, scene.vTime)) {
+        enemy.destroy();
+        this.nextSpawnAttemptAt = scene.vTime + 750;
+        scene.hud.syncCountdown(`MOVE TO OPEN GROUND — ${champion.name}`, '#e6be7b');
+        return true;
+      }
       enemy.shadow?.destroy();
       enemy.shadow = Shadow.fromSprite(scene, enemy, enemy.texture.key, { contact: enemy.usesContactShadow });
       scene.enemies.add(enemy);
@@ -75,10 +87,70 @@ export class DesertEncounterSystem {
     return false;
   }
 
+  private guardianInView(x: number, y: number) {
+    const view = this.scene.cameras.main.worldView;
+    return x >= view.left + GUARDIAN_VIEW_INSET && x <= view.right - GUARDIAN_VIEW_INSET
+      && y >= view.top + GUARDIAN_VIEW_INSET && y <= view.bottom - GUARDIAN_VIEW_INSET;
+  }
+
+  repositionGuardian(enemy: Enemy, time: number): boolean {
+    const { player, pathing, desertTerrain, waveState } = this.scene;
+    const body = enemy.body as Phaser.Physics.Arcade.Body;
+    const playerBody = player.body as Phaser.Physics.Arcade.Body;
+    body.updateFromGameObject();
+    const offsetX = enemy.x - body.center.x, offsetY = enemy.y - body.center.y;
+    const halfW = body.width / 2 + .5, halfH = body.height / 2 + .5;
+    const minimumDistance = Math.hypot(halfW + playerBody.width / 2, halfH + playerBody.height / 2) + 8;
+    const origin = playerBody.center, t = CFG.tile;
+    const angle = waveState.wave * 2.4 + .7;
+    const wantedX = origin.x + Math.cos(angle) * 184, wantedY = origin.y + Math.sin(angle) * 184;
+    const center = pathing.worldToTile(origin.x, origin.y);
+    let best: { x: number; y: number } | undefined;
+    let bestRank = Infinity, bestDistance = Infinity;
+    for (let ty = center.y - 7; ty <= center.y + 7; ty++) {
+      for (let tx = center.x - 7; tx <= center.x + 7; tx++) {
+        const x = (tx + .5) * t, y = (ty + .5) * t;
+        const spriteX = x + offsetX, spriteY = y + offsetY;
+        const distance = Math.hypot(x - origin.x, y - origin.y);
+        if (distance < minimumDistance || !this.guardianInView(spriteX, spriteY)
+          || pathing.bodyLineBlocked(x, y, x, y, halfW, halfH)) continue;
+        const direct = !pathing.bodyLineBlocked(x, y, origin.x, origin.y, halfW, halfH);
+        const attackLine = direct || desertTerrain.clear(spriteX, spriteY, player.x, player.y);
+        const rank = (direct ? 0 : attackLine ? 2 : 4) + (distance < 64 ? 1 : 0);
+        const offset = attackLine ? Math.hypot(x - wantedX, y - wantedY) : distance;
+        if (rank > bestRank || (rank === bestRank && offset >= bestDistance)) continue;
+        best = { x: spriteX, y: spriteY };
+        bestRank = rank;
+        bestDistance = offset;
+      }
+    }
+    this.nextRecallAt = time + GUARDIAN_RECALL_MS;
+    enemy.stuckMsec = 0;
+    if (best) {
+      body.reset(best.x, best.y);
+      body.updateFromGameObject();
+      // Arcade's post-update would otherwise add the resized body's offset to the sprite.
+      body.prevFrame.copy(body.position);
+      enemy.path = [];
+      enemy.pathIdx = 0;
+      enemy.lastPath = -Infinity;
+    }
+    enemy.lastMovingAt = time;
+    enemy.prevX = enemy.windowStartX = enemy.x;
+    enemy.prevY = enemy.windowStartY = enemy.y;
+    enemy.windowStartedAt = time;
+    return best !== undefined;
+  }
+
   update() {
     const enemy = this.state.enemy;
     this.bar.clear();
     if (!enemy || !enemy.active || enemy.dying) { this.title.setVisible(false); return; }
+    const time = this.scene.vTime;
+    if (this.guardianInView(enemy.x, enemy.y)) this.nextRecallAt = time + GUARDIAN_RECALL_MS;
+    else if (!DEBUG.disableStuckRecovery && time >= this.nextRecallAt && !this.scene.desertCombat.isActing(enemy)) {
+      this.repositionGuardian(enemy, time);
+    }
     const y = enemy.y - enemy.displayHeight * .48 - 10;
     this.title.setPosition(enemy.x, y - 6);
     this.bar.fillStyle(0x292321, .9).fillRoundedRect(enemy.x - 39, y, 78, 7, 2);
