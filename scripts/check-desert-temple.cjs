@@ -77,6 +77,33 @@ assert.ok(reach < 64 && reach >= 61, 'Beams must stop at solid cover');
 assert.equal(templeBeamRectHit(0, 0, 0, reach, {left:83,right:97,top:-7,bottom:7}), false, 'Cover must protect the ranger');
 assert.equal(TEMPLE_HAZARDS.beam.warning + TEMPLE_HAZARDS.beam.active + TEMPLE_HAZARDS.beam.rest, 10000);
 assert.equal(TEMPLE_HAZARDS.beam.active, 1500);
+for (const direction of [-1, 1]) {
+  const s = fixture(1), beams = new TempleBeamSystem(s), g = graphics();
+  const image = s.add.image(0, 0, 'emitter');
+  let styles = [], points = [];
+  g.clear = () => { styles = []; points = []; return g; };
+  g.lineStyle = (_width, _color, alpha) => { styles.push(alpha); return g; };
+  g.lineTo = (x, y) => { points.push([x, y]); return g; };
+  s.add.graphics = () => g;
+  s.add.text = () => assert.fail('The beam warning must not create a countdown label');
+  beams.addEmitter(0, 0, 0, direction, 0, image);
+  beams.update(0, 0);
+  beams.update(1800, 1800);
+  const bright = styles[0];
+  beams.update(2030, 230);
+  assert.ok(bright - styles[0] > .5, 'The warning line must visibly flash');
+  assert.equal(points.length, 0, 'The warning must not draw an active beam');
+  beams.update(3800, 1770);
+  assert.deepEqual(points.at(-1), [150, 0]);
+  beams.update(4525, 725);
+  assert.ok(Math.abs(points.at(-1)[0]) < 1e-6 && points.at(-1)[1] === direction * 150);
+  beams.update(5275, 750);
+  assert.equal(image.texture.key, 'temple_rotor_32');
+  assert.ok(points.at(-1)[0] === -150 && Math.abs(points.at(-1)[1]) < 1e-6,
+    'The visible beam must reach 180 degrees before turning off');
+  beams.update(5300, 25);
+  assert.equal(points.length, 0, 'The beam must turn off after 1.5 seconds');
+}
 function target(x, y, hp, width = 14, height = width) {
   return { x, y, hp, maxHp: hp, active: true, dying: false, kind: 'scarab', noCoinDrop: false,
     body: { left: x - width / 2, right: x + width / 2, top: y - height / 2, bottom: y + height / 2 },

@@ -5,9 +5,15 @@ import { TempleHazardState, TEMPLE_HAZARDS } from '../state/TempleHazardState';
 import { templeRotorKey } from '../assets/art/desertTemple/rotor';
 
 type Emitter = { x: number; y: number; angle: number; direction: number; state: TempleHazardState;
-  image: Phaser.GameObjects.Image; graphics: Phaser.GameObjects.Graphics; label: Phaser.GameObjects.Text;
+  image: Phaser.GameObjects.Image; graphics: Phaser.GameObjects.Graphics;
   hits: WeakMap<object, number> };
 type Rect = { left: number; right: number; top: number; bottom: number };
+
+// Keep the final heading visible before the active phase turns the beam off.
+const SWEEP_FRACTION = (TEMPLE_HAZARDS.beam.active - 50) / TEMPLE_HAZARDS.beam.active;
+function sweepAngle(emitter: Emitter, cycle: number, progress: number) {
+  return emitter.angle + (cycle + Math.min(1, progress / SWEEP_FRACTION)) * Math.PI * emitter.direction;
+}
 
 export function templeBeamReach(x: number, y: number, angle: number, solid: (x: number, y: number) => boolean) {
   const reach = TEMPLE_HAZARDS.beam.reach;
@@ -34,9 +40,7 @@ export class TempleBeamSystem {
 
   addEmitter(x: number, y: number, angle: number, direction: number, delay: number, image: Phaser.GameObjects.Image) {
     this.emitters.push({ x, y, angle, direction, image, state: new TempleHazardState('beam', delay), hits: new WeakMap(),
-      graphics: this.scene.add.graphics().setDepth(3), label: this.scene.add.text(x, y - 32, '', {
-        fontFamily: 'Arial', fontSize: '9px', color: '#ffe4a0', stroke: '#4e3c26', strokeThickness: 3,
-      }).setOrigin(.5, 1).setDepth(2000).setVisible(false) });
+      graphics: this.scene.add.graphics().setDepth(3) });
   }
 
   update(time: number, delta: number) {
@@ -45,7 +49,7 @@ export class TempleBeamSystem {
     const bosses = new Set([scene.bossState.boss, scene.bossState.midBoss]);
     let playerDamage = 0;
     for (const emitter of this.emitters) {
-      emitter.graphics.clear(); emitter.label.setVisible(false);
+      emitter.graphics.clear();
       if (!emitter.image.active) continue;
       const visible = emitter.x >= view.left - config.reach && emitter.x <= view.right + config.reach
         && emitter.y >= view.top - config.reach && emitter.y <= view.bottom + config.reach;
@@ -55,11 +59,12 @@ export class TempleBeamSystem {
         (x, y) => scene.pathing.bodyLineBlocked(x, y, x, y, 0, 0));
       if (visible) this.draw(emitter, sample, time, reach);
       for (const window of emitter.state.activeWindows(time - delta, time)) {
-        const base = emitter.angle + window.cycle * Math.PI * emitter.direction;
+        const start = sweepAngle(emitter, window.cycle, window.from);
+        const arc = sweepAngle(emitter, window.cycle, window.to) - start;
         // Sample the swept area at three-pixel tip intervals so slow frames cannot skip targets.
-        const steps = Math.max(1, Math.ceil((window.to - window.from) * Math.PI * config.reach / 3));
+        const steps = Math.max(1, Math.ceil(Math.abs(arc) * config.reach / 3));
         const rays = Array.from({ length: steps + 1 }, (_, index) => ({
-          angle: base + (window.from + (window.to - window.from) * index / steps) * Math.PI * emitter.direction,
+          angle: start + arc * index / steps,
           length: undefined as number | undefined,
         }));
         const hit = (target: object, body: Rect) => {
@@ -90,9 +95,9 @@ export class TempleBeamSystem {
 
   private draw(emitter: Emitter, sample: ReturnType<TempleHazardState['sample']>, time: number, reach: (angle: number) => number) {
     const g = emitter.graphics, config = TEMPLE_HAZARDS.beam;
-    const base = emitter.angle + sample.cycle * Math.PI * emitter.direction;
-    const angle = base + (sample.phase === 'active' ? sample.elapsed / config.active
-      : sample.phase === 'dormant' && emitter.state.hasStarted(time) ? 1 : 0) * Math.PI * emitter.direction;
+    const progress = sample.phase === 'active' ? sample.elapsed / config.active
+      : sample.phase === 'dormant' && emitter.state.hasStarted(time) ? 1 : 0;
+    const angle = sweepAngle(emitter, sample.cycle, progress);
     const key = templeRotorKey(angle);
     if (emitter.image.texture.key !== key) emitter.image.setTexture(key);
     const length = reach(angle), ex = emitter.x + Math.cos(angle) * length, ey = emitter.y + Math.sin(angle) * length;
@@ -108,17 +113,18 @@ export class TempleBeamSystem {
       }
       g.fillStyle(0xffdf8c, .9).fillCircle(ex, ey, 4);
     } else if (sample.phase === 'warning') {
-      const charge = sample.elapsed / config.warning, end = base + Math.PI * emitter.direction;
-      g.lineStyle(2.5, 0xc28d46, .7 + Math.sin(time * .015) * .15).lineBetween(emitter.x, emitter.y, ex, ey);
+      const pulse = .5 + .5 * Math.cos(sample.elapsed * 2 * Math.PI / 460);
+      const end = sweepAngle(emitter, sample.cycle, 1);
+      g.lineStyle(2.5, 0xffcc70, .2 + pulse * .65).lineBetween(emitter.x, emitter.y, ex, ey);
       g.lineStyle(1.5, 0xbda56f, .45).beginPath();
-      g.arc(emitter.x, emitter.y, config.reach * .8, base, end, emitter.direction < 0); g.strokePath();
+      g.arc(emitter.x, emitter.y, config.reach * .8, angle, end, emitter.direction < 0); g.strokePath();
       const ax = emitter.x + Math.cos(end) * config.reach * .8, ay = emitter.y + Math.sin(end) * config.reach * .8;
       const tangent = end + Math.PI / 2 * emitter.direction;
       for (const side of [-1, 1]) g.lineBetween(ax, ay, ax - Math.cos(tangent) * 7 + Math.sin(tangent) * side * 4,
         ay - Math.sin(tangent) * 7 - Math.cos(tangent) * side * 4);
-      g.lineStyle(3, 0xf5cc77, .9).beginPath(); g.arc(emitter.x, emitter.y, 12, -Math.PI / 2, -Math.PI / 2 + charge * Math.PI * 2); g.strokePath();
-      g.fillStyle(0xffdc8a, .25 + charge * .4).fillCircle(emitter.x, emitter.y, 7 + charge * 3);
-      emitter.label.setText(`BEAM IN ${Math.max(.1, (config.warning - sample.elapsed) / 1000).toFixed(1)}s`).setVisible(true);
+      g.lineStyle(3, 0xffca67, .15 + pulse * .75).beginPath();
+      g.arc(emitter.x, emitter.y, 27, 0, Math.PI * 2);
+      g.strokePath();
     } else {
       g.lineStyle(1, 0x7e896d, .28).lineBetween(emitter.x, emitter.y, ex, ey);
     }
