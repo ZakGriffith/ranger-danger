@@ -69,6 +69,9 @@ export const CFG = {
     bat:       { hp: 35, speed: 36,  dmg: 11, coin: 2, color: 0x3c2832 },
     dragonfly: { hp: 10, speed: 135, dmg: 4,  coin: 1, color: 0x28a0b4 },
     mosquito:  { hp: 14, speed: 50,  dmg: 3,  coin: 1, color: 0x504638 },
+    river_crab: { hp: 44, speed: 58, dmg: 9, coin: 2, color: 0x647f7d },
+    mink:      { hp: 14, speed: 124, dmg: 5, coin: 1, color: 0x89553c },
+    wild_boar: { hp: 64, speed: 60, dmg: 14, coin: 3, color: 0x906044 },
     // Infected ranged enemy
     toad:      { hp: 30, speed: 120,  dmg: 8,  coin: 2, color: 0x9040d0 },
     // Castle enemies

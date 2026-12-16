@@ -4,10 +4,12 @@ import type { Enemy } from '../entities/Enemy';
 import type { Boss } from '../entities/Boss';
 import type { GameScene } from '../scenes/GameScene';
 import { findPath } from './Pathfinding';
+import { STONEBRIDGE_ARCH_ENTRANCES, StonebridgeRiverNet } from '../terrain/stonebridge';
 
 type Walker = Enemy | Boss;
 type Route = { goalX: number; goalY: number; version: number; width: number; height: number };
 type Tile = { x: number; y: number };
+type ClearSweep = (x0: number, y0: number, x1: number, y1: number) => boolean;
 
 export class GroundNavigationSystem {
   private routes = new WeakMap<Walker, Route>();
@@ -68,15 +70,44 @@ export class GroundNavigationSystem {
     return { x: (best.x + .5) * t, y: (best.y + .5) * t };
   }
 
-  velocity(actor: Walker, time: number, delta: number): { x: number; y: number } {
+  private archWaypoint(x: number, y: number, targetX: number, targetY: number, clear: ClearSweep): Tile | undefined {
+    const [[westX], [eastX]] = STONEBRIDGE_ARCH_ENTRANCES;
+    if (Math.max(x, targetX) < westX || Math.min(x, targetX) > eastX) return undefined;
+    let waypoint: Tile | undefined;
+    let bestLength = Infinity;
+    for (const bank of [0, 1] as const) {
+      const [exitX, exitY] = STONEBRIDGE_ARCH_ENTRANCES[bank];
+      if (!clear(exitX, exitY, targetX, targetY)) continue;
+      const [entryX, entryY] = STONEBRIDGE_ARCH_ENTRANCES[1 - bank];
+      const reachesExit = clear(x, y, exitX, exitY);
+      if (!reachesExit && (!clear(x, y, entryX, entryY) || !clear(entryX, entryY, exitX, exitY))) continue;
+      const approachLength = reachesExit
+        ? Math.hypot(exitX - x, exitY - y)
+        : Math.hypot(entryX - x, entryY - y) + Math.hypot(exitX - entryX, exitY - entryY);
+      const length = approachLength + Math.hypot(targetX - exitX, targetY - exitY);
+      if (length >= bestLength) continue;
+      bestLength = length;
+      waypoint = reachesExit ? { x: exitX, y: exitY } : { x: entryX, y: entryY };
+    }
+    return waypoint;
+  }
+
+  velocity(actor: Walker, time: number, delta: number, destination?: Tile): { x: number; y: number } {
     const body = actor.body as Phaser.Physics.Arcade.Body;
     const player = this.scene.player.body as Phaser.Physics.Arcade.Body;
     const x = body.center.x, y = body.center.y;
     const halfW = body.width / 2 + .5, halfH = body.height / 2 + .5;
     const clear = (x0: number, y0: number, x1: number, y1: number) =>
       !this.scene.pathing.bodyLineBlocked(x0, y0, x1, y1, halfW, halfH);
-    let targetX = player.center.x, targetY = player.center.y;
-    if (!actor.flying && !clear(x, y, targetX, targetY)) {
+    let targetX = destination?.x ?? player.center.x, targetY = destination?.y ?? player.center.y;
+    const routeBlocked = !actor.flying && !clear(x, y, targetX, targetY);
+    // Tile-center steps are too coarse to represent the diagonal deck between its parapets.
+    const archStep = routeBlocked && !destination && this.scene.riverNet instanceof StonebridgeRiverNet
+      ? this.archWaypoint(x, y, targetX, targetY, clear) : undefined;
+    if (archStep) {
+      targetX = archStep.x;
+      targetY = archStep.y;
+    } else if (routeBlocked) {
       const goal = this.scene.pathing.worldToTile(targetX, targetY);
       const cached = this.routes.get(actor);
       if (!cached || cached.goalX !== goal.x || cached.goalY !== goal.y || cached.version !== this.scene.gridVersion
@@ -118,8 +149,8 @@ export class GroundNavigationSystem {
     return { x: dx / distance * speed, y: dy / distance * speed };
   }
 
-  moveEnemy(enemy: Enemy, time: number, delta: number, preserveAttack = false) {
-    const velocity = this.velocity(enemy, time, delta);
+  moveEnemy(enemy: Enemy, time: number, delta: number, preserveAttack = false, destination?: Tile) {
+    const velocity = this.velocity(enemy, time, delta, destination);
     enemy.setVelocity(velocity.x, velocity.y);
     const facingX = Math.abs(velocity.x) > 1 ? velocity.x : this.scene.player.x - enemy.x;
     if (enemy.rotates) enemy.rotateToward(velocity.x, velocity.y);

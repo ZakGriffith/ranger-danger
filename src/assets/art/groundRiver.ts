@@ -18,7 +18,8 @@
 // The base pass expands coarse noise grids row by row like the Forest and
 // pays for per-pixel noise only in a band around the water.
 
-import { RiverNet, Bridge, BRIDGE_HALF_W } from './riverGeometry';
+import { RiverNet, Bridge, RIVER_TILE_BRIDGE } from './riverGeometry';
+import { StonebridgeRiverNet, stonebridgeArchCovers, stonebridgeArchShadesWater } from '../../terrain/stonebridge';
 
 export const RIVER_TILE_PX = 64;
 /** HD px per world px. */
@@ -192,6 +193,11 @@ const GRASS = {
   lip: hex('#26481f'),
   blade: hex('#578f44'), bladeDark: hex('#2f5527'),
 };
+const STONEBRIDGE_GRASS = {
+  tones: [hex('#465f37'), hex('#546b3e'), hex('#66764a')] as const,
+  lip: hex('#37492e'),
+  blade: hex('#79864e'), bladeDark: hex('#3f5630'),
+};
 const TUFT_DARK = hex('#2a4f24'), TUFT_MID = hex('#4a8239'), TUFT_LIGHT = hex('#7fb757');
 const LEAF = hex('#2a4f24'), STEM = hex('#315b2a');
 const FLOWERS: ReadonlyArray<readonly [Rgb, Rgb]> = [
@@ -213,6 +219,11 @@ const WATER = {
   shallow: hex('#5f9fa0'), mid: hex('#3b7fa3'), deep: hex('#2a5f8f'),
   streak: hex('#8fcfd6'), streakDark: hex('#2b5a80'), foam: hex('#eef7f5'), foamSoft: hex('#b9dde0'), rapids: hex('#7fb7c4'),
   rock: [hex('#b3b7bd'), hex('#8d9199'), hex('#5a5e68'), hex('#3a3d47')] as const,
+};
+const STONEBRIDGE_WATER = {
+  ...WATER,
+  shallow: hex('#69968b'), mid: hex('#3e7b7c'), deep: hex('#245c64'),
+  streak: hex('#91b9a9'), streakDark: hex('#254e53'), foamSoft: hex('#b4d4c6'),
 };
 export const RIVER_WATER_STREAK = WATER.streak;
 export const RIVER_WATER_FOAM = WATER.foam;
@@ -285,10 +296,16 @@ function stone(put: Put, x: number, y: number, r: number, c: readonly [Rgb, Rgb,
   ellipse(put, x - rx * 0.35, y - ry * 0.4, rx * 0.4, ry * 0.35, c[0]);
 }
 
-/** A rock standing in the current: wet grey boulder, foam piling on its upstream side, a wake behind. */
-function riverRock(put: Put, x: number, y: number, r: number, tx: number, ty: number, seed: number): void {
+type RiverRockSite = { x: number; y: number; r: number; tx: number; ty: number; i: number };
+
+function riverRockRadii({ x, y, r, i }: RiverRockSite): [number, number] {
+  return [r * (0.9 + hash2(x, y, i) * 0.4), r * (0.7 + hash2(y, x, i) * 0.25)];
+}
+
+function paintRiverRockWake(put: Put, site: RiverRockSite): void {
+  const { x, y, r, tx, ty, i: seed } = site;
+  const [rx, ry] = riverRockRadii(site);
   const W = WATER;
-  const rx = r * (0.9 + hash2(x, y, seed) * 0.4), ry = r * (0.7 + hash2(y, x, seed) * 0.25);
   const nx = -ty, ny = tx;
   const len = r * 2.2 + hash2(x, seed, 3) * r * 1.5;
   for (let s = 0; s < len; s += 1) {
@@ -307,6 +324,12 @@ function riverRock(put: Put, x: number, y: number, r: number, tx: number, ty: nu
     put(Math.round(cx), Math.round(cy), W.foam, 0.9);
     put(Math.round(cx - tx), Math.round(cy - ty), W.foamSoft, 0.6);
   }
+}
+
+function paintRiverRockBody(put: Put, site: RiverRockSite): void {
+  const { x, y } = site;
+  const [rx, ry] = riverRockRadii(site);
+  const W = WATER;
   ellipse(put, x + 1, y + 2, rx + 1, ry + 1, BLACK, 0.25);
   ellipse(put, x, y, rx + 1, ry + 1, W.rock[3]);
   ellipse(put, x, y, rx, ry, W.rock[1]);
@@ -329,27 +352,34 @@ function propGrid(x0: number, y0: number, w: number, h: number, cell: number, se
 }
 
 /** Rocks standing in the water near a region, HD px. Shared with the flow effects so wake flecks match. */
-export function riverRockSites(net: RiverNet, x0: number, y0: number, w: number, h: number): { x: number; y: number; r: number; tx: number; ty: number; i: number }[] {
+export function riverRockSites(net: RiverNet, x0: number, y0: number, w: number, h: number): RiverRockSite[] {
   return rockSites(new Field(net, x0, y0, w, h), x0, y0, w, h);
 }
 
-function rockSites(field: Field, x0: number, y0: number, w: number, h: number): { x: number; y: number; r: number; tx: number; ty: number; i: number }[] {
-  const out: { x: number; y: number; r: number; tx: number; ty: number; i: number }[] = [];
+function rockSites(field: Field, x0: number, y0: number, w: number, h: number): RiverRockSite[] {
+  const out: RiverRockSite[] = [];
+  const isStonebridge = field.net instanceof StonebridgeRiverNet;
   propGrid(x0, y0, w, h, 44, 301, 64, (x, y, rr, i) => {
     const d = field.dist(x, y);
     if (d < 16) return;
     const k = field.idx(x, y);
-    if (field.bridge[k] >= 0) return;
+    if (field.bridge[k] >= 0 || field.net.tileKind(Math.floor(x / RIVER_TILE_PX), Math.floor(y / RIVER_TILE_PX)) === RIVER_TILE_BRIDGE) return;
     const chance = 0.055 + 0.145 * field.rapids[k];
     if (rr > chance) return;
-    out.push({ x, y, r: 7 + hash2(x, y, 7) * 6, tx: field.tx[k], ty: field.ty[k], i });
+    const r = 7 + hash2(x, y, 7) * 6;
+    if (isStonebridge) {
+      const wx = x / HD, wy = y / HD;
+      const rockRadius = (r * 1.3 + 1) / HD;
+      if (stonebridgeArchCovers(wx, wy, rockRadius) || stonebridgeArchShadesWater(wx, wy, rockRadius)) return;
+    }
+    out.push({ x, y, r, tx: field.tx[k], ty: field.ty[k], i });
   });
   return out;
 }
 
 /** A plank bridge across the river, baked into the ground: deck, stringers, rails, a shadow on the water. */
 function drawBridge(put: Put, mul: (x: number, y: number, f: number) => void, b: Bridge, x0: number, y0: number, w: number, h: number): void {
-  const bx = b.x * HD, by = b.y * HD, halfLen = b.halfLen * HD, halfW = BRIDGE_HALF_W * HD;
+  const bx = b.x * HD, by = b.y * HD, halfLen = b.halfLen * HD, halfW = b.halfWidth * HD;
   const nx = b.nx, ny = b.ny, px = -ny, py = nx; // n: along the deck (across the river), p: across the deck
   const reach = halfLen + halfW + 16;
   const xa = Math.max(x0, Math.floor(bx - reach)), xb = Math.min(x0 + w, Math.ceil(bx + reach));
@@ -455,16 +485,62 @@ export function drawRiverFlowChunk(net: RiverNet, cx: number, cy: number, chunkT
   return canvas;
 }
 
-export function drawRiverChunk(buf: Uint8ClampedArray, size: number, x0: number, y0: number, net: RiverNet): void {
+function shoreWidths(x0: number, y0: number, w: number, h: number): Grid {
+  return new Grid(x0, y0, w, h, 8, 8, (x, y) => {
+    const t = fbm(x, y, 150, 88, 1);
+    return SHORE.widthMin + (SHORE.widthMax - SHORE.widthMin) * Math.max(0, Math.min(1, (t - 0.3) / 0.4));
+  });
+}
+
+function paintShoreStones(put: Put, field: Field, shoreW: Grid, x0: number, y0: number, w: number, h: number): void {
+  const isStonebridge = field.net instanceof StonebridgeRiverNet;
+  propGrid(x0, y0, w, h, 13, 302, 24, (x, y, roll, id) => {
+    const d = field.dist(x, y), sw = shoreW.sample(x, y);
+    if (d > -8 || d < -sw + 4) return;
+    const density = d > -sw * 0.45 ? SHORE.stoneDensity : 0.08;
+    if (roll > density || (isStonebridge && stonebridgeArchCovers(x / HD, y / HD, 4))) return;
+    const pal = SHORE.stones[Math.floor(hash2(x, y, 4) * SHORE.stones.length)];
+    stone(put, x, y, 2 + hash2(id, x, 5) * 3.5, pal, id);
+  });
+}
+
+export function drawRiverRockSurfaces(net: StonebridgeRiverNet, x0: number, y0: number, size: number): HTMLCanvasElement | null {
+  const field = fieldFor(net, x0, y0, size);
+  let pixels: ImageData | undefined;
+  const put: Put = (x, y, color, alpha = 1) => {
+    const lx = x - x0, ly = y - y0;
+    if (lx < 0 || ly < 0 || lx >= size || ly >= size) return;
+    const { data } = pixels ??= new ImageData(size, size);
+    const i = (ly * size + lx) * 4;
+    const background = data[i + 3] / 255 * (1 - alpha);
+    const opacity = alpha + background;
+    for (let channel = 0; channel < 3; channel++) {
+      data[i + channel] = (color[channel] * alpha + data[i + channel] * background) / opacity;
+    }
+    data[i + 3] = opacity * 255;
+  };
+  paintShoreStones(put, field, shoreWidths(x0, y0, size, size), x0, y0, size, size);
+  for (const site of rockSites(field, x0, y0, size, size)) paintRiverRockBody(put, site);
+  if (!pixels) return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  canvas.getContext('2d')!.putImageData(pixels, 0, 0);
+  return canvas;
+}
+
+export function drawRiverChunk(
+  buf: Uint8ClampedArray, size: number, x0: number, y0: number, net: RiverNet,
+  terrain: 'riverlands' | 'stonebridge' = 'riverlands',
+): void {
+  const grass = terrain === 'stonebridge' ? STONEBRIDGE_GRASS : GRASS;
+  const water = terrain === 'stonebridge' ? STONEBRIDGE_WATER : WATER;
   const w = size, h = size;
   const field = fieldFor(net, x0, y0, size);
   const toneBase = new Grid(x0, y0, w, h, 16, 1, (x, y) => fbm(x, y, 900, 23, 1));
   const toneWobble = new Grid(x0, y0, w, h, 8, 1, (x, y) => (fbm(x, y, 34, 25, 2) - 0.5) * 0.04);
   const sandTone = new Grid(x0, y0, w, h, 8, 1, (x, y) => fbm(x, y, 110, 33, 1));
-  const shoreW = new Grid(x0, y0, w, h, 8, 8, (x, y) => {
-    const t = fbm(x, y, 150, 88, 1);
-    return SHORE.widthMin + (SHORE.widthMax - SHORE.widthMin) * Math.max(0, Math.min(1, (t - 0.3) / 0.4));
-  });
+  const shoreW = shoreWidths(x0, y0, w, h);
   const dapple = new Grid(x0, y0, w, h, 16, 1, (x, y) => fbm(x, y, 650, 52, 1));
 
   const dRow = new Float32Array(w), tRow = new Float32Array(w), wRow = new Float32Array(w), kRow = new Float32Array(w), sRow = new Float32Array(w), lRow = new Float32Array(w);
@@ -483,10 +559,10 @@ export function drawRiverChunk(buf: Uint8ClampedArray, size: number, x0: number,
       {
         if (d < -sw - 4) {
           const t = tRow[lx] + wRow[lx];
-          const c = GRASS.tones[t < 0.45 ? 0 : t < 0.6 ? 1 : 2];
+          const c = grass.tones[t < 0.45 ? 0 : t < 0.6 ? 1 : 2];
           r = c[0]; g = c[1]; b = c[2];
         } else if (d < -sw) {
-          r = GRASS.lip[0]; g = GRASS.lip[1]; b = GRASS.lip[2];
+          r = grass.lip[0]; g = grass.lip[1]; b = grass.lip[2];
         } else if (d < -10) {
           const t = kRow[lx];
           let c: Rgb = SHORE.sand[t < 0.42 ? 0 : t < 0.6 ? 1 : 2];
@@ -502,27 +578,27 @@ export function drawRiverChunk(buf: Uint8ClampedArray, size: number, x0: number,
           const hw = Math.max(field.hw[k], 24), along = field.along[k];
           const across = hw - d;                              // 0 on the centreline
           const depth = Math.max(0, Math.min(1, d / (hw * 0.85)));
-          const ca = depth < 0.5 ? WATER.shallow : WATER.mid, cb = depth < 0.5 ? WATER.mid : WATER.deep, ct = depth < 0.5 ? depth * 2 : (depth - 0.5) * 2;
+          const ca = depth < 0.5 ? water.shallow : water.mid, cb = depth < 0.5 ? water.mid : water.deep, ct = depth < 0.5 ? depth * 2 : (depth - 0.5) * 2;
           r = ca[0] + (cb[0] - ca[0]) * ct; g = ca[1] + (cb[1] - ca[1]) * ct; b = ca[2] + (cb[2] - ca[2]) * ct;
           const blend = (c: Rgb, t: number) => { r += (c[0] - r) * t; g += (c[1] - g) * t; b += (c[2] - b) * t; };
           // white water: the strength ramps over a few tiles, paling the water and
           // raising the foam from a few flecks to a churn
           const rp = field.sample(field.rapids, x, y);
-          if (rp > 0.02) blend(WATER.rapids, 0.45 * rp * (0.4 + 0.6 * rp));
+          if (rp > 0.02) blend(water.rapids, 0.45 * rp * (0.4 + 0.6 * rp));
           // flow streaks: noise stretched along the current in river-local coordinates
           if (d > 5) {
             const v = field.sample(field.streak, x, y);
-            if (v > 0.63) blend(WATER.streak, 0.2 + 0.15 * rp);
-            else if (v < 0.36) blend(WATER.streakDark, 0.13);
+            if (v > 0.63) blend(water.streak, 0.2 + 0.15 * rp);
+            else if (v < 0.36) blend(water.streakDark, 0.13);
             if (rp > 0.05) {
               const f = fbm(along * 1.4 + across * 0.8, across * 2.2, 9, 94, 2) - 0.3 * (1 - rp);
-              if (f > 0.72) blend(WATER.foam, 0.7 * Math.min(1, rp * 1.3));
-              else if (f > 0.66) blend(WATER.foamSoft, 0.4 * Math.min(1, rp * 1.3));
+              if (f > 0.72) blend(water.foam, 0.7 * Math.min(1, rp * 1.3));
+              else if (f > 0.66) blend(water.foamSoft, 0.4 * Math.min(1, rp * 1.3));
             }
           }
           // bank foam and the pale wet line along the water's edge
-          if (d < 2.5) blend(WATER.foamSoft, 0.45);
-          if (d < 5 && field.sample(field.bank, x, y) > 0.58) blend(WATER.foam, d < 3 ? 0.8 : 0.4);
+          if (d < 2.5) blend(water.foamSoft, 0.45);
+          if (d < 5 && field.sample(field.bank, x, y) > 0.58) blend(water.foam, d < 3 ? 0.8 : 0.4);
         }
       }
       const l = 0.94 + lRow[lx] * 0.12;
@@ -552,19 +628,14 @@ export function drawRiverChunk(buf: Uint8ClampedArray, size: number, x0: number,
   // blade strokes over open grass, denser in drifts
   propGrid(x0, y0, w, h, 9, 201, 8, (x, y, roll) => {
     if (roll > 0.3 + tuftDrift.sample(x, y) * 0.6 || distAt(x, y) > -shoreW.sample(x, y) - 10) return;
-    line(put, x, y, x + 2, y - 4, roll < 0.25 ? GRASS.blade : GRASS.bladeDark, 0.5);
+    line(put, x, y, x + 2, y - 4, roll < 0.25 ? grass.blade : grass.bladeDark, 0.5);
   });
-  // riverstones crowd the waterline, a few higher up the bank
-  propGrid(x0, y0, w, h, 13, 302, 24, (x, y, roll, id) => {
-    const d = distAt(x, y), sw = shoreW.sample(x, y);
-    if (d > -8 || d < -sw + 4) return;
-    const density = d > -sw * 0.45 ? SHORE.stoneDensity : 0.08;
-    if (roll > density) return;
-    const pal = SHORE.stones[Math.floor(hash2(x, y, 4) * SHORE.stones.length)];
-    stone(put, x, y, 2 + hash2(id, x, 5) * 3.5, pal, id);
-  });
-  // rocks in the current
-  for (const s of rockSites(field, x0, y0, w, h)) riverRock(put, s.x, s.y, s.r, s.tx, s.ty, s.i);
+  const isStonebridge = terrain === 'stonebridge';
+  if (!isStonebridge) paintShoreStones(put, field, shoreW, x0, y0, w, h);
+  for (const site of rockSites(field, x0, y0, w, h)) {
+    paintRiverRockWake(put, site);
+    if (!isStonebridge) paintRiverRockBody(put, site);
+  }
   // tufts crowd the lip; open grass gets the Meadow's props
   propGrid(x0, y0, w, h, 40, 102, 48, (x, y, roll, id) => {
     const d = distAt(x, y), sw = shoreW.sample(x, y);
@@ -577,7 +648,8 @@ export function drawRiverChunk(buf: Uint8ClampedArray, size: number, x0: number,
   });
   // bridges
   for (const b of net.bridges) {
-    const bx = b.x * HD, by = b.y * HD, reach = (b.halfLen + BRIDGE_HALF_W) * HD + 24;
+    if (b.material !== 'wood') continue;
+    const bx = b.x * HD, by = b.y * HD, reach = (b.halfLen + b.halfWidth) * HD + 24;
     if (bx + reach < x0 || bx - reach > x0 + w || by + reach < y0 || by - reach > y0 + h) continue;
     drawBridge(put, mul, b, x0, y0, w, h);
   }

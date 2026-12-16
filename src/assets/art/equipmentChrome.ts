@@ -111,7 +111,7 @@ export function drawHotbarIconCanvas(kind: HotbarIcon, px: number, sf: number): 
     drawCannonTowerGun(b, 0, 0, 0);
   } else {
     b.scale(D, D); b.translate(40 - WALL_TEXTURE_SIZE / 2 + (WALL_TEXTURE_SIZE - CFG.tile) / 2, 50 - WALL_TEXTURE_SIZE / 2 + (WALL_TEXTURE_SIZE - CFG.tile) / 2);
-    drawFieldstoneWall(b, 0, false);
+    drawFieldstoneWall(b, 0);
   }
   const d = b.getImageData(0, 0, big.width, big.height).data;
   let x0 = big.width, y0 = big.height, x1 = 0, y1 = 0;

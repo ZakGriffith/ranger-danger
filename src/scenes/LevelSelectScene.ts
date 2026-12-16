@@ -2,17 +2,19 @@ import Phaser from 'phaser';
 import { getRegistry } from '../core/registry';
 import { getEvents } from '../core/events';
 import { CFG } from '../config';
+import { campaignMapPoint } from '../assets/art/campaignMap';
+import { isStonebridgeStyle, type StonebridgeStyle } from '../terrain/stonebridge';
 import { SFX } from '../audio/sfx';
 import { computeViewport } from '../viewport';
 import {
   previousLevel, campaignPosition, CHAPTER_LABELS, LEVELS, LevelDef, Difficulty, DIFFICULTY_ORDER, DIFFICULTY_LABELS, BIOME_LABELS, BIOME_NOTES,
-  MEDAL_COLORS, BIOME_COLORS, loadMedals, totalMedals, isLevelUnlocked, MedalStore
+  MEDAL_COLORS, BIOME_COLORS, loadMedals, totalMedals, isLevelUnlocked, MedalStore, STONEBRIDGE_ID
 } from '../levels';
 import { isTutorialNeeded, markTutorialDone } from './TutorialScene';
 import { PlayerProfilePanel } from '../ui/PlayerProfilePanel';
 import { menuTexture, menuTextStyle, menuLabelOffset, MENU_ACCENT, INK as MENU_INK, MENU_INSET, drawMenuPanelCanvas, drawMenuButtonCanvas, drawMenuCloseCanvas, drawMenuMedalCanvas, drawMenuRuleCanvas, type MenuButtonState } from '../assets/art/menuChrome';
 import {
-  MAP_FRAME, MAP_CROP, INK, PARCHMENT_LIGHT, SHIELD_R, shieldLayout,
+  MAP_FRAME, INK, PARCHMENT_LIGHT, SHIELD_R, shieldLayout,
   drawScrollFrameCanvas, drawMapInsetCanvas, drawMedalIconCanvas,
   drawCompassCanvas, drawShieldCanvas, drawShieldGlowCanvas, drawEmberGlowCanvas,
   drawMedalCheckCanvas,
@@ -36,14 +38,19 @@ function saveTestUnlock(v: boolean): void {
 }
 
 /** Gated like GameScene's ?boss= hook: dev build or localhost only. */
-function requestedDirectLevel(): { level: LevelDef; diff: Difficulty } | null {
+function requestedDirectLevel(): { level: LevelDef; diff: Difficulty; bridgeStyle?: StonebridgeStyle } | null {
   const params = new URLSearchParams(window.location.search);
   const level = LEVELS.find(l => l.id === Number(params.get('level')));
   if (!level) return null;
   const hostname = window.location.hostname;
   if (!(import.meta.env.DEV || hostname === 'localhost' || hostname === '127.0.0.1')) return null;
   const diff = params.get('diff') as Difficulty | null;
-  return { level, diff: diff && DIFFICULTY_ORDER.includes(diff) ? diff : 'easy' };
+  const bridge = params.get('bridge');
+  return {
+    level,
+    diff: diff && DIFFICULTY_ORDER.includes(diff) ? diff : 'easy',
+    bridgeStyle: level.id === STONEBRIDGE_ID && isStonebridgeStyle(bridge) ? bridge : undefined,
+  };
 }
 
 export class LevelSelectScene extends Phaser.Scene {
@@ -84,14 +91,9 @@ export class LevelSelectScene extends Phaser.Scene {
     return key;
   }
 
-  /** A level's marker position on screen: its painted spot mapped from the full map image into the frame. */
   private nodePos(level: LevelDef): { x: number; y: number } {
-    const src = this.textures.get('level_map_bg').getSourceImage() as { width: number; height: number };
-    const ix = level.x / CFG.width * src.width, iy = level.y / CFG.height * src.height;
-    return {
-      x: this.p(MAP_FRAME.x0 + (ix - MAP_CROP.x) / MAP_CROP.w * (MAP_FRAME.x1 - MAP_FRAME.x0)),
-      y: this.p(MAP_FRAME.y0 + (iy - MAP_CROP.y) / MAP_CROP.h * (MAP_FRAME.y1 - MAP_FRAME.y0)),
-    };
+    const { x, y } = campaignMapPoint(level.id);
+    return { x: this.p(x), y: this.p(y) };
   }
 
   create() {
@@ -164,19 +166,13 @@ export class LevelSelectScene extends Phaser.Scene {
     const W = nativeW;
     const H = nativeH;
 
-    // The painted map sits inside an unrolled scroll; the parchment margin
-    // around it carries the chrome. Node coordinates were painted in the
-    // stretched full-canvas space, so nodePos() maps them into the frame.
     this.add.image(0, 0, this.canvasTexture('level_scroll', () => drawScrollFrameCanvas(W, H, this.sf))).setOrigin(0);
     const fx0 = this.p(MAP_FRAME.x0), fy0 = this.p(MAP_FRAME.y0);
     const fw = this.p(MAP_FRAME.x1 - MAP_FRAME.x0), fh = this.p(MAP_FRAME.y1 - MAP_FRAME.y0);
-    const sx = fw / MAP_CROP.w, sy = fh / MAP_CROP.h;
-    const bg = this.add.image(fx0 - MAP_CROP.x * sx, fy0 - MAP_CROP.y * sy, 'level_map_bg').setOrigin(0);
-    bg.setScale(sx, sy);
-    bg.setCrop(MAP_CROP.x, MAP_CROP.y, MAP_CROP.w, MAP_CROP.h);
+    this.textures.get('campaign_map').setFilter(Phaser.Textures.FilterMode.LINEAR);
+    this.add.image(fx0, fy0, 'campaign_map').setOrigin(0).setDisplaySize(fw, fh);
     this.add.image(fx0, fy0, this.canvasTexture('level_map_inset', () => drawMapInsetCanvas(this.sf))).setOrigin(0).setDisplaySize(fw, fh);
 
-    this.drawPaths();
     this.drawNodes();
 
     // Title, written on the scroll's margin
@@ -192,9 +188,11 @@ export class LevelSelectScene extends Phaser.Scene {
     this.add.text(tagX + this.p(26), tagY + this.p(13.5), `Medals  ${this.medalCount} / ${LEVELS.length * 4}`, menuTextStyle('label', this.fs(10.5), this.sf)).setOrigin(0, 0.5).setDepth(2);
 
     this.drawPlayerLevelBanner();
-    this.add.image(this.p(MAP_FRAME.x0 + 48), this.p(584), this.canvasTexture('level_compass', () => drawCompassCanvas(26, this.sf)))
+    const compassX = this.p(MAP_FRAME.x0 + 42);
+    const compassY = this.p(MAP_FRAME.y1 - 34);
+    this.add.image(compassX, compassY, this.canvasTexture('level_compass', () => drawCompassCanvas(26, this.sf)))
       .setOrigin(0.5).setDisplaySize(this.p(56), this.p(56)).setDepth(2);
-    this.add.text(this.p(MAP_FRAME.x0 + 48), this.p(584 - 33), 'N', {
+    this.add.text(compassX, compassY - this.p(33), 'N', {
       fontFamily: 'Cinzel, Georgia, serif', fontSize: this.fs(9), fontStyle: 'bold', color: INK,
     }).setOrigin(0.5).setDepth(2);
     this.drawTestUnlockToggle();
@@ -205,7 +203,7 @@ export class LevelSelectScene extends Phaser.Scene {
     if (direct) {
       this.selectedLevel = direct.level;
       this.selectedDiff = direct.diff;
-      this.startMission();
+      this.startMission(direct.bridgeStyle);
       return;
     }
 
@@ -213,48 +211,6 @@ export class LevelSelectScene extends Phaser.Scene {
     if (isTutorialNeeded()) {
       getRegistry(this.game).set('tutorialActive', true);
       this.scene.launch('Tutorial');
-    }
-  }
-
-  // ---- PATH LINES ----
-  drawPaths() {
-    const g = this.add.graphics().setDepth(1);
-    const levelMap = new Map<number, LevelDef>();
-    for (const l of LEVELS) levelMap.set(l.id, l);
-
-    for (const level of LEVELS) {
-      for (const targetId of level.connectsTo) {
-        const target = levelMap.get(targetId);
-        if (!target) continue;
-
-        const unlocked = this.unlockedFor(target.id);
-
-        const { x: x0, y: y0 } = this.nodePos(level);
-        const { x: x1, y: y1 } = this.nodePos(target);
-        const dx = x1 - x0;
-        const dy = y1 - y0;
-        const dist = Math.hypot(dx, dy);
-        const segments = Math.floor(dist / this.p(10));
-
-        // A pen-dashed route on a pale halo; solid ink once the next level is open.
-        for (let pass = 0; pass < 2; pass++) {
-          if (pass === 0) {
-            g.lineStyle(this.p(3.4), 0xeadcb4, unlocked ? 0.75 : 0.45);
-          } else {
-            g.lineStyle(this.p(unlocked ? 2.2 : 1.6), unlocked ? 0x2b1d12 : 0x4a3524, unlocked ? 0.9 : 0.5);
-          }
-          for (let i = 0; i < segments; i++) {
-            if (i % 2 !== 0) continue;
-            const t0 = i / segments;
-            const t1 = Math.min((i + 1) / segments, 1);
-            if (t0 < 0.14 || t1 > 0.86) continue;
-            g.lineBetween(
-              x0 + dx * t0, y0 + dy * t0,
-              x0 + dx * t1, y0 + dy * t1
-            );
-          }
-        }
-      }
     }
   }
 
@@ -408,8 +364,7 @@ export class LevelSelectScene extends Phaser.Scene {
 
   // ---- LEVEL NODES ----
   /** Bottom-left "unlock all (test)" toggle as a wooden tab. Toggles the
-   *  test flag in localStorage and restarts the scene so node states + path
-   *  lines re-render against the new unlock predicate. */
+   *  test flag in localStorage and restarts the scene to update node states. */
   drawTestUnlockToggle() {
     const x = this.p(12);
     const y = this.scale.height - this.p(20);
@@ -431,7 +386,7 @@ export class LevelSelectScene extends Phaser.Scene {
         getRegistry(this.game).set('tutorialStep', null);
         if (this.scene.isActive('Tutorial')) this.scene.stop('Tutorial');
       }
-      // Restart so path lines + node states re-render against the new
+      // Restart so node states re-render against the new
       // unlock predicate. Cheap — LevelSelect has no game state to lose.
       this.scene.restart();
     });
@@ -484,7 +439,7 @@ export class LevelSelectScene extends Phaser.Scene {
           .setOrigin(0).setDisplaySize(fw, fh).setDepth(2).setAlpha(0.55);
         this.tweens.add({ targets: ember, alpha: 1, yoyo: true, repeat: -1, duration: 1400, ease: 'Sine.easeInOut' });
       }
-      const key = this.canvasTexture(`level_shield_${level.id}`, () => drawShieldCanvas(level.name === 'Rivers' ? 'river' : level.biome, unlocked, this.sf, level.boss));
+      const key = this.canvasTexture(`level_shield_${level.id}`, () => drawShieldCanvas(level.biome, unlocked, this.sf, level.boss));
       this.add.image(ox, oy, key).setOrigin(0).setDisplaySize(fw, fh).setDepth(3);
 
       // Level name
@@ -820,7 +775,7 @@ export class LevelSelectScene extends Phaser.Scene {
     this.startHit = null;
   }
 
-  startMission() {
+  startMission(bridgeStyle?: StonebridgeStyle) {
     if (!this.selectedLevel || !this.selectedDiff) return;
 
     // Kick the biome's BGM fetch off NOW, in parallel with world
@@ -852,7 +807,7 @@ export class LevelSelectScene extends Phaser.Scene {
       setText('loadEntry', `Field journal \u00b7 Entry ${ROMAN[campaignPosition(lvl.id) - 1] ?? String(campaignPosition(lvl.id))}`);
       setText('loadName', lvl.name);
       setText('loadSub', `${DIFFICULTY_LABELS[this.selectedDiff]} \u00b7 ${BIOME_LABELS[lvl.biome]}`);
-      setText('loadNotes', BIOME_NOTES[lvl.biome]);
+      setText('loadNotes', lvl.notes ?? BIOME_NOTES[lvl.biome]);
       overlay.classList.add('loading');
       overlay.classList.remove('hidden');
     }
@@ -862,7 +817,7 @@ export class LevelSelectScene extends Phaser.Scene {
     const levelId = this.selectedLevel.id;
     const difficulty = this.selectedDiff;
     requestAnimationFrame(() => {
-      this.scene.start('Game', { levelId, difficulty });
+      this.scene.start('Game', { levelId, difficulty, bridgeStyle });
       this.scene.launch('UI', { levelId, difficulty });
     });
   }

@@ -1,6 +1,8 @@
 import { CFG } from '../config';
-import { gridGet } from './Pathfinding';
+import { gridGet, gridKey } from './Pathfinding';
 import type { GameScene } from '../scenes/GameScene';
+import { RIVER_TILE_BRIDGE } from '../assets/art/riverGeometry';
+import { STONEBRIDGE_LANDINGS, STONEBRIDGE_WALKER_ENTRANCES, StonebridgeRiverNet } from '../terrain/stonebridge';
 
 /**
  * Tile-grid lookups, line-of-sight rays, reachability checks, and
@@ -31,6 +33,47 @@ export class PathingSystem {
       if (e2 > -dy) { err -= dy; tx += sx; }
       if (e2 < dx)  { err += dx; ty += sy; }
     }
+  }
+
+  stonebridgeRoutesOpen(net: StonebridgeRiverNet, tx: number, ty: number, size: number): boolean {
+    const { grid, player } = this.scene;
+    const reached = new Set<string>();
+    const queue: { x: number; y: number }[] = [];
+    const visit = (x: number, y: number) => {
+      if (x >= tx && x < tx + size && y >= ty && y < ty + size) return;
+      const key = gridKey(x, y);
+      if (reached.has(key) || grid.has(key) || !net.isBankTile(x, y)) return;
+      reached.add(key);
+      queue.push({ x, y });
+    };
+
+    // The two dry banks are disjoint. Flood from both ends of the protected arch,
+    // keeping the ford out of the search so it can't hide a blocked approach.
+    for (const { arch } of STONEBRIDGE_LANDINGS) visit(arch[0], arch[1]);
+    for (const { x, y } of queue) {
+      visit(x - 1, y);
+      visit(x + 1, y);
+      visit(x, y - 1);
+      visit(x, y + 1);
+    }
+    for (const { ford } of STONEBRIDGE_LANDINGS) {
+      if (!reached.has(gridKey(ford[0], ford[1]))) return false;
+    }
+    for (const [wx, wy] of STONEBRIDGE_WALKER_ENTRANCES) {
+      const entry = this.worldToTile(wx, wy);
+      if (!reached.has(gridKey(entry.x, entry.y))) return false;
+    }
+
+    const { x, y } = this.worldToTile(player.x, player.y);
+    if (net.tileKind(x, y) === RIVER_TILE_BRIDGE) return true;
+    if (reached.has(gridKey(x, y))) return true;
+    // A round tower or an angled parapet can leave room for the Ranger inside
+    // a tile whose center is unavailable to a walker.
+    if (net.isBankTile(x, y) && !grid.has(gridKey(x, y))) return false;
+    const body = player.body as Phaser.Physics.Arcade.Body;
+    return [[x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]].some(([nx, ny]) =>
+      reached.has(gridKey(nx, ny)) && !this.bodyLineBlocked(body.center.x, body.center.y,
+        (nx + .5) * CFG.tile, (ny + .5) * CFG.tile, body.halfWidth, body.halfHeight));
   }
 
   /** Count how many of the 4 cardinal spawn directions can reach (px, py).
@@ -121,7 +164,7 @@ export class PathingSystem {
    * The same clearance is used for route nodes and shortcuts, so a route
    * cannot suggest a turn that its own movement sweep refuses.
    */
-  bodyLineBlocked(x0: number, y0: number, x1: number, y1: number, halfW: number, halfH: number): boolean {
+  bodyLineBlocked(x0: number, y0: number, x1: number, y1: number, halfW: number, halfH: number, includeStructures = true): boolean {
     const dx = x1 - x0, dy = y1 - y0, tile = CFG.tile;
     const intersects = (left: number, top: number, right: number, bottom: number) => {
       const minX = left - halfW, maxX = right + halfW;
@@ -146,11 +189,20 @@ export class PathingSystem {
     for (let ty = Math.floor((Math.min(y0, y1) - halfH) / tile); ty <= Math.floor((Math.max(y0, y1) + halfH) / tile); ty++) {
       for (let tx = Math.floor((Math.min(x0, x1) - halfW) / tile); tx <= Math.floor((Math.max(x0, x1) + halfW) / tile); tx++) {
         const value = gridGet(this.scene.grid, tx, ty);
-        if (value === 0 || value === 2 || value === 5 || value === 8) continue;
+        if (value === 0 || value === 2 || value === 5 || value === 8 || (!includeStructures && value === 1)) continue;
         if (intersects(tx * tile, ty * tile, (tx + 1) * tile, (ty + 1) * tile)) return true;
       }
     }
-    for (const tower of this.scene.towers) {
+    const net = this.scene.riverNet;
+    if (net instanceof StonebridgeRiverNet) {
+      const minX = Math.min(x0, x1) - halfW, maxX = Math.max(x0, x1) + halfW;
+      const minY = Math.min(y0, y1) - halfH, maxY = Math.max(y0, y1) + halfH;
+      for (const { left, top, right, bottom } of net.bridgeMasonry) {
+        if (maxX < left || minX > right || maxY < top || minY > bottom) continue;
+        if (intersects(left, top, right, bottom)) return true;
+      }
+    }
+    if (includeStructures) for (const tower of this.scene.towers) {
       const body = tower.body as Phaser.Physics.Arcade.StaticBody;
       if (tower.active && body.enable && intersects(body.left, body.top, body.right, body.bottom)) return true;
     }

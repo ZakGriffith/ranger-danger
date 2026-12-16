@@ -1,4 +1,5 @@
 import { forestLandmarkTile } from '../terrain/forestLandmarks';
+import { STONEBRIDGE_RANGER_BOUNDARIES, StonebridgeRiverNet } from '../terrain/stonebridge';
 import { DEEPWOOD_RUINS_ID } from '../levels';
 import Phaser from 'phaser';
 import { CFG } from '../config';
@@ -7,19 +8,24 @@ import {
   TREE_PATTERNS,
   CACTUS_VARIANT_COUNT,
 } from '../assets/generateArt';
-import { RIVER_TILE_BRIDGE, RIVER_TILE_WATER, RIVER_TILE_WOODS } from '../assets/art/riverGeometry';
+import { RIVER_TILE_BRIDGE, RIVER_TILE_LAND } from '../assets/art/riverGeometry';
 import { drawRiverWoodsChunk } from '../assets/art/riverWoods';
 import { drawRiverFlowChunk } from '../assets/art/groundRiver';
+import { createStonebridgeRockChunk, createStonebridgeStructureCanvas, STONEBRIDGE_STRUCTURE_BOUNDS } from '../assets/art/stonebridge';
 import { RiverFlowPipeline, ensureRiverFlowPipeline } from './RiverFlowPipeline';
 import { canReachFromSpawnDirections, gridGet, gridSet } from './Pathfinding';
 import { TREE_CLUSTER_CONFIG } from '../assets/treeOverrides';
 import { INFECTED_PLANT_CLUSTER_CONFIG } from '../assets/infectedPlantOverrides';
 import { ClusterConfig } from '../assets/clusterConfig';
 import type { GameScene } from '../scenes/GameScene';
+import type { Enemy } from '../entities/Enemy';
 
 type ClusterPattern = { tiles: { dx: number; dy: number }[]; w: number; h: number };
-/** A ground chunk image, with the River biome's woods overlay riding along so both are culled together. */
-type ChunkImage = Phaser.GameObjects.Image & { _woods?: Phaser.GameObjects.Image; _flow?: Phaser.GameObjects.Image };
+type ChunkImage = Phaser.GameObjects.Image & {
+  _woods?: Phaser.GameObjects.Image;
+  _flow?: Phaser.GameObjects.Image;
+  _rocks?: Phaser.GameObjects.Image;
+};
 
 /**
  * Streamed ground-chunk generation, plus the per-biome decoration passes
@@ -29,6 +35,33 @@ type ChunkImage = Phaser.GameObjects.Image & { _woods?: Phaser.GameObjects.Image
  */
 export class ChunkSystem {
   constructor(private scene: GameScene) {}
+
+  placeStonebridgeFeatures(): void {
+    const scene = this.scene;
+    const net = scene.riverNet;
+    if (!(net instanceof StonebridgeRiverNet)) return;
+    const key = `${net.terrainKey}_structure`;
+    if (!scene.textures.exists(key)) scene.textures.addCanvas(key, createStonebridgeStructureCanvas(net.bridgeStyle));
+    const { x, y, width, height } = STONEBRIDGE_STRUCTURE_BOUNDS;
+    // The walls and deck occlude both the flow shader and the drifting water sprites.
+    scene.add.image(x, y, key).setOrigin(0).setDisplaySize(width, height).setDepth(-998);
+
+    const masonry = scene.physics.add.staticGroup();
+    for (const { left, top, right, bottom } of net.bridgeMasonry) {
+      const block = scene.add.zone((left + right) / 2, (top + bottom) / 2, right - left, bottom - top);
+      masonry.add(block);
+    }
+    scene.physics.add.collider(scene.player, masonry);
+    scene.physics.add.collider(scene.enemies, masonry, undefined, e => !(e as Enemy).flying);
+
+    const tile = CFG.tile;
+    for (const { column, firstRow, lastRow } of STONEBRIDGE_RANGER_BOUNDARIES) {
+      const height = (lastRow - firstRow + 1) * tile;
+      const boundary = scene.add.zone((column + 0.5) * tile, firstRow * tile + height / 2, tile, height);
+      scene.physics.add.existing(boundary, true);
+      scene.physics.add.collider(scene.player, boundary);
+    }
+  }
 
   // Queue ground chunks around a world position (deferred generation)
   generateChunksAround(wx: number, wy: number, force = false) {
@@ -80,6 +113,7 @@ export class ChunkSystem {
       if (Math.abs(kcx - cx) > cullRadius || Math.abs(kcy - cy) > cullRadius) {
         (img as ChunkImage)._woods?.destroy();
         (img as ChunkImage)._flow?.destroy();
+        (img as ChunkImage)._rocks?.destroy();
         img.destroy();
         scene.chunkImages.delete(key);
       }
@@ -91,6 +125,7 @@ export class ChunkSystem {
         if (scene.textures.exists(texKey)) scene.textures.remove(texKey);
         if (scene.textures.exists(`${texKey}_woods`)) scene.textures.remove(`${texKey}_woods`);
         if (scene.textures.exists(`${texKey}_flow`)) scene.textures.remove(`${texKey}_flow`);
+        if (scene.textures.exists(`${texKey}_rocks`)) scene.textures.remove(`${texKey}_rocks`);
         scene.generatedChunks.delete(key);
       }
     }
@@ -126,11 +161,11 @@ export class ChunkSystem {
     }
   }
 
-  /** The biome part of ground texture keys; the River's carries the run's layout seed. */
+  /** The biome part of ground texture keys. */
   private terrainKey(): string {
     const scene = this.scene;
     return scene.biome === 'desert' || scene.biome === 'forest' ? `${scene.biome}_${scene.levelId}`
-         : scene.biome === 'river' ? `river_${scene.riverNet?.seed ?? 0}`
+         : scene.biome === 'river' ? scene.riverNet!.terrainKey
          : scene.biome;
   }
 
@@ -170,6 +205,16 @@ export class ChunkSystem {
             .setDisplaySize(chunkPx, chunkPx)
             .setDepth(-999.5)
             .setPipeline(RiverFlowPipeline.KEY);
+        }
+      }
+      if (scene.riverNet instanceof StonebridgeRiverNet) {
+        const rockKey = `${texKey}_rocks`;
+        if (!scene.textures.exists(rockKey)) {
+          const canvas = createStonebridgeRockChunk(scene.riverNet, ccx, ccy, CFG.chunkSize);
+          if (canvas) scene.textures.addCanvas(rockKey, canvas);
+        }
+        if (scene.textures.exists(rockKey)) {
+          img._rocks = scene.add.image(wx, wy, rockKey).setDisplaySize(chunkPx, chunkPx).setDepth(-998.5);
         }
       }
     }
@@ -227,8 +272,8 @@ export class ChunkSystem {
 
   // ---------- RIVER TERRAIN (river biome) ----------
   /**
-   * Marks the seeded layout's tiles in this chunk: water and woods block
-   * the player (collision tilemap) and ground pathing, bridge decks are
+   * Marks the layout's tiles in this chunk: water, rock and woods block
+   * the player (collision tilemap) and ground pathing; bridges and fords are
    * walkable but unbuildable. Flyers ignore all of it. No sprites: the
    * water and bridges are baked into the ground chunk and the trees into
    * the chunk's woods overlay.
@@ -250,12 +295,9 @@ export class ChunkSystem {
         const gx = chunkTileX + tx;
         const gy = chunkTileY + ty;
         const kind = net.tileKind(gx, gy);
-        if (kind === RIVER_TILE_WATER || kind === RIVER_TILE_WOODS) {
-          gridSet(scene.grid, gx, gy, kind);
-          scene.pathing.syncWallTile(gx, gy, true);
-        } else if (kind === RIVER_TILE_BRIDGE) {
-          gridSet(scene.grid, gx, gy, RIVER_TILE_BRIDGE);
-        }
+        if (kind === RIVER_TILE_LAND) continue;
+        gridSet(scene.grid, gx, gy, kind);
+        if (kind !== RIVER_TILE_BRIDGE) scene.pathing.syncWallTile(gx, gy, true);
       }
     }
     // Don't bump gridVersion here — river terrain is static and shouldn't

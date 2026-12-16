@@ -1,3 +1,4 @@
+import { drawWallCracks, type WallDamage } from './wallCracks';
 import { CFG } from '../../config';
 import { ink, line, oval, shape, wash } from './forestEnemies/paint';
 
@@ -27,8 +28,8 @@ type Point = readonly [number, number];
 type Fill = string | CanvasGradient;
 const SIDES = ['north', 'east', 'south', 'west'] as const;
 
-export function wallTextureKey(mask = 0, damaged = false) {
-  return damaged ? `wall_${mask}_dmg` : `wall_${mask}`;
+export function wallTextureKey(mask = 0, stage: WallDamage = 0, pattern = 0) {
+  return stage ? `wall_${mask}_dmg_${stage}_${pattern}` : `wall_${mask}`;
 }
 
 function isJoined(mask: number, side: Side) {
@@ -159,30 +160,9 @@ function deckEdge(ctx: CanvasRenderingContext2D, side: Side) {
   }
 }
 
-function crack(ctx: CanvasRenderingContext2D) {
-  const x = TILE / 2;
-  const y = DECK_TOP + TILE / 2;
-  line(ctx, stone.lip, .8, p => {
-    p.moveTo(x - 8, y - 4);
-    p.lineTo(x - 2, y - .5);
-    p.lineTo(x + 2.8, y - 2.2);
-    p.lineTo(x + 7.4, y + 5.5);
-  });
-  line(ctx, ink, 1.05, p => {
-    p.moveTo(x - 8, y - 5);
-    p.lineTo(x - 2, y - 1.7);
-    p.lineTo(x + 2.8, y - 3.3);
-    p.lineTo(x + 7.4, y + 4.6);
-    p.moveTo(x - 2, y - 1.7);
-    p.lineTo(x - 1.3, y + 2.3);
-    p.lineTo(x - 4, y + 4.1);
-  });
-  oval(ctx, x + 8, y + 4.4, 1.3, .62, stone.mortar, .5);
-}
-
 type Cap = { left: number; base: number; width: number; depth: number; rise: number; chip: number };
 
-function ramparts(sides: readonly Side[], damaged: boolean): Cap[] {
+function ramparts(sides: readonly Side[]): Cap[] {
   const caps: Cap[] = [];
   for (const side of sides) {
     // The elevated tops of the side stones need clearance from the north join.
@@ -190,7 +170,6 @@ function ramparts(sides: readonly Side[], damaged: boolean): Cap[] {
     for (const position of [TILE / 4, TILE * .75]) {
       const center = position + offset;
       const chip = variation(position, WALL_NEIGHBOR[side]);
-      if (damaged && chip > .57) continue;
       const half = (8.4 + (chip - .5) * 2.1) * .5;
       const [innerX, innerY] = along(side, center - half, 5.6, DECK_TOP);
       const [outerX, outerY] = along(side, center + half, .9, DECK_TOP);
@@ -199,7 +178,7 @@ function ramparts(sides: readonly Side[], damaged: boolean): Cap[] {
         base: Math.max(innerY, outerY),
         width: Math.abs(innerX - outerX),
         depth: Math.abs(innerY - outerY),
-        rise: 4 * (damaged ? .53 : .84 + chip * .30),
+        rise: 4 * (.84 + chip * .30),
         chip,
       });
     }
@@ -221,7 +200,7 @@ function merlon(ctx: CanvasRenderingContext2D, cap: Cap) {
   });
 }
 
-export function drawFieldstoneWall(ctx: CanvasRenderingContext2D, mask: number, damaged: boolean) {
+export function drawFieldstoneWall(ctx: CanvasRenderingContext2D, mask: number, stage: WallDamage = 0, pattern = 0) {
   const left = isJoined(mask, 'west') ? 0 : -APRON;
   const right = isJoined(mask, 'east') ? TILE : TILE + APRON;
   const top = isJoined(mask, 'north') ? DECK_TOP : -APRON;
@@ -243,10 +222,10 @@ export function drawFieldstoneWall(ctx: CanvasRenderingContext2D, mask: number, 
   ctx.clip();
   flagstones(ctx);
   for (const side of sides) deckEdge(ctx, side);
-  if (damaged) crack(ctx);
+  if (stage) drawWallCracks(ctx, stage, pattern);
   ctx.restore();
 
   for (const side of sides) edgeStroke(ctx, side, ink, 1, 0, DECK_TOP);
-  for (const cap of ramparts(sides, damaged)) merlon(ctx, cap);
+  for (const cap of ramparts(sides)) merlon(ctx, cap);
   ctx.restore();
 }

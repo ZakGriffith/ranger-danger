@@ -6,7 +6,9 @@ import { Enemy, EnemyKind } from '../entities/Enemy';
 import { Boss, BossKind } from '../entities/Boss';
 import { Projectile } from '../entities/Projectile';
 import { SFX } from '../audio/sfx';
-import { Biome, isWaveOnlyLevel } from '../levels';
+import { Biome, isWaveOnlyLevel, STONEBRIDGE_ID } from '../levels';
+import { STONEBRIDGE_WALKER_ENTRANCES } from '../terrain/stonebridge';
+import type { RiverWalkerKind } from '../assets/art/riverEnemies/walkers';
 import { computeViewport, viewportWorldSize } from '../viewport';
 import { DEBUG } from '../debug.config';
 import { gridGet } from './Pathfinding';
@@ -237,7 +239,34 @@ function pickEndlessPackKind(home: SpawnBiome, bossesCleared: number): EnemyKind
  * enemy types per biome, and triggers the boss lead-in / spawn for each
  * mode (campaign, castle, endless).
  */
+const STONEBRIDGE_GROUND_GROUPS: readonly (readonly {
+  progress: number;
+  kind: RiverWalkerKind;
+  count: number;
+  bank?: 0 | 1;
+}[])[] = [
+  [
+    { progress: .08, kind: 'river_crab', count: 3, bank: 0 },
+    { progress: .25, kind: 'mink', count: 2 },
+    { progress: .43, kind: 'river_crab', count: 2, bank: 1 },
+    { progress: .62, kind: 'wild_boar', count: 1, bank: 0 },
+    { progress: .77, kind: 'mink', count: 2 },
+  ],
+  [
+    { progress: .06, kind: 'river_crab', count: 3, bank: 1 },
+    { progress: .18, kind: 'mink', count: 2 },
+    { progress: .34, kind: 'wild_boar', count: 1, bank: 0 },
+    { progress: .47, kind: 'river_crab', count: 3, bank: 0 },
+    { progress: .61, kind: 'mink', count: 2 },
+    { progress: .74, kind: 'wild_boar', count: 1, bank: 1 },
+    { progress: .84, kind: 'river_crab', count: 3, bank: 1 },
+  ],
+];
+
 export class SpawnSystem {
+  private stonebridgeGroundWave = -1;
+  private nextStonebridgeGroup = 0;
+
   private endlessFirstCorner: number | undefined = undefined;
 
   constructor(private scene: GameScene) {}
@@ -848,8 +877,41 @@ export class SpawnSystem {
     }
   }
 
+  private spawnStonebridgeGroundGroup(): boolean {
+    const scene = this.scene;
+    if (scene.levelId !== STONEBRIDGE_ID || scene.difficulty === 'endless') return false;
+    const wave = scene.waveState;
+    if (wave.wave !== this.stonebridgeGroundWave) {
+      this.stonebridgeGroundWave = wave.wave;
+      this.nextStonebridgeGroup = 0;
+    }
+    const group = STONEBRIDGE_GROUND_GROUPS[wave.wave]?.[this.nextStonebridgeGroup];
+    if (!group || wave.waveSpawned / scene.levelWaveSize < group.progress) return false;
+
+    const playerBank = scene.stonebridgeEnemies.playerBank();
+    let bank = group.bank ?? (playerBank === 0 ? 1 : 0);
+    const [preferredX, preferredY] = STONEBRIDGE_WALKER_ENTRANCES[bank];
+    const reach = scene.spawnDist * CFG.tile + (group.kind === 'mink' ? 900 : 520);
+    if (Math.hypot(preferredX - scene.player.x, preferredY - scene.player.y) > reach) bank = playerBank;
+    const [x, y] = STONEBRIDGE_WALKER_ENTRANCES[bank];
+    const direction = bank === 0 ? 1 : -1;
+    const count = Math.min(group.count, scene.levelWaveSize - wave.waveSpawned);
+    for (let i = 0; i < count; i++) {
+      const offset = (i - (count - 1) / 2) * 18 * direction;
+      const safe = this.safeSpawnPos(x + offset, y + offset * (bank === 0 ? .31 : .44));
+      const enemy = new Enemy(scene, safe.x, safe.y, group.kind);
+      this.applyEnemyDifficulty(enemy);
+      scene.enemies.add(enemy);
+      scene.stonebridgeEnemies.guideFromEntrance(enemy, bank);
+      if (i > 0) wave.recordSpawn();
+    }
+    this.nextStonebridgeGroup++;
+    return true;
+  }
+
   spawnEnemy() {
     const scene = this.scene;
+    if (this.spawnStonebridgeGroundGroup()) return;
     const spawnR = scene.spawnDist * CFG.tile;
     const px = scene.player.x, py = scene.player.y;
     const vx = (scene.player.body as Phaser.Physics.Arcade.Body).velocity.x;

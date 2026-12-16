@@ -8,7 +8,10 @@
  * File naming convention:  public/audio/<key>.wav  (e.g. public/audio/arrowShoot.wav)
  */
 import { sfxr } from 'jsfxr';
-import { SYNTH_RATE, hoverPat, selectDrum, gameOverHorn, bossThunder, victoryCoins, hammerBlows, levelUpDing, spikeScrape } from './synth';
+import {
+  SYNTH_RATE, hoverPat, selectDrum, gameOverHorn, bossThunder, victoryCoins, hammerBlows, levelUpDing, spikeScrape,
+  griffinSwoop, griffinBuffet, griffinTowerHit, griffinDeath,
+} from './synth';
 
 // ---- Sound keys the game uses ----
 const SFX_KEYS = [
@@ -30,6 +33,10 @@ const SFX_KEYS = [
   'select',       // level, difficulty or start picked on the level map
   'structDestroy',// wall / tower torn down (sold or destroyed by boss)
   'spikeRise',
+  'griffinSwoop',
+  'griffinBuffet',
+  'griffinTowerHit',
+  'griffinDeath',
 ] as const;
 
 export type SfxKey = typeof SFX_KEYS[number];
@@ -228,6 +235,10 @@ class SfxManager {
     this.loadSynth('upgrade', blows);
     this.loadSynth('levelUp', levelUpDing());
     this.loadSynth('spikeRise', spikeScrape());
+    this.loadSynth('griffinSwoop', griffinSwoop());
+    this.loadSynth('griffinBuffet', griffinBuffet());
+    this.loadSynth('griffinTowerHit', griffinTowerHit());
+    this.loadSynth('griffinDeath', griffinDeath());
   }
 
   /** @deprecated kept for any old call sites — equivalent to loadAssets(). */

@@ -20,7 +20,7 @@ async function sprites(load) {
   const D = 4;
   const arrow = createCanvas(80 * D, 100 * D); { const c = arrow.getContext('2d'); c.translate(40 * D, 88 * D); c.save(); c.scale(0.4 * D, 0.4 * D); abase.drawArrowTowerBase(c, 0); c.restore(); c.translate(0, -33.6 * D); c.scale(0.4 * D, 0.4 * D); archer.drawArrowTowerArcher(c, 0, -Math.PI / 2, 0, 0); }
   const cannon = createCanvas(80 * D, 100 * D); { const c = cannon.getContext('2d'); c.translate(40 * D, 90 * D); c.scale(0.4 * D, 0.4 * D); foundry.drawFoundryBase(c, 0); c.translate(0, cbase.CANNON_TOWER_DECK_Y); c.scale(cbase.CANNON_TOWER_WEAPON_SIZE_MULTIPLIER, cbase.CANNON_TOWER_WEAPON_SIZE_MULTIPLIER); gun.drawCannonTowerGun(c, 0, -Math.PI / 2, 0); }
-  const wall = createCanvas(stone.WALL_TEXTURE_SIZE * D, stone.WALL_TEXTURE_SIZE * D); { const c = wall.getContext('2d'); c.scale(D, D); c.translate((stone.WALL_TEXTURE_SIZE - 32) / 2, (stone.WALL_TEXTURE_SIZE - 32) / 2); stone.drawFieldstoneWall(c, 0, false); }
+  const wall = createCanvas(stone.WALL_TEXTURE_SIZE * D, stone.WALL_TEXTURE_SIZE * D); { const c = wall.getContext('2d'); c.scale(D, D); c.translate((stone.WALL_TEXTURE_SIZE - 32) / 2, (stone.WALL_TEXTURE_SIZE - 32) / 2); stone.drawFieldstoneWall(c, 0); }
   return { arrow: trim(arrow), cannon: trim(cannon), wall: trim(wall) };
 }
 

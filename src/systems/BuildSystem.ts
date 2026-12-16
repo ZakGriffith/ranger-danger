@@ -9,6 +9,9 @@ import { SFX } from '../audio/sfx';
 import { gridGet, gridKey, gridSet } from './Pathfinding';
 import type { GameScene, BuildKind } from '../scenes/GameScene';
 import type { Enemy } from '../entities/Enemy';
+import { StonebridgeRiverNet } from '../terrain/stonebridge';
+
+const KEEP_CROSSING_CLEAR = 'Keep the crossing clear';
 
 type Tile = { x: number; y: number };
 type WallDraft = {
@@ -134,24 +137,27 @@ export class BuildSystem {
     scene.hud.pushHud();
   }
 
-  /**
-   * Check if a 2x2 block with top-left at (tx,ty) is all free, not under
-   * player, and wouldn't block enemy pathing from all 4 edges to the player.
-   */
   canPlaceTower(tx: number, ty: number): boolean {
+    return !this.towerPlacementError(tx, ty);
+  }
+
+  private towerPlacementError(tx: number, ty: number): string {
     const scene = this.scene;
     const s = CFG.tower.tiles;
-    if (!this.inBuildRange(tx, ty, s)) return false;
+    if (!this.inBuildRange(tx, ty, s)) return 'Out of range';
+    if (this.onProtectedCrossing(tx, ty, s)) return KEEP_CROSSING_CLEAR;
     const pt = scene.pathing.worldToTile(scene.player.x, scene.player.y);
     for (let j = 0; j < s; j++) {
       for (let i = 0; i < s; i++) {
-        if (gridGet(scene.grid, tx + i, ty + j) !== 0) return false;
+        if (gridGet(scene.grid, tx + i, ty + j) !== 0) return 'Blocked';
       }
     }
-    if (this.occupied(tx, ty, s)) return false;
-    // Rivers enemies all fly, and its clearings sit inside solid woods, so a
-    // ground-reach test from the player would fail everywhere. Skip it there.
-    if (scene.biome === 'river') return true;
+    if (this.occupied(tx, ty, s)) return 'Blocked';
+    if (scene.riverNet instanceof StonebridgeRiverNet) {
+      return scene.pathing.stonebridgeRoutesOpen(scene.riverNet, tx, ty, s) ? '' : 'Blocks path';
+    }
+    // Other river clearings don't reliably reach the cardinal spawn probes.
+    if (scene.biome === 'river') return '';
     // A maze chamber can have one approach. Building must preserve it.
     const minimumReach = scene.biome === 'castle' ? this.minimumWallReach(pt) : 2;
     // Temporarily block tiles and check spawn directions can still reach the
@@ -161,7 +167,18 @@ export class BuildSystem {
     for (let j = 0; j < s; j++) for (let i = 0; i < s; i++) gridSet(scene.grid, tx + i, ty + j, 2);
     const ok = scene.pathing.countReachableDirections(pt.x, pt.y) >= minimumReach;
     for (let j = 0; j < s; j++) for (let i = 0; i < s; i++) gridSet(scene.grid, tx + i, ty + j, 0);
-    return ok;
+    return ok ? '' : 'Blocks path';
+  }
+
+  private onProtectedCrossing(tx: number, ty: number, size = 1): boolean {
+    const net = this.scene.riverNet;
+    if (!(net instanceof StonebridgeRiverNet)) return false;
+    for (let y = ty; y < ty + size; y++) {
+      for (let x = tx; x < tx + size; x++) {
+        if (net.protectsCrossingTile(x, y)) return true;
+      }
+    }
+    return false;
   }
 
   private inBuildRange(tx: number, ty: number, size = 1): boolean {
@@ -362,6 +379,7 @@ export class BuildSystem {
       for (const tile of pending) {
         const { x, y } = tile;
         if (!this.inBuildRange(x, y)) { error = 'Out of range'; continue; }
+        if (this.onProtectedCrossing(x, y)) { error = KEEP_CROSSING_CLEAR; continue; }
         if (gridGet(scene.grid, x, y) !== 0 || this.occupied(x, y)) { error = 'Blocked'; continue; }
         if (tiles.size >= limit) {
           error = (tiles.size + 1) * CFG.wall.cost > scene.player.money ? 'Not enough gold' : '';
@@ -396,11 +414,15 @@ export class BuildSystem {
   }
 
   private minimumWallReach(playerTile: Tile): number {
+    if (this.scene.riverNet instanceof StonebridgeRiverNet) return 0;
     return Math.min(this.scene.pathing.countReachableDirections(playerTile.x, playerTile.y), 2);
   }
 
   private wallPreservesPaths(tx: number, ty: number, playerTile: Tile, minReach: number): boolean {
     const scene = this.scene;
+    if (scene.riverNet instanceof StonebridgeRiverNet) {
+      return scene.pathing.stonebridgeRoutesOpen(scene.riverNet, tx, ty, 1);
+    }
     gridSet(scene.grid, tx, ty, 1);
     try {
       return scene.pathing.countReachableDirections(playerTile.x, playerTile.y) >= minReach;
@@ -418,7 +440,7 @@ export class BuildSystem {
     let placed = 0;
     for (const { x, y } of tiles) {
       if (placed >= limit) break;
-      if (!this.inBuildRange(x, y)) continue;
+      if (!this.inBuildRange(x, y) || this.onProtectedCrossing(x, y)) continue;
       if (gridGet(scene.grid, x, y) !== 0 || this.occupied(x, y) || !this.wallPreservesPaths(x, y, playerTile, minReach)) continue;
       const wall = new Wall(scene, x, y);
       scene.walls.push(wall);
@@ -485,11 +507,9 @@ export class BuildSystem {
       scene.ghost.setPosition((ox + s / 2) * CFG.tile, (oy + s / 2) * CFG.tile);
       const towerCost = CFG.tower.kinds[scene.buildState.towerKind].cost;
       const canAffordTower = scene.player.money >= towerCost;
-      const canPlace = this.canPlaceTower(ox, oy);
-      if (!this.inBuildRange(ox, oy, s)) buildErr = 'Out of range';
-      else if (!canAffordTower) buildErr = 'Not enough gold';
-      else if (!canPlace) buildErr = 'Blocked';
-      scene.ghost.setTint(canPlace && canAffordTower ? 0x88ff88 : 0xff8888);
+      buildErr = this.towerPlacementError(ox, oy);
+      if (!buildErr && !canAffordTower) buildErr = 'Not enough gold';
+      scene.ghost.setTint(buildErr ? 0xff8888 : 0x88ff88);
     } else {
       scene.ghost.setPosition(tx * CFG.tile + CFG.tile / 2, ty * CFG.tile + CFG.tile / 2);
       // Hovering an existing wall? Show a red X — clicking will start
@@ -524,7 +544,8 @@ export class BuildSystem {
           scene._wallCheckCache.clear();
         }
         const inRange = this.inBuildRange(tx, ty);
-        const tileBlocked = gridGet(scene.grid, tx, ty) !== 0 || this.occupied(tx, ty);
+        const protectedCrossing = this.onProtectedCrossing(tx, ty);
+        const tileBlocked = protectedCrossing || gridGet(scene.grid, tx, ty) !== 0 || this.occupied(tx, ty);
         let valid = inRange && !tileBlocked;
         if (valid) {
           // Per-tile cache — cleared on player move and on any grid
@@ -541,9 +562,9 @@ export class BuildSystem {
             const beforeKey = `${ptKey}|${scene.gridVersion}`;
             if (this._beforeReachKey !== beforeKey) {
               this._beforeReachKey = beforeKey;
-              this._beforeReach = scene.pathing.countReachableDirections(pt.x, pt.y);
+              this._beforeReach = this.minimumWallReach(pt);
             }
-            valid = this.wallPreservesPaths(tx, ty, pt, Math.min(this._beforeReach, 2));
+            valid = this.wallPreservesPaths(tx, ty, pt, this._beforeReach);
             scene._wallCheckCache.set(cacheKey, valid);
           }
         }
@@ -556,6 +577,7 @@ export class BuildSystem {
         // cursor location.
         const suppressPlacementToast = !!getRegistry(scene.game).get('isMobile');
         if (!inRange) buildErr = 'Out of range';
+        else if (protectedCrossing && !suppressPlacementToast) buildErr = KEEP_CROSSING_CLEAR;
         else if (!canAffordWall) buildErr = 'Not enough gold';
         else if (tileBlocked && !suppressPlacementToast) buildErr = 'Blocked';
         else if (!valid && !suppressPlacementToast) buildErr = 'Blocks path';

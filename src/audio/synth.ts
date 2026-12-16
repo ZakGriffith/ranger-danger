@@ -416,3 +416,69 @@ export function spikeScrape(): Samples {
   }
   return finish(filter(out, biquad('lp', 2200, 0.7)), 0.4);
 }
+
+// A breathy upper voice and a rough, lower call split apart as the pitch falls.
+function griffinCry(r: Rng, duration: number, peakHz: number, endHz: number): Samples {
+  const out = make(duration);
+  const flutter = norm(filter(noise(duration, r), biquad('lp', 42, .75)));
+  const breath = norm(filter(noise(duration, r), biquad('bp', 1900, 1.3)));
+  let high = 0, low = 0;
+  for (let i = 0; i < out.length; i++) {
+    const t = i / SR, p = t / duration;
+    const rise = 1 - .5 * Math.exp(-t / .03);
+    const pitch = (peakHz + (endHz - peakHz) * p ** 1.45) * rise;
+    high += TAU * pitch * (1 + .045 * flutter[i] + .019 * Math.sin(TAU * 11 * t)) / SR;
+    low += TAU * pitch * (.49 - .16 * p + .035 * flutter[i]) / SR;
+    const gate = (1 - Math.exp(-t / .016)) * (1 - p ** 2) * (.82 + .18 * flutter[i]);
+    const rasp = Math.sin(low + 1.8 * Math.sin(low) + .6 * breath[i]);
+    out[i] = gate * (.42 * Math.sin(high + .48 * Math.sin(high) + .32 * rasp) + .38 * rasp + .58 * breath[i]);
+  }
+  return filter(out, biquad('lp', 3800, .7));
+}
+
+function wingRush(r: Rng, duration: number): Samples {
+  const out = make(duration);
+  const air = norm(filter(noise(duration, r), biquad('bp', 1150, .65)));
+  const body = norm(filter(noise(duration, r), biquad('bp', 225, .85)));
+  for (let i = 0; i < out.length; i++) {
+    const p = i / out.length;
+    const swell = Math.sin(Math.PI * p);
+    out[i] = swell * (.85 * body[i] + (1 - p) * air[i]) * (1 + .1 * Math.sin(TAU * 19 * i / SR));
+  }
+  return out;
+}
+
+export function griffinSwoop(): Samples {
+  const r = rng(527);
+  const out = wingRush(r, .78);
+  mix(out, griffinCry(r, .46, 1080, 510), 0, .38);
+  mix(out, thump(.32, 150, 62, .045, .075), .025, .29);
+  return finish(reverb(out, .42, .22, .95, .55), .74);
+}
+
+export function griffinBuffet(): Samples {
+  const r = rng(529);
+  const out = make(.45);
+  mix(out, thump(.4, 165, 54, .025, .082), 0, .73);
+  mix(out, norm(burst(.26, r, 'bp', 520, .65, .053, .003)), 0, .84);
+  mix(out, wingRush(r, .34), .027);
+  return finish(reverb(out, .31, .19, .9, .63), .79);
+}
+
+export function griffinTowerHit(): Samples {
+  const r = rng(533);
+  const out = hammer(r, .95, 1.35, 1, .5);
+  mix(out, plank(r, 1.55), .042, .54);
+  mix(out, strike(.3, [[875, .2, .052], [2190, .16, .045, 16], [3290, .09, .032]]), .009);
+  return finish(out, .88);
+}
+
+export function griffinDeath(): Samples {
+  const r = rng(541);
+  const out = make(.96);
+  mix(out, griffinCry(r, .78, 740, 115), 0, .72);
+  mix(out, wingRush(r, .54), .08, .56);
+  mix(out, thump(.76, 128, 45, .039, .17), .155, .86);
+  mix(out, norm(burst(.6, r, 'lp', 480, .85, .135, .004)), .155, .8);
+  return finish(reverb(out, 1.14, .37, 1.32, .61), .88);
+}

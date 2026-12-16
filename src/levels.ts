@@ -8,6 +8,7 @@ export const CHAPTER_LABELS: Record<Chapter, string> = {
 
 export const DEEPWOOD_RUINS_ID = 18;
 export const WENDIGO_GROVE_ID = 19;
+export const STONEBRIDGE_ID = 20;
 
 export interface LevelDef {
   id: number;
@@ -20,6 +21,7 @@ export interface LevelDef {
   connectsTo: number[];
   unlockCost: number;
   implemented: boolean;
+  notes?: string;
   /** Boss levels get the crowned marker; the final one burns. */
   boss?: 'biome' | 'final';
   // Per-level spawn tuning (overrides CFG defaults)
@@ -44,12 +46,14 @@ export const LEVELS: LevelDef[] = [
   { id: 19, name: "Wendigo's Grove", biome: 'forest', chapter: 'woodlands', x: 295, y: 365,
     connectsTo: [4], unlockCost: 3, implemented: true, boss: 'biome',
     rampFactor: 0.89, minInterval: 280, waveSize: 120, clusterMax: 3 },
-  { id: 4, name: "Rivers", biome: 'river', chapter: 'river', x: 180, y: 255,
+  { id: 4, name: "The Forks", biome: 'river', chapter: 'river', x: 180, y: 255,
     connectsTo: [20], unlockCost: 4, implemented: true,
     rampFactor: 0.86, minInterval: 220, waveSize: 130, clusterMax: 2 },
-  { id: 20, name: "River - Level 2", biome: 'river', chapter: 'river', x: 265, y: 185,
-    connectsTo: [21], unlockCost: 5, implemented: false },
-  { id: 21, name: "River - Level 3", biome: 'river', chapter: 'river', x: 230, y: 95,
+  { id: STONEBRIDGE_ID, name: "Stonebridge", biome: 'river', chapter: 'river', x: 265, y: 185,
+    connectsTo: [21], unlockCost: 5, implemented: true,
+    notes: 'Take the stone arch or the shallow ford downstream. Both banks have room to build.',
+    rampFactor: 0.86, minInterval: 220, waveSize: 130, clusterMax: 2 },
+  { id: 21, name: "North Falls", biome: 'river', chapter: 'river', x: 230, y: 95,
     connectsTo: [5], unlockCost: 6, implemented: false },
   { id: 5, name: "The Castle", biome: 'castle', chapter: 'river', x: 120, y: 95,
     connectsTo: [6], unlockCost: 7, implemented: true, boss: 'biome',

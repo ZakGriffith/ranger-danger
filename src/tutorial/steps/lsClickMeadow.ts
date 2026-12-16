@@ -1,3 +1,5 @@
+import { campaignMapPoint } from '../../assets/art/campaignMap';
+import { LEVELS } from '../../levels';
 import type { Step, StepContext } from '../Step';
 
 /**
@@ -11,8 +13,9 @@ export const lsClickMeadow: Step = {
   render(ctx: StepContext) {
     const verb = ctx.isMobile ? 'Tap' : 'Click';
     ctx.showPrompt(`Welcome, Ranger!\n${verb} on the Meadow to begin your training.`, ctx.p(80));
-    ctx.drawDimWithHole(ctx.lsP(150), ctx.lsP(345), ctx.lsP(40));
-    ctx.drawArrow(ctx.lsP(150), ctx.lsP(295), 'down');
+    const { x, y } = campaignMapPoint(LEVELS[0].id);
+    ctx.drawDimWithHole(ctx.lsP(x), ctx.lsP(y), ctx.lsP(40));
+    ctx.drawArrow(ctx.lsP(x), ctx.lsP(y - 50), 'down');
   },
 
   onLevelClicked(ctx: StepContext) {

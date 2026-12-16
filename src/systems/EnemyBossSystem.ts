@@ -295,6 +295,14 @@ export class EnemyBossSystem {
       // Initialize / refresh "last actually moving" timestamp. Done before
       // any early-return so newly-spawned enemies don't read as "stuck for
       // the entire vTime so far" on their first iteration.
+      if ((e.kind === 'river_crab' || e.kind === 'mink' || e.kind === 'wild_boar') && scene.stonebridgeEnemies.update(e, time, delta)) {
+        e.lastMovingAt = time;
+        e.prevX = e.windowStartX = e.x;
+        e.prevY = e.windowStartY = e.y;
+        e.stuckMsec = 0;
+        e.windowStartedAt = time;
+        return true;
+      }
       if (e.lastMovingAt === 0) e.lastMovingAt = time;
       const body = e.body as Phaser.Physics.Arcade.Body | null;
       const commandedSpeed = body ? Math.hypot(body.velocity.x, body.velocity.y) : 0;
@@ -1539,7 +1547,7 @@ export class EnemyBossSystem {
   enemyHitsPlayer(e: Enemy) {
     const scene = this.scene;
     if (!e.active || e.dying) return;
-    if (scene.desertCombat.handlesContact(e)) return;
+    if (scene.desertCombat.handlesContact(e) || scene.stonebridgeEnemies.handlesPlayerContact(e)) return;
     if (e.kind === 'infected_basic') {
       scene.infectedBlobs.tryAttack(e);
       return;
@@ -1559,8 +1567,8 @@ export class EnemyBossSystem {
     }
   }
 
-  enemyHitsWall(_e: Enemy, _w: Wall) { /* enemies no longer attack structures */ }
-  enemyHitsTower(_e: Enemy, _t: Tower) { /* enemies no longer attack structures */ }
+  enemyHitsWall(e: Enemy, wall: Wall) { this.scene.stonebridgeEnemies.hitWall(e, wall); }
+  enemyHitsTower(e: Enemy, tower: Tower) { this.scene.stonebridgeEnemies.hitTower(e, tower); }
 
   spawnMosquitoDart(x: number, y: number, tx: number, ty: number) {
     const scene = this.scene;

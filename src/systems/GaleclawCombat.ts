@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { SFX } from '../audio/sfx';
 import type { Boss } from '../entities/Boss';
 import type { Tower } from '../entities/Tower';
 import type { GameScene } from '../scenes/GameScene';
@@ -179,6 +180,7 @@ export class GaleclawCombat {
     flight.maneuver = { kind: 'swoop', path, startAt: time, progress: 0, hitPlayer: false, hitTower: false };
     flight.cue.setAlpha(.42);
     boss.play('rboss-dash');
+    SFX.play('griffinSwoop');
   }
 
   private advanceSwoop(boss: Boss, flight: Flight, maneuver: Extract<Maneuver, { kind: 'swoop' }>, time: number): void {
@@ -223,6 +225,7 @@ export class GaleclawCombat {
     if (firstTower) {
       maneuver.hitTower = true;
       firstTower.hurt(SWOOP_TOWER_DAMAGE);
+      SFX.play('griffinTowerHit');
       if (firstTower.hp <= 0) this.scene.sell.destroyTower(firstTower);
     }
   }
@@ -240,6 +243,7 @@ export class GaleclawCombat {
     flight.maneuver = { kind: 'buffet', cone, startAt: time, front: 0, hitPlayer: false };
     flight.cue.clear().setAlpha(1);
     boss.play('rboss-buffet');
+    SFX.play('griffinBuffet');
   }
 
   private advanceBuffet(boss: Boss, flight: Flight, maneuver: Extract<Maneuver, { kind: 'buffet' }>, time: number): void {

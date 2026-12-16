@@ -54,6 +54,8 @@ export type Bridge = {
   x: number; y: number;    // deck centre, on the river centreline
   nx: number; ny: number;  // unit direction across the river (the walking direction)
   halfLen: number;         // half the deck length: water half width + BRIDGE_SHORE
+  halfWidth: number;
+  material: 'wood' | 'stone';
   river: number;
   along: number;
 };
@@ -78,7 +80,7 @@ export type RiverQuery = {
 };
 
 /** Tile kinds the network reports, matching the grid values GameScene uses (woods = the tree value). */
-export const RIVER_TILE_LAND = 0, RIVER_TILE_WOODS = 3, RIVER_TILE_WATER = 4, RIVER_TILE_BRIDGE = 5;
+export const RIVER_TILE_LAND = 0, RIVER_TILE_WOODS = 3, RIVER_TILE_WATER = 4, RIVER_TILE_BRIDGE = 5, RIVER_TILE_ROCK = 10;
 
 function mulberry32(seed: number): () => number {
   let a = seed >>> 0;
@@ -126,6 +128,8 @@ export class RiverNet {
   constructor(readonly seed: number) {
     this.tiles = new Uint8Array(RIVER_MAP_HALF_TILES * 2 * RIVER_MAP_HALF_TILES * 2);
   }
+
+  get terrainKey(): string { return `river_${this.seed}`; }
 
   /** Signed distance into a clearing, world px, positive inside its wobbling edge. */
   static clearingDistance(c: Clearing, wx: number, wy: number): number {
@@ -377,9 +381,9 @@ export class RiverNet {
     let best: { d: number; bridge: Bridge } | null = null;
     for (const b of this.bridges) {
       const dx = wx - b.x, dy = wy - b.y;
-      if (Math.abs(dx) > b.halfLen + BRIDGE_HALF_W || Math.abs(dy) > b.halfLen + BRIDGE_HALF_W) continue;
+      if (Math.abs(dx) > b.halfLen + b.halfWidth || Math.abs(dy) > b.halfLen + b.halfWidth) continue;
       const u = dx * b.nx + dy * b.ny, v = -dx * b.ny + dy * b.nx;
-      const d = Math.min(b.halfLen - Math.abs(u), BRIDGE_HALF_W - Math.abs(v));
+      const d = Math.min(b.halfLen - Math.abs(u), b.halfWidth - Math.abs(v));
       if (!best || d > best.d) best = { d, bridge: b };
     }
     return best;
@@ -387,7 +391,7 @@ export class RiverNet {
 
   // ------------------------------------------------------- tiles & bridges --
 
-  private waterTile(tx: number, ty: number): boolean {
+  protected waterTile(tx: number, ty: number): boolean {
     const bx = tx * TILE, by = ty * TILE;
     if (this.farFromWater(bx + 16, by + 16)) return false;
     let n = 0;
@@ -397,7 +401,7 @@ export class RiverNet {
     return n >= 4;
   }
 
-  private setTile(tx: number, ty: number, kind: number): void {
+  protected setTile(tx: number, ty: number, kind: number): void {
     const mx = tx + RIVER_MAP_HALF_TILES, my = ty + RIVER_MAP_HALF_TILES;
     if (mx < 0 || my < 0 || mx >= RIVER_MAP_HALF_TILES * 2 || my >= RIVER_MAP_HALF_TILES * 2) return;
     this.tiles[my * RIVER_MAP_HALF_TILES * 2 + mx] = kind;
@@ -467,7 +471,7 @@ export class RiverNet {
     const accept = (site: Site) => {
       const { s } = site;
       parent[find(site.ra)] = find(site.rb);
-      this.bridges.push({ x: s.x, y: s.y, nx: site.nx, ny: site.ny, halfLen: s.hw + BRIDGE_SHORE, river: s.river, along: s.along });
+      this.bridges.push({ x: s.x, y: s.y, nx: site.nx, ny: site.ny, halfLen: s.hw + BRIDGE_SHORE, halfWidth: BRIDGE_HALF_W, material: 'wood', river: s.river, along: s.along });
       const list = lastAlong.get(s.river) ?? []; list.push(s.along); lastAlong.set(s.river, list);
     };
     const nearestBridge = (site: Site) => this.bridges.reduce((m, b) => Math.min(m, Math.hypot(b.x - site.s.x, b.y - site.s.y)), Infinity);
@@ -492,14 +496,14 @@ export class RiverNet {
       if (this.tiles[i] === RIVER_TILE_LAND && find(region[i]) !== spawnRoot) this.tiles[i] = RIVER_TILE_WOODS;
     // bridge decks: the water tiles under them become walkable, unbuildable bridge tiles
     for (const b of this.bridges) {
-      const r = b.halfLen + BRIDGE_HALF_W;
+      const r = b.halfLen + b.halfWidth;
       const tx0 = Math.floor((b.x - r) / TILE), tx1 = Math.ceil((b.x + r) / TILE);
       const ty0 = Math.floor((b.y - r) / TILE), ty1 = Math.ceil((b.y + r) / TILE);
       for (let ty = ty0; ty <= ty1; ty++)
         for (let tx = tx0; tx <= tx1; tx++) {
           const cx = tx * TILE + 16 - b.x, cy = ty * TILE + 16 - b.y;
           const u = cx * b.nx + cy * b.ny, v = -cx * b.ny + cy * b.nx;
-          if (Math.abs(u) <= b.halfLen && Math.abs(v) <= BRIDGE_HALF_W && this.tileKind(tx, ty) === RIVER_TILE_WATER) this.setTile(tx, ty, RIVER_TILE_BRIDGE);
+          if (Math.abs(u) <= b.halfLen && Math.abs(v) <= b.halfWidth && this.tileKind(tx, ty) === RIVER_TILE_WATER) this.setTile(tx, ty, RIVER_TILE_BRIDGE);
         }
     }
   }

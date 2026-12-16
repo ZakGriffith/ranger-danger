@@ -1,5 +1,6 @@
 import type Phaser from 'phaser';
 import { add } from '../canvas';
+import { generateRiverWalkerTextures, registerRiverWalkerAnimations } from './walkers';
 import { drawRiverBat, drawRiverCrow, RIVER_BAT_VARIANTS } from './birds';
 import {
   drawRiverDragonfly, drawRiverMosquito, drawRiverMosquitoDart, mosquitoMuzzle,
@@ -64,6 +65,7 @@ function makeFlierFrame(draw: DrawFlier, action: FlierAction, phase: number): HT
 }
 
 export function generateRiverEnemyTextures(scene: Phaser.Scene): void {
+  generateRiverWalkerTextures(scene);
   for (const { prefix, draw, moveFrames, attackPhases } of fliers) {
     for (let i = 0; i < moveFrames; i++) add(scene, `${prefix}_move${i}`, makeFlierFrame(draw, 'move', i / moveFrames));
     for (const [i, phase] of attackPhases.entries()) add(scene, `${prefix}_atk${i}`, makeFlierFrame(draw, 'attack', phase));
@@ -85,5 +87,6 @@ export function registerRiverEnemyAnimations(scene: Phaser.Scene): void {
     register(`${prefix}-move`, Array.from({ length: moveFrames }, (_, i) => `${prefix}_move${i}`), moveFps, -1);
     register(`${prefix}-atk`, attackPhases.map((_, i) => `${prefix}_atk${i}`), attackFps, attackRepeat);
   }
+  registerRiverWalkerAnimations(register);
   register('mdart-spin', ['mdart_0', 'mdart_1'], 8, -1);
 }

@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import levelMapBgImg from '../assets/sprites/level_map_bg.jpg';
+import campaignMapImage from '../assets/sprites/campaign_map.webp';
 import greenCheckImg from '../assets/sprites/green_check.png';
 import { SFX } from '../audio/sfx';
 import { isDebugGalleryRequested } from './DebugGalleryScene';
@@ -11,7 +11,7 @@ export class BootScene extends Phaser.Scene {
     // Only load what the level-select map actually needs — the tower-base
     // textures used by generateAllArt() are deferred to GameScene.preload
     // so the player sees the map ASAP after clicking PLAY.
-    this.load.image('level_map_bg', levelMapBgImg);
+    this.load.image('campaign_map', campaignMapImage);
     this.load.image('green_check', greenCheckImg);
   }
 

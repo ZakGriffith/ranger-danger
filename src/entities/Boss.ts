@@ -7,6 +7,7 @@ import { FOREST_WENDIGO_ART } from '../assets/art/forestEnemies/wendigo';
 import { GALECLAW_CANVAS_SIZE } from '../assets/art/riverEnemies/griffin';
 import { Shadow } from './Shadow';
 import { measureOpaqueBounds } from './spriteBounds';
+import { SFX } from '../audio/sfx';
 import { DEBUG } from '../debug.config';
 import type { GameScene } from '../scenes/GameScene';
 
@@ -192,6 +193,7 @@ export class Boss extends Phaser.Physics.Arcade.Sprite {
     this.hp -= amount;
     if (this.hp <= 0) {
       this.dying = true;
+      if (this.animPrefix === 'rboss') SFX.play('griffinDeath');
       this.setVelocity(0, 0);
       (this.body as Phaser.Physics.Arcade.Body).enable = false;
       this.hpBar.destroy();

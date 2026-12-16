@@ -48,7 +48,9 @@ import { PlayerUpgradeState } from '../state/PlayerUpgradeState';
 import { SFX } from '../audio/sfx';
 import { generateAllArt, registerAnimations } from '../assets/generateArt';
 import { wallTextureKey } from '../assets/art/fieldstone';
-import { Difficulty, Biome, LEVELS } from '../levels';
+import { Difficulty, Biome, LEVELS, STONEBRIDGE_ID } from '../levels';
+import { StonebridgeRiverNet, type StonebridgeStyle } from '../terrain/stonebridge';
+import { StonebridgeEnemySystem } from '../systems/StonebridgeEnemySystem';
 import { computeViewport, viewportWorldSize } from '../viewport';
 
 import {
@@ -79,6 +81,7 @@ export type { BuildKind } from '../state/BuildState';
 type GameSceneInitData = {
   levelId?: number;
   difficulty?: Difficulty;
+  bridgeStyle?: StonebridgeStyle;
 };
 
 type GameKeys = Record<
@@ -328,9 +331,11 @@ export class GameScene extends Phaser.Scene {
     this.nextCactusDmgAt = 0;
     this.riverChunksGenerated = new Set();
     this.riverSquiggles = [];
+    this.riverViewSamples = { list: [], at: -Infinity, cx: 0, cy: 0 };
     this.squiggleTimer = 0;
     this.treeSeed = Math.floor(Math.random() * 2147483647) || 1;
-    this.riverNet = this.biome === 'river' ? generateRiverNet(this.treeSeed) : null;
+    this.riverNet = this.levelId === STONEBRIDGE_ID ? new StonebridgeRiverNet(data.bridgeStyle)
+      : this.biome === 'river' ? generateRiverNet(this.treeSeed) : null;
     // (EndSystem owns dying/winDelayUntil/winCollectedAt — fresh instance
     // each create() means no carry-over across level transitions.)
     this.bossState.castlePhase = 0;
@@ -426,6 +431,7 @@ export class GameScene extends Phaser.Scene {
     this.forestLandmarks = new ForestLandmarkSystem(this);
     this.castle = new CastleSystem(this);
     this.groundNavigation = new GroundNavigationSystem(this);
+    this.stonebridgeEnemies = new StonebridgeEnemySystem(this);
     this.castleNavigation = new CastleNavigationSystem(this);
     this.desertTerrain = new DesertTerrainSystem(this);
     this.quicksand = new QuicksandSystem(this);
@@ -546,6 +552,7 @@ export class GameScene extends Phaser.Scene {
     // Generate all initial ground chunks before the game starts (no time limit)
     this.chunkSystem.generateChunksAround(0, 0);
     this.chunkSystem.processChunkQueue(0);
+    this.chunkSystem.placeStonebridgeFeatures();
 
     // Place trees in the initial chunks around spawn
     if (this.biome === 'forest' || this.biome === 'infected') {
@@ -900,6 +907,7 @@ export class GameScene extends Phaser.Scene {
   forestLandmarks!: ForestLandmarkSystem;
   castle!: CastleSystem;
   groundNavigation!: GroundNavigationSystem;
+  stonebridgeEnemies!: StonebridgeEnemySystem;
   castleNavigation!: CastleNavigationSystem;
   desertTerrain!: DesertTerrainSystem;
   fissures!: FissuresTerrainSystem;

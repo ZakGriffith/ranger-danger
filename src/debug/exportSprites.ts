@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { getWallTexture } from '../assets/art/wallTextures';
 import { ARROW_TOWER_PROJECTILE_TEXTURE, getArrowTowerArcherIdleKey } from '../assets/art/arrowTower/rig';
 import { getCannonTowerGunIdleKey } from '../assets/art/cannonTower/rig';
 import { CANNON_TOWER_PROJECTILE_TEXTURE } from '../assets/art/cannonTower/textures';
@@ -7,9 +8,6 @@ import { CANNON_TOWER_PROJECTILE_TEXTURE } from '../assets/art/cannonTower/textu
 // the DEBUG_EXPORT_STATIC_SPRITES flag to dump the procedural art to disk so
 // it can be replaced with hand-drawn PNGs.
 const STATIC_TEXTURE_KEYS: string[] = [
-  // Walls — 16 autotile masks × normal + damaged
-  ...Array.from({ length: 16 }, (_, i) => `wall_${i}`),
-  ...Array.from({ length: 16 }, (_, i) => `wall_${i}_dmg`),
   // Tower components
   ARROW_TOWER_PROJECTILE_TEXTURE,
   CANNON_TOWER_PROJECTILE_TEXTURE,
@@ -75,7 +73,9 @@ export async function exportStaticSprites(scene: Phaser.Scene): Promise<void> {
   const towerTops = ([0, 1, 2] as const).flatMap(tier => [
     getArrowTowerArcherIdleKey(scene, tier), getCannonTowerGunIdleKey(scene, tier),
   ]);
-  for (const key of [...STATIC_TEXTURE_KEYS, ...towerTops]) {
+  const wallStages = Array.from({ length: 16 }, (_, mask) =>
+    ([0, 1, 2, 3] as const).map(stage => getWallTexture(scene, mask, stage, 0)));
+  for (const key of [...wallStages.flat(), ...STATIC_TEXTURE_KEYS, ...towerTops]) {
     const canvas = textureToCanvas(scene, key);
     if (!canvas) {
       console.warn(`[exportStaticSprites] missing texture: ${key}`);
