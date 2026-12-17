@@ -9,6 +9,7 @@ import { SFX } from '../audio/sfx';
 import { gridGet, gridKey, gridSet } from './Pathfinding';
 import type { GameScene, BuildKind } from '../scenes/GameScene';
 import type { Enemy } from '../entities/Enemy';
+import { NorthFallsNet, northFallsFoundationAt } from '../terrain/northFalls';
 import { StonebridgeRiverNet } from '../terrain/stonebridge';
 
 const KEEP_CROSSING_CLEAR = 'Keep the crossing clear';
@@ -101,6 +102,7 @@ export class BuildSystem {
     const scene = this.scene;
     this.cancelWallDraft();
     scene.buildState.setKind(k, towerKind);
+    scene.northFalls?.showFoundations(k === 'tower', (x, y) => this.inBuildRange(x, y, CFG.tower.tiles));
     this.rangeCircle.setPosition(scene.player.x, scene.player.y).setVisible(k !== 'none');
     scene.ghost.setVisible(k !== 'none');
     if (scene.deleteIcon) scene.deleteIcon.setVisible(false);
@@ -137,6 +139,14 @@ export class BuildSystem {
     scene.hud.pushHud();
   }
 
+  private towerTile(wx: number, wy: number): Tile {
+    const site = this.scene.northFalls && northFallsFoundationAt(wx, wy);
+    if (site) return site;
+    // Even footprints center on an intersection, odd ones on a tile.
+    const half = CFG.tower.tiles / 2;
+    return { x: Math.round(wx / CFG.tile - half), y: Math.round(wy / CFG.tile - half) };
+  }
+
   canPlaceTower(tx: number, ty: number): boolean {
     return !this.towerPlacementError(tx, ty);
   }
@@ -145,6 +155,10 @@ export class BuildSystem {
     const scene = this.scene;
     const s = CFG.tower.tiles;
     if (!this.inBuildRange(tx, ty, s)) return 'Out of range';
+    // The cliff already blocks pathing, so a tower here cannot close a route.
+    if (scene.riverNet instanceof NorthFallsNet && scene.riverNet.isFoundation(tx, ty)) {
+      return gridGet(scene.grid, tx, ty) === 2 ? 'Blocked' : '';
+    }
     if (this.onProtectedCrossing(tx, ty, s)) return KEEP_CROSSING_CLEAR;
     const pt = scene.pathing.worldToTile(scene.player.x, scene.player.y);
     for (let j = 0; j < s; j++) {
@@ -153,8 +167,8 @@ export class BuildSystem {
       }
     }
     if (this.occupied(tx, ty, s)) return 'Blocked';
-    if (scene.riverNet instanceof StonebridgeRiverNet) {
-      return scene.pathing.stonebridgeRoutesOpen(scene.riverNet, tx, ty, s) ? '' : 'Blocks path';
+    if (scene.riverNet instanceof StonebridgeRiverNet || scene.riverNet instanceof NorthFallsNet) {
+      return scene.pathing.riverRoutesOpen(scene.riverNet, tx, ty, s) ? '' : 'Blocks path';
     }
     // Other river clearings don't reliably reach the cardinal spawn probes.
     if (scene.biome === 'river') return '';
@@ -172,7 +186,7 @@ export class BuildSystem {
 
   private onProtectedCrossing(tx: number, ty: number, size = 1): boolean {
     const net = this.scene.riverNet;
-    if (!(net instanceof StonebridgeRiverNet)) return false;
+    if (!(net instanceof StonebridgeRiverNet || net instanceof NorthFallsNet)) return false;
     for (let y = ty; y < ty + size; y++) {
       for (let x = tx; x < tx + size; x++) {
         if (net.protectsCrossingTile(x, y)) return true;
@@ -271,14 +285,7 @@ export class BuildSystem {
       // even if the player somehow stays in tower build mode.
       if (getRegistry(scene.game).get('tutorialActive') && scene.towers.length >= 1) return;
       const s = CFG.tower.tiles;
-      // For even-size footprints, snap to the nearest grid intersection
-      // so the tower centers under the cursor. For odd, snap to tile center.
-      const ox = s % 2 === 0
-        ? Math.round(wx / CFG.tile) - s / 2
-        : Math.floor(wx / CFG.tile) - Math.floor(s / 2);
-      const oy = s % 2 === 0
-        ? Math.round(wy / CFG.tile) - s / 2
-        : Math.floor(wy / CFG.tile) - Math.floor(s / 2);
+      const { x: ox, y: oy } = this.towerTile(wx, wy);
       if (!this.canPlaceTower(ox, oy)) return;
       const kindCost = CFG.tower.kinds[scene.buildState.towerKind].cost;
       if (scene.player.money < kindCost) return;
@@ -414,14 +421,14 @@ export class BuildSystem {
   }
 
   private minimumWallReach(playerTile: Tile): number {
-    if (this.scene.riverNet instanceof StonebridgeRiverNet) return 0;
+    if (this.scene.riverNet instanceof StonebridgeRiverNet || this.scene.riverNet instanceof NorthFallsNet) return 0;
     return Math.min(this.scene.pathing.countReachableDirections(playerTile.x, playerTile.y), 2);
   }
 
   private wallPreservesPaths(tx: number, ty: number, playerTile: Tile, minReach: number): boolean {
     const scene = this.scene;
-    if (scene.riverNet instanceof StonebridgeRiverNet) {
-      return scene.pathing.stonebridgeRoutesOpen(scene.riverNet, tx, ty, 1);
+    if (scene.riverNet instanceof StonebridgeRiverNet || scene.riverNet instanceof NorthFallsNet) {
+      return scene.pathing.riverRoutesOpen(scene.riverNet, tx, ty, 1);
     }
     gridSet(scene.grid, tx, ty, 1);
     try {
@@ -498,12 +505,7 @@ export class BuildSystem {
     let buildErr = '';
     if (scene.buildState.kind === 'tower') {
       const s = CFG.tower.tiles;
-      const ox = s % 2 === 0
-        ? Math.round(p.worldX / CFG.tile) - s / 2
-        : Math.floor(p.worldX / CFG.tile) - Math.floor(s / 2);
-      const oy = s % 2 === 0
-        ? Math.round(p.worldY / CFG.tile) - s / 2
-        : Math.floor(p.worldY / CFG.tile) - Math.floor(s / 2);
+      const { x: ox, y: oy } = this.towerTile(p.worldX, p.worldY);
       scene.ghost.setPosition((ox + s / 2) * CFG.tile, (oy + s / 2) * CFG.tile);
       const towerCost = CFG.tower.kinds[scene.buildState.towerKind].cost;
       const canAffordTower = scene.player.money >= towerCost;

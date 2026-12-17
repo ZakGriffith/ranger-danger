@@ -3,6 +3,7 @@ import { getRegistry } from '../core/registry';
 import { getEvents } from '../core/events';
 import { CFG } from '../config';
 import { SFX } from '../audio/sfx';
+import type { CoinTier } from '../assets/art/coins';
 import { Coin } from '../entities/Coin';
 import type { GameScene } from '../scenes/GameScene';
 
@@ -22,12 +23,19 @@ export class CoinSystem {
 
   constructor(private scene: GameScene) {}
 
+  drop(x: number, y: number, tier: CoinTier) {
+    const coin = new Coin(this.scene, x, y, tier);
+    this.scene.coins.add(coin);
+    this.scene.northFalls?.catchCoin(coin);
+  }
+
   update(delta: number) {
     const dt = delta / 1000;
     const scene = this.scene;
     scene.coins.children.iterate((c: any) => {
       const coin = c as Coin;
       if (!coin || !coin.active) return true;
+      if (scene.northFalls?.advanceCoin(coin, delta)) return true;
       const dx = scene.player.x - coin.x;
       const dy = scene.player.y - coin.y;
       // Squared-distance early reject: avoids sqrt for the common case of

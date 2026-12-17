@@ -47,6 +47,9 @@ export interface RegistrySchema {
   /** Last-selected speed slot — persisted so a UIScene restart preserves it. */
   uiSpeedIdx: number;
 
+  /** Screen-space areas covered by the persistent HUD. */
+  hudBounds: readonly Phaser.Geom.Rectangle[];
+
   // ---- Mobile virtual joystick state, published by UIScene per-frame ----
   joystickX: number;
   joystickY: number;

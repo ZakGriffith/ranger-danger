@@ -84,6 +84,15 @@ export class EnemyBossSystem {
         && e.y > wv.y + inset && e.y < wv.bottom - inset;
   }
 
+  private clearOfHud(e: Enemy): boolean {
+    const camera = this.scene.cameras.main;
+    const x = camera.x + (e.x - camera.worldView.x) * camera.zoom;
+    const y = camera.y + (e.y - camera.worldView.y) * camera.zoom;
+    const inset = 20 * camera.zoom;
+    return !getRegistry(this.scene.game).get('hudBounds').some(rect =>
+      x + inset > rect.left && x - inset < rect.right && y + inset > rect.top && y - inset < rect.bottom);
+  }
+
   /** Move an enemy back to the spawn ring along a direction that has
    *  clear line-of-sight to the player. Falls back to the enemy's current
    *  bearing if nothing else is clear. Resets stuck/window/path state so
@@ -97,6 +106,10 @@ export class EnemyBossSystem {
     const scene = this.scene;
     if (e.desertChampion) {
       scene.desertEncounters.repositionGuardian(e, time);
+      return;
+    }
+    if (scene.northFalls && !e.flying) {
+      scene.northFalls.rescueWalker(e, time);
       return;
     }
     const respawnR = scene.spawnDist * CFG.tile;
@@ -191,6 +204,7 @@ export class EnemyBossSystem {
     scene.enemies.children.iterate((c: any) => {
       const e = c as Enemy;
       if (!e || !e.active || e.dying) return true;
+      if (scene.northFalls?.advanceSwimmer(e, time, delta)) return true;
       e.updateShadow();
 
       if (e.kind === 'infected_basic') {
@@ -380,7 +394,7 @@ export class EnemyBossSystem {
 
       // Castle detours can legitimately lead away from the ranger before reaching a doorway.
       if (dist2 > TELEPORT_DIST_SQ && !e.desertChampion && (scene.biome !== 'castle' || e.flying) && !DEBUG.disableStuckRecovery) {
-        if (scene.biome === 'desert' && !e.flying) {
+        if ((scene.biome === 'desert' || scene.northFalls) && !e.flying) {
           this.teleportEnemyToSpawnRing(e, time, 'distance');
           return true;
         }
@@ -400,7 +414,7 @@ export class EnemyBossSystem {
       // wedged-on-tree case is handled by the displacement check above; this
       // covers the complementary "AI couldn't even pick a velocity" case.
       if (stragglersPhase && !e.desertChampion && !skipsStuckCheck && !DEBUG.disableStuckRecovery && time - e.lastMovingAt > STUCK_TELEPORT_MS) {
-        if (scene.biome === 'desert' && !e.flying) {
+        if ((scene.biome === 'desert' || scene.northFalls) && !e.flying) {
           this.teleportEnemyToSpawnRing(e, time, 'straggler');
           return true;
         }
@@ -440,11 +454,13 @@ export class EnemyBossSystem {
 
         const hasLOS = scene.pathing.hasLineOfSight(e.x, e.y, tx, ty);
 
-        if (dist < mqRange && hasLOS) {
+        const visible = this.enemyOnScreen(e) && (!scene.northFalls || this.clearOfHud(e));
+        // At North Falls, keep closing in until the player can see the shooter.
+        if (dist < mqRange && hasLOS && (!scene.northFalls || visible)) {
           const perpX = -(ty - e.y), perpY = tx - e.x;
           const pLen = Math.hypot(perpX, perpY) || 1;
           e.setVelocity((perpX / pLen) * e.speed * 0.3, (perpY / pLen) * e.speed * 0.3);
-          if (time > e.attackCd && this.enemyOnScreen(e)) {
+          if (time > e.attackCd && visible) {
             e.attackCd = time + CFG.river.mosquitoFireRate;
             e.play(attack);
             const muzzleX = e.x + (e.flipX ? -1 : 1) * RIVER_MOSQUITO_MUZZLE.x * e.scaleX;
@@ -555,9 +571,11 @@ export class EnemyBossSystem {
       // attack every frame, producing visible "spazzing" — sudden stops
       // (setVelocity 0) alternating with chase-velocity motion.
       const wasAttacking = (e as any)._attacking === true;
-      const attackRadius = wasAttacking ? MELEE_EXIT_RADIUS : MELEE_ENTER_RADIUS;
+      const salamander = e.kind === 'giant_salamander';
+      const attackRadius = (wasAttacking ? MELEE_EXIT_RADIUS : MELEE_ENTER_RADIUS) + (salamander ? 18 : 0);
       const attackThresh = attackRadius * attackRadius;
-      if (e.kind !== 'infected_basic' && dist2 < attackThresh) {
+      if (e.kind !== 'infected_basic' && dist2 < attackThresh
+        && (!salamander || !scene.pathing.bodyLineBlocked(e.x, e.y, tx, ty, 1, 1))) {
         (e as any)._attacking = true;
         e.setVelocity(0, 0);
         if (e.rotates) {
@@ -565,9 +583,11 @@ export class EnemyBossSystem {
         } else if (e.kind !== 'bear' && e.kind !== 'wolf') {
           e.setFlipX(tx - e.x < 0);
         }
-        if (e.kind !== 'bear' && e.kind !== 'wolf' && e.kind !== 'infected_heavy' && e.anims.currentAnim?.key !== `${prefix}-atk`) e.play(`${prefix}-atk`);
+        const fallsBite = salamander || e.kind === 'river_otter';
+        if (!fallsBite && e.kind !== 'bear' && e.kind !== 'wolf' && e.kind !== 'infected_heavy' && e.anims.currentAnim?.key !== `${prefix}-atk`) e.play(`${prefix}-atk`);
         if (time > e.attackCd) {
           e.attackCd = time + 800;
+          if (fallsBite) e.play(`${prefix}-atk`);
           if (e.kind === 'bear') this.playBearAttack(e);
           else if (e.kind === 'wolf') this.playWolfAttack(e);
           else if (e.kind === 'infected_heavy') {
@@ -1547,6 +1567,7 @@ export class EnemyBossSystem {
   enemyHitsPlayer(e: Enemy) {
     const scene = this.scene;
     if (!e.active || e.dying) return;
+    if (scene.northFalls?.isSwimming(e)) return;
     if (scene.desertCombat.handlesContact(e) || scene.stonebridgeEnemies.handlesPlayerContact(e)) return;
     if (e.kind === 'infected_basic') {
       scene.infectedBlobs.tryAttack(e);

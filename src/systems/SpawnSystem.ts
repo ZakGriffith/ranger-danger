@@ -911,6 +911,20 @@ export class SpawnSystem {
 
   spawnEnemy() {
     const scene = this.scene;
+    if (scene.northFalls && scene.difficulty !== 'endless') {
+      const group = scene.northFalls.nextGroup();
+      if (group) {
+        const count = Math.min(group.length, scene.levelWaveSize - scene.waveState.waveSpawned);
+        for (let i = 0; i < count; i++) {
+          const enemy = new Enemy(scene, 0, 0, group[i]);
+          this.applyEnemyDifficulty(enemy);
+          scene.enemies.add(enemy);
+          scene.northFalls.enterCurrent(enemy, i);
+          if (i > 0) scene.waveState.recordSpawn();
+        }
+        return;
+      }
+    }
     if (this.spawnStonebridgeGroundGroup()) return;
     const spawnR = scene.spawnDist * CFG.tile;
     const px = scene.player.x, py = scene.player.y;

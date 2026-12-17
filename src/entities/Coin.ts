@@ -15,10 +15,7 @@ export class Coin extends Phaser.Physics.Arcade.Sprite {
     this.tier = tier;
     this.value = tier === 'gold' ? 3 : tier === 'silver' ? 2 : 1;
     this.born = (scene as any).vTime ?? scene.time.now;
-    // Match GameScene.yDepth so the coin sorts correctly with player /
-    // enemies / projectiles. Coins don't move after spawn (auto-collect
-    // destroys them), so this is set once and skipped in the per-frame
-    // depth-sort loop.
+    // Match the y-sort for ground objects. North Falls re-sorts coins on landing.
     this.setDepth(100 + y * 0.1);
     this.setSize(24, 24).setOffset(20, 20);
     this.play(`coin-${tier}-spin`);

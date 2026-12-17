@@ -53,6 +53,10 @@ export class Shadow {
     this.groundOffset = groundOffset + (opts.flying ? SHADOW_FLY_OFFSET : 0);
   }
 
+  setVisible(visible: boolean): void {
+    this.shape.setVisible(visible);
+  }
+
   update(sprite: Phaser.GameObjects.Sprite): void {
     if (this.shape instanceof Phaser.GameObjects.Image) {
       this.shape.setTexture(sprite.texture.key, sprite.frame.name);

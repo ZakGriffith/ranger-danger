@@ -23,16 +23,16 @@ for (const style of ['grand', 'fortified', 'triple']) {
     for (let y = -1; y <= 3; y++) gridSet(grid, -5, y, 1);
     for (let i = 0; i < 4; i++) gridSet(grid, -9 + i, i, 1);
 
-    assert.equal(pathing.stonebridgeRoutesOpen(net, -11, -1, 2), false, 'tower closes the last exit');
+    assert.equal(pathing.riverRoutesOpen(net, -11, -1, 2), false, 'tower closes the last exit');
     gridSet(grid, -9, 0, 0);
-    assert.equal(pathing.stonebridgeRoutesOpen(net, -11, -1, 2), true, 'single tile left open');
+    assert.equal(pathing.riverRoutesOpen(net, -11, -1, 2), true, 'single tile left open');
     for (let x = -11; x <= -10; x++) for (let y = -1; y <= 0; y++) gridSet(grid, x, y, 2);
-    assert.equal(pathing.stonebridgeRoutesOpen(net, -9, 0, 1), false, 'wall closes the last exit');
+    assert.equal(pathing.riverRoutesOpen(net, -9, 0, 1), false, 'wall closes the last exit');
 
     for (let y = -1; y <= 1; y++) gridSet(grid, -5, y, 0);
     gridSet(grid, -9, 0, 1);
     for (let y = -1; y <= 1; y++) {
-      const allowed = pathing.stonebridgeRoutesOpen(net, -5, y, 1);
+      const allowed = pathing.riverRoutesOpen(net, -5, y, 1);
       assert.equal(allowed, y < 1, 'drag keeps the last tile open');
       if (allowed) gridSet(grid, -5, y, 1);
     }
@@ -44,17 +44,17 @@ test('a road wall may divert walkers but cannot seal a forest entrance or the fo
   const grid = new Map();
   const pathing = new PathingSystem({ grid, player: { x: -240, y: -16 } });
   for (let y = 5; y <= 7; y++) {
-    assert.ok(pathing.stonebridgeRoutesOpen(net, -1, y, 1));
+    assert.ok(pathing.riverRoutesOpen(net, -1, y, 1));
     gridSet(grid, -1, y, 1);
   }
   gridSet(grid, 1, 5, 1);
   gridSet(grid, 1, 7, 1);
-  assert.equal(pathing.stonebridgeRoutesOpen(net, 0, 6, 1), false);
+  assert.equal(pathing.riverRoutesOpen(net, 0, 6, 1), false);
   gridSet(grid, 1, 7, 0);
 
   for (let y = -12; y <= -2; y++) {
     if (y !== -3 && net.isBankTile(-25, y)) gridSet(grid, -25, y, 1);
   }
-  assert.ok(pathing.stonebridgeRoutesOpen(net, -4, 0, 1));
-  assert.equal(pathing.stonebridgeRoutesOpen(net, -25, -3, 1), false);
+  assert.ok(pathing.riverRoutesOpen(net, -4, 0, 1));
+  assert.equal(pathing.riverRoutesOpen(net, -25, -3, 1), false);
 });

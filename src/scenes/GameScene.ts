@@ -48,7 +48,9 @@ import { PlayerUpgradeState } from '../state/PlayerUpgradeState';
 import { SFX } from '../audio/sfx';
 import { generateAllArt, registerAnimations } from '../assets/generateArt';
 import { wallTextureKey } from '../assets/art/fieldstone';
-import { Difficulty, Biome, LEVELS, STONEBRIDGE_ID } from '../levels';
+import { Difficulty, Biome, LEVELS, STONEBRIDGE_ID, NORTH_FALLS_ID } from '../levels';
+import { NorthFallsNet, NORTH_FALLS_START } from '../terrain/northFalls';
+import { NorthFallsSystem } from '../systems/NorthFallsSystem';
 import { StonebridgeRiverNet, type StonebridgeStyle } from '../terrain/stonebridge';
 import { StonebridgeEnemySystem } from '../systems/StonebridgeEnemySystem';
 import { computeViewport, viewportWorldSize } from '../viewport';
@@ -255,6 +257,7 @@ export class GameScene extends Phaser.Scene {
   treeSeed = 0;
   /** The River biome's seeded layout (rivers, woods, bridges); null elsewhere. */
   riverNet: RiverNet | null = null;
+  northFalls: NorthFallsSystem | null = null;
   sf = 1; // native resolution scale factor
   /** Effective spawn/chunk radius in tiles. Always grown to cover the
    *  current camera's visible-corner distance plus a margin so enemies
@@ -335,6 +338,7 @@ export class GameScene extends Phaser.Scene {
     this.squiggleTimer = 0;
     this.treeSeed = Math.floor(Math.random() * 2147483647) || 1;
     this.riverNet = this.levelId === STONEBRIDGE_ID ? new StonebridgeRiverNet(data.bridgeStyle)
+      : this.levelId === NORTH_FALLS_ID ? new NorthFallsNet()
       : this.biome === 'river' ? generateRiverNet(this.treeSeed) : null;
     // (EndSystem owns dying/winDelayUntil/winCollectedAt — fresh instance
     // each create() means no carry-over across level transitions.)
@@ -385,6 +389,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   preload() {
+    if (this.riverNet instanceof NorthFallsNet) NorthFallsSystem.preload(this);
     // Biome-aware sprite loading: campaign runs only load PNG sheets for
     // characters that can spawn in the chosen biome. Endless mode rotates
     // through all biomes, so it falls back to loading everything.
@@ -432,6 +437,7 @@ export class GameScene extends Phaser.Scene {
     this.castle = new CastleSystem(this);
     this.groundNavigation = new GroundNavigationSystem(this);
     this.stonebridgeEnemies = new StonebridgeEnemySystem(this);
+    this.northFalls = this.riverNet instanceof NorthFallsNet ? new NorthFallsSystem(this) : null;
     this.castleNavigation = new CastleNavigationSystem(this);
     this.desertTerrain = new DesertTerrainSystem(this);
     this.quicksand = new QuicksandSystem(this);
@@ -509,8 +515,8 @@ export class GameScene extends Phaser.Scene {
       });
     }
 
-    // player — starts at origin, camera follows
-    this.player = new Player(this, 0, 0);
+    const start = this.northFalls ? NORTH_FALLS_START : { x: 0, y: 0 };
+    this.player = new Player(this, start.x, start.y);
     this.sf = getRegistry(this.game).get('sf') || 1;
     const cameraZoom = getRegistry(this.game).get('cameraZoom') ?? this.sf;
     this.cameras.main.setZoom(cameraZoom);
@@ -530,6 +536,7 @@ export class GameScene extends Phaser.Scene {
       this.scale.setGameSize(vp.renderW, vp.renderH);
       this.scale.refresh();
       this.cameras.main.setZoom(vp.cameraZoom);
+      this.northFalls?.frameCamera();
       this.spawn.recomputeSpawnDist();
       // Force chunk regeneration around player at the new view radius.
       this.lastChunkCx = -9999;
@@ -550,9 +557,13 @@ export class GameScene extends Phaser.Scene {
     this.playerBaseMaxHp = this.player.maxHp;
 
     // Generate all initial ground chunks before the game starts (no time limit)
-    this.chunkSystem.generateChunksAround(0, 0);
-    this.chunkSystem.processChunkQueue(0);
-    this.chunkSystem.placeStonebridgeFeatures();
+    if (this.northFalls) {
+      this.northFalls.create();
+    } else {
+      this.chunkSystem.generateChunksAround(0, 0);
+      this.chunkSystem.processChunkQueue(0);
+      this.chunkSystem.placeStonebridgeFeatures();
+    }
 
     // Place trees in the initial chunks around spawn
     if (this.biome === 'forest' || this.biome === 'infected') {
@@ -989,11 +1000,13 @@ export class GameScene extends Phaser.Scene {
     this.build.updateGhost();
 
     // Generate ground chunks around player as they move (4ms budget per frame)
-    this.chunkSystem.generateChunksAround(this.player.x, this.player.y);
-    this.chunkSystem.processChunkQueue(4);
-
-    // River squiggle animation
-    if (this.biome === 'river') this.chunkSystem.updateRiverFlow(delta);
+    if (this.northFalls) {
+      this.northFalls.updateView(this.vTime);
+    } else {
+      this.chunkSystem.generateChunksAround(this.player.x, this.player.y);
+      this.chunkSystem.processChunkQueue(4);
+      if (this.biome === 'river') this.chunkSystem.updateRiverFlow(delta);
+    }
     if (this.biome === 'desert' && this.levelId === 6) this.fissures.update(delta);
     if (this.biome === 'desert' && this.levelId === 7) this.sandDunes.update(delta);
 
@@ -1024,6 +1037,7 @@ export class GameScene extends Phaser.Scene {
     this.infectedBlobs.update(vd);
     if (this.endState.dying) return;
     this.enemyBoss.updateEnemies(time, vd);
+    this.northFalls?.paintWakes(time);
     this.desertCombat.update(time, vd);
     this.desertEncounters.update();
     if (this.biome === 'desert') this.updateDesertEnemyHazards(time);
@@ -1164,6 +1178,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   shutdown() {
+    this.northFalls?.destroy();
     this.enemyDeaths.destroy();
     this.desertCombat.destroy();
     this.desertEncounters.destroy();

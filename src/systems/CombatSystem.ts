@@ -2,9 +2,9 @@ import Phaser from 'phaser';
 import { getRegistry } from '../core/registry';
 import { getEvents } from '../core/events';
 import { CFG } from '../config';
+import { NorthFallsNet } from '../terrain/northFalls';
 import { Enemy } from '../entities/Enemy';
 import { Boss } from '../entities/Boss';
-import { Coin } from '../entities/Coin';
 import { Projectile } from '../entities/Projectile';
 import { SFX } from '../audio/sfx';
 import { ARROW_TOWER_RELEASE } from '../assets/art/arrowTower/archer';
@@ -62,7 +62,7 @@ export class CombatSystem {
     }
 
     const { range, fireRate, projectileSpeed, damage, splashRadius } = tower.stats();
-    const aim = this.findBestCannonTarget(tower.x, tower.y, range, splashRadius, projectileSpeed);
+    const aim = this.findBestCannonTarget(tower, range, splashRadius, projectileSpeed);
     if (!aim) {
       tower.poseCannon(0);
       return;
@@ -137,18 +137,28 @@ export class CombatSystem {
    * Find the aim point within range that maximizes enemies hit by splash.
    * Considers each enemy's predicted position when the cannonball arrives.
    */
-  findBestCannonTarget(tx: number, ty: number, range: number, splash: number, projSpeed: number): { x: number; y: number } | null {
+  findBestCannonTarget(tower: Tower, range: number, splash: number, projSpeed: number): { x: number; y: number } | null {
     const scene = this.scene;
     const r2 = range * range;
     const s2 = splash * splash;
 
+    const { x: tx, y: ty } = tower;
     // Collect predicted positions for all enemies in range
     const candidates: { px: number; py: number }[] = [];
     scene.enemies.children.iterate((c: any) => {
       const e = c as Enemy;
-      if (!e || !e.active || e.dying) return true;
+      if (!e?.targetable) return true;
       const d2 = (e.x - tx) ** 2 + (e.y - ty) ** 2;
       if (d2 > r2) return true;
+      if (scene.northFalls?.isSwimming(e)) {
+        const point = scene.northFalls.cannonIntercept(e, ({ x, y }) => {
+          const { angle } = getCannonTowerAim(tower.top, x, y);
+          const muzzle = getCannonTowerShot(tower.top, tower.level as 0 | 1 | 2, angle);
+          return (Math.hypot(x - muzzle.x, y - muzzle.y) - CANNON_IMPACT_RADIUS) * 1000 / projSpeed;
+        });
+        if (point) candidates.push({ px: point.x, py: point.y });
+        return true;
+      }
       // Lead: predict where enemy will be when ball arrives
       const dist = Math.sqrt(d2) || 1;
       const travelTime = dist / projSpeed;
@@ -203,7 +213,7 @@ export class CombatSystem {
     let bestD = range * range;
     scene.enemies.children.iterate((c: any) => {
       const e = c as Enemy;
-      if (!e || !e.active || e.dying) return true;
+      if (!e?.targetable) return true;
       const d = (e.x - x) ** 2 + (e.y - y) ** 2;
       if (d < bestD) { bestD = d; best = e; }
       return true;
@@ -232,7 +242,7 @@ export class CombatSystem {
     const r2 = range * range;
     scene.enemies.children.iterate((c: any) => {
       const e = c as Enemy;
-      if (!e || !e.active || e.dying) return true;
+      if (!e?.targetable) return true;
       const eucD2 = (e.x - x) ** 2 + (e.y - y) ** 2;
       if (eucD2 > r2) return true; // out of shooting range
       // Path distance: remaining BFS steps, or euclidean if direct LOS
@@ -276,7 +286,7 @@ export class CombatSystem {
 
       // Homing arrows: steer toward target each frame
       if (p.homingTarget && !p.groundTarget) {
-        if (p.homingTarget.active && !(p.homingTarget as any).dying) {
+        if (p.homingTarget.active && p.homingTarget.visible && !(p.homingTarget as any).dying) {
           const targetBody = p.homingTarget.body as Phaser.Physics.Arcade.Body;
           const dx = targetBody.center.x - p.x;
           const dy = targetBody.center.y - p.y;
@@ -397,14 +407,13 @@ export class CombatSystem {
     for (let i = 0; i < drops; i++) {
       const a = (i / drops) * Math.PI * 2;
       const d = Phaser.Math.Between(6, 22);
-      const coin = new Coin(scene, b.x + Math.cos(a) * d, b.y + Math.sin(a) * d, 'gold');
-      scene.coins.add(coin);
+      scene.coinSystem.drop(b.x + Math.cos(a) * d, b.y + Math.sin(a) * d, 'gold');
     }
   }
 
   projectileHitsEnemy(pr: Projectile, e: Enemy) {
     const scene = this.scene;
-    if (!pr.active || !e.active || e.dying) return;
+    if (!pr.active || !e.targetable) return;
     // Cannonballs ignore direct hits — they explode on reaching their ground target
     if (pr.groundTarget) return;
 
@@ -418,9 +427,10 @@ export class CombatSystem {
   /** Damage a single enemy and handle its death drops/counts. */
   applyDamageToEnemy(e: Enemy, dmg: number) {
     const scene = this.scene;
-    if (!e || !e.active || e.dying) return;
+    if (!e?.targetable) return;
     SFX.play('hit');
     const dmgApplied = Math.min(dmg, Math.max(0, e.hp));
+    const { x, y } = e;
     e.hurt(dmg);
     scene.runStats.damageDealt += dmgApplied;
     if (e.hp <= 0) {
@@ -428,8 +438,7 @@ export class CombatSystem {
         const tier =
           e.kind === 'heavy' || e.kind === 'deer' || e.kind === 'bear' || e.kind === 'infected_heavy' ? 'silver' :
                                                      'bronze';
-        const coin = new Coin(scene, e.x + Phaser.Math.Between(-4, 4), e.y + Phaser.Math.Between(-4, 4), tier);
-        scene.coins.add(coin);
+        scene.coinSystem.drop(x + Phaser.Math.Between(-4, 4), y + Phaser.Math.Between(-4, 4), tier);
       }
       scene.player.kills++;
       scene.runStats.enemiesKilled++;
@@ -530,14 +539,16 @@ export class CombatSystem {
     }
 
     // 6) Dirt crater on the ground
-    this.spawnCrater(x, y, radius);
+    if (!(scene.riverNet instanceof NorthFallsNet) || scene.riverNet.isBankTile(Math.floor(x / CFG.tile), Math.floor(y / CFG.tile))) {
+      this.spawnCrater(x, y, radius);
+    }
 
     // Damage all enemies in radius
     const r2 = radius * radius;
     const hitList: Enemy[] = [];
     scene.enemies.children.iterate((c: any) => {
       const en = c as Enemy;
-      if (!en || !en.active || en.dying) return true;
+      if (!en?.targetable) return true;
       const dx = en.x - x, dy = en.y - y;
       if (dx * dx + dy * dy <= r2) hitList.push(en);
       return true;

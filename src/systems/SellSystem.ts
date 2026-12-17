@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { getRegistry } from '../core/registry';
 import { CFG } from '../config';
+import { NorthFallsNet } from '../terrain/northFalls';
 import { Tower } from '../entities/Tower';
 import { Wall } from '../entities/Wall';
 import { SFX } from '../audio/sfx';
@@ -100,6 +101,14 @@ export class SellSystem {
     }
   }
 
+  private restoreTowerTerrain(tower: Tower) {
+    const { grid, riverNet } = this.scene;
+    for (let j = 0; j < tower.size; j++) for (let i = 0; i < tower.size; i++) {
+      const x = tower.tileX + i, y = tower.tileY + j;
+      gridSet(grid, x, y, riverNet instanceof NorthFallsNet ? riverNet.tileKind(x, y) : 0);
+    }
+  }
+
   executeSell(target: Tower | Wall) {
     const scene = this.scene;
     SFX.play('structDestroy');
@@ -107,9 +116,7 @@ export class SellSystem {
       const t = target;
       if (scene.selectedTower === t) scene.towerSelect.deselectTower();
       scene.player.money += Math.floor(t.totalSpent * 0.5);
-      for (let j = 0; j < t.size; j++)
-        for (let i = 0; i < t.size; i++)
-          gridSet(scene.grid, t.tileX + i, t.tileY + j, 0);
+      this.restoreTowerTerrain(t);
       const idx = scene.towers.indexOf(t);
       if (idx >= 0) scene.towers.splice(idx, 1);
       t.destroyTower();
@@ -137,9 +144,7 @@ export class SellSystem {
     // (it owns those sprites now).
     const idx = scene.towers.indexOf(t);
     if (idx >= 0) scene.towers.splice(idx, 1);
-    for (let j = 0; j < t.size; j++)
-      for (let i = 0; i < t.size; i++)
-        gridSet(scene.grid, t.tileX + i, t.tileY + j, 0);
+    this.restoreTowerTerrain(t);
     scene.gridVersion++; scene._wallCheckCache.clear(); scene.pathing.rebuildGapBlockers();
     // Enemy-killed tower — drives the "no towers lost" XP bonus. Player-
     // initiated sells go through executeSell() and don't count.

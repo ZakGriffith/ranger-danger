@@ -9,6 +9,7 @@ export const CHAPTER_LABELS: Record<Chapter, string> = {
 export const DEEPWOOD_RUINS_ID = 18;
 export const WENDIGO_GROVE_ID = 19;
 export const STONEBRIDGE_ID = 20;
+export const NORTH_FALLS_ID = 21;
 
 export interface LevelDef {
   id: number;
@@ -53,8 +54,10 @@ export const LEVELS: LevelDef[] = [
     connectsTo: [21], unlockCost: 5, implemented: true,
     notes: 'Take the stone arch or the shallow ford downstream. Both banks have room to build.',
     rampFactor: 0.86, minInterval: 220, waveSize: 130, clusterMax: 2 },
-  { id: 21, name: "North Falls", biome: 'river', chapter: 'river', x: 230, y: 95,
-    connectsTo: [5], unlockCost: 6, implemented: false },
+  { id: NORTH_FALLS_ID, name: "North Falls", biome: 'river', chapter: 'river', x: 230, y: 95,
+    connectsTo: [5], unlockCost: 6, implemented: true,
+    notes: 'Watch the falls. Swimmers ride the current and climb onto your bank.',
+    rampFactor: 0.86, minInterval: 220, waveSize: 130, clusterMax: 2 },
   { id: 5, name: "The Castle", biome: 'castle', chapter: 'river', x: 120, y: 95,
     connectsTo: [6], unlockCost: 7, implemented: true, boss: 'biome',
     rampFactor: 0.9, minInterval: 300, waveSize: 90, clusterMax: 3 },

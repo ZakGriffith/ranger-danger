@@ -1,6 +1,7 @@
 import { CFG } from '../config';
 import { gridGet, gridKey } from './Pathfinding';
 import type { GameScene } from '../scenes/GameScene';
+import { NORTH_FALLS_SHORES, NORTH_FALLS_FORD, NorthFallsNet } from '../terrain/northFalls';
 import { RIVER_TILE_BRIDGE } from '../assets/art/riverGeometry';
 import { STONEBRIDGE_LANDINGS, STONEBRIDGE_WALKER_ENTRANCES, StonebridgeRiverNet } from '../terrain/stonebridge';
 
@@ -35,7 +36,7 @@ export class PathingSystem {
     }
   }
 
-  stonebridgeRoutesOpen(net: StonebridgeRiverNet, tx: number, ty: number, size: number): boolean {
+  riverRoutesOpen(net: StonebridgeRiverNet | NorthFallsNet, tx: number, ty: number, size: number): boolean {
     const { grid, player } = this.scene;
     const reached = new Set<string>();
     const queue: { x: number; y: number }[] = [];
@@ -47,21 +48,31 @@ export class PathingSystem {
       queue.push({ x, y });
     };
 
-    // The two dry banks are disjoint. Flood from both ends of the protected arch,
-    // keeping the ford out of the search so it can't hide a blocked approach.
-    for (const { arch } of STONEBRIDGE_LANDINGS) visit(arch[0], arch[1]);
+    // Flood each dry bank from the crossing. A detour across the river must
+    // never mask an inaccessible landing on the same bank.
+    if (net instanceof NorthFallsNet) {
+      for (const [x, y] of NORTH_FALLS_FORD) visit(x, y);
+    } else {
+      for (const { arch } of STONEBRIDGE_LANDINGS) visit(arch[0], arch[1]);
+    }
     for (const { x, y } of queue) {
       visit(x - 1, y);
       visit(x + 1, y);
       visit(x, y - 1);
       visit(x, y + 1);
     }
-    for (const { ford } of STONEBRIDGE_LANDINGS) {
-      if (!reached.has(gridKey(ford[0], ford[1]))) return false;
-    }
-    for (const [wx, wy] of STONEBRIDGE_WALKER_ENTRANCES) {
-      const entry = this.worldToTile(wx, wy);
-      if (!reached.has(gridKey(entry.x, entry.y))) return false;
+    if (net instanceof NorthFallsNet) {
+      for (const [x, y] of NORTH_FALLS_SHORES) {
+        if (!reached.has(gridKey(x, y))) return false;
+      }
+    } else {
+      for (const { ford } of STONEBRIDGE_LANDINGS) {
+        if (!reached.has(gridKey(ford[0], ford[1]))) return false;
+      }
+      for (const [wx, wy] of STONEBRIDGE_WALKER_ENTRANCES) {
+        const entry = this.worldToTile(wx, wy);
+        if (!reached.has(gridKey(entry.x, entry.y))) return false;
+      }
     }
 
     const { x, y } = this.worldToTile(player.x, player.y);

@@ -296,7 +296,7 @@ export class UIScene extends Phaser.Scene {
 
     const healthX = this.p(this.isMobile ? 12 : 28);
     const healthW = this.isMobile ? 135 : 160;
-    this.add.image(healthX + this.p(healthW / 2), T + this.p(22),
+    const healthPane = this.add.image(healthX + this.p(healthW / 2), T + this.p(22),
       this.canvasTexture(`hud_health_${healthW}`, () => drawEquipmentPaneCanvas(healthW + 20, 62, this.sf, EQUIPMENT.panel)))
       .setDisplaySize(this.p(healthW + 24), this.p(66));
     this.nameText = this.add.text(healthX, T, '', this.hudText(13, EQUIPMENT.cream));
@@ -322,7 +322,7 @@ export class UIScene extends Phaser.Scene {
     const coinY = T + this.p(14);
     const gbW = this.p(84), gbH = this.p(26);
     const gbX = coinX + this.p(26) - gbW, gbY = coinY - gbH / 2;
-    this.add.image(gbX + gbW / 2, gbY + gbH / 2, this.canvasTexture('hud_gold_pane', () => drawEquipmentPaneCanvas(84, 26, this.sf, EQUIPMENT.panel))).setDisplaySize(gbW + this.p(4), gbH + this.p(4));
+    const goldPane = this.add.image(gbX + gbW / 2, gbY + gbH / 2, this.canvasTexture('hud_gold_pane', () => drawEquipmentPaneCanvas(84, 26, this.sf, EQUIPMENT.panel))).setDisplaySize(gbW + this.p(4), gbH + this.p(4));
     this.add.image(gbX + this.p(15), coinY, this.canvasTexture('hud_coin', () => drawGoldCoinCanvas(10, this.sf))).setDisplaySize(this.p(24), this.p(24));
     this.moneyText = this.add.text(gbX + gbW - this.p(8), coinY, '0', this.hudText(14, EQUIPMENT.gold)).setOrigin(1, 0.5);
 
@@ -499,6 +499,12 @@ export class UIScene extends Phaser.Scene {
     this.waveBarW = barW;
     this.waveBarH = this.p(7);
     this.waveBarGfx = this.add.graphics();
+
+    getRegistry(this.game).set('hudBounds', [
+      healthPane.getBounds(), goldPane.getBounds(), upgImg.getBounds(), this.menuButton.getBounds(),
+      new Phaser.Geom.Rectangle(barX, 0, barW, barY + this.p(10)),
+      Phaser.Geom.Rectangle.Union(this.btnTower.getBounds(), this.btnSpeed.getBounds()),
+    ]);
 
     // Build mode cancel hint (sits closest to the hotbar)
     const hotbarTop = H - this.p(this.isMobile ? 48 : 56) - this.p(32); // matches hotbarY

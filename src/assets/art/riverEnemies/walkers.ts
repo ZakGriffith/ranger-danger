@@ -2,6 +2,7 @@ import type Phaser from 'phaser';
 import { add } from '../canvas';
 import { line, oval, shape, wash } from '../forestEnemies/paint';
 import { drawRiverCrab } from './crab';
+import { drawOtter, drawSalamander } from './northFalls';
 import { drawRiverMink } from './mink';
 
 export const RIVER_WALKER_WIDTH = 128;
@@ -11,11 +12,13 @@ export const RIVER_WALKER_ORIGIN_Y = 67;
 export const RIVER_WALKER_ART = {
   river_crab: { prefix: 'ercrab', scale: .49, paintScale: .86, bodyW: 44, bodyH: 31 },
   mink: { prefix: 'ermink', scale: .39, paintScale: .88, bodyW: 38, bodyH: 24 },
+  river_otter: { prefix: 'erotter', scale: .43, paintScale: .9, bodyW: 40, bodyH: 25 },
+  giant_salamander: { prefix: 'ersalamander', scale: .55, paintScale: .86, bodyW: 46, bodyH: 30 },
   wild_boar: { prefix: 'erboar', scale: .51, paintScale: 1, bodyW: 48, bodyH: 36 },
 };
 
 export type RiverWalkerKind = keyof typeof RIVER_WALKER_ART;
-type Pose = 'move' | 'atk' | 'wind' | 'charge' | 'recover';
+type Pose = 'swim' | 'move' | 'atk' | 'wind' | 'charge' | 'recover';
 type Painter = (ctx: CanvasRenderingContext2D, pose: Pose, phase: number) => void;
 
 const TAU = Math.PI * 2;
@@ -96,12 +99,16 @@ function boar(ctx: CanvasRenderingContext2D, pose: Pose, phase: number) {
 const painters: Record<RiverWalkerKind, Painter> = {
   river_crab: (ctx, pose, phase) => drawRiverCrab(ctx, pose === 'atk', phase),
   mink: (ctx, pose, phase) => drawRiverMink(ctx, pose === 'atk', phase),
+  river_otter: (ctx, pose, phase) => drawOtter(ctx, pose === 'swim' || pose === 'atk' ? pose : 'move', phase),
+  giant_salamander: (ctx, pose, phase) => drawSalamander(ctx, pose === 'swim' || pose === 'atk' ? pose : 'move', phase),
   wild_boar: boar,
 };
 const motion = { pose: 'move', count: 8, fps: 12, repeat: -1 } as const;
 const clips: Record<RiverWalkerKind, readonly { pose: Pose; count: number; fps: number; repeat: number }[]> = {
   river_crab: [motion, { pose: 'atk', count: 7, fps: 12, repeat: 0 }],
   mink: [{ ...motion, fps: 20 }, { pose: 'atk', count: 6, fps: 16, repeat: 0 }],
+  river_otter: [{ ...motion, fps: 18 }, { ...motion, pose: 'swim' }, { pose: 'atk', count: 6, fps: 15, repeat: 0 }],
+  giant_salamander: [{ ...motion, fps: 9 }, { ...motion, pose: 'swim' }, { pose: 'atk', count: 8, fps: 13, repeat: 0 }],
   wild_boar: [motion, { pose: 'wind', count: 8, fps: 13, repeat: 0 },
     { pose: 'charge', count: 8, fps: 22, repeat: -1 }, { pose: 'recover', count: 1, fps: 1, repeat: 0 }, { pose: 'atk', count: 5, fps: 12, repeat: 0 }],
 };

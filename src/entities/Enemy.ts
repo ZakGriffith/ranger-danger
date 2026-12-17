@@ -72,6 +72,7 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
       wolf: CFG.enemy.wolf, bear: CFG.enemy.bear, spider: CFG.enemy.spider,
       infected_basic: CFG.enemy.basic, infected_heavy: CFG.enemy.heavy, infected_runner: CFG.enemy.runner, toad: CFG.enemy.toad,
       crow: CFG.enemy.crow, bat: CFG.enemy.bat, dragonfly: CFG.enemy.dragonfly, mosquito: CFG.enemy.mosquito,
+      river_otter: CFG.enemy.river_otter, giant_salamander: CFG.enemy.giant_salamander,
       river_crab: CFG.enemy.river_crab, mink: CFG.enemy.mink, wild_boar: CFG.enemy.wild_boar,
       skeleton: CFG.enemy.skeleton, warlock: CFG.enemy.warlock, golem: CFG.enemy.golem,
       shadow_imp: CFG.enemy.shadow_imp, castle_bat: CFG.enemy.castle_bat, castle_rat: CFG.enemy.castle_rat,
@@ -170,6 +171,8 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
       }
       case 'river_crab':
       case 'mink':
+      case 'river_otter':
+      case 'giant_salamander':
       case 'wild_boar': {
         const { scale, bodyW, bodyH } = RIVER_WALKER_ART[kind];
         this.setScale(scale).setOrigin(.5, RIVER_WALKER_ORIGIN_Y / RIVER_WALKER_HEIGHT);
@@ -262,7 +265,8 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
       case 'bat': return riverBatTexturePrefix(variant);
       case 'dragonfly': return riverDragonflyTexturePrefix(variant);
       case 'mosquito': return 'emq';
-      case 'river_crab': case 'mink': case 'wild_boar': return RIVER_WALKER_ART[kind].prefix;
+      case 'river_crab': case 'mink': case 'wild_boar':
+      case 'river_otter': case 'giant_salamander': return RIVER_WALKER_ART[kind].prefix;
       case 'skeleton': return 'esk';
       case 'warlock': return 'ewl';
       case 'golem': return 'ego';
@@ -301,9 +305,14 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     return false;
   }
 
+  get targetable(): boolean {
+    return this.active && !this.dying && this.visible;
+  }
+
   get usesContactShadow(): boolean {
     return this.kind === 'scorpion' || this.kind === 'boss_scorpion' || this.kind === 'sand_mite'
       || this.kind === 'scarab' || this.kind === 'spider' || this.kind === 'infected_runner'
+      || this.kind === 'river_otter' || this.kind === 'giant_salamander'
       || this.kind === 'river_crab' || this.kind === 'mink' || this.kind === 'wild_boar';
   }
 
