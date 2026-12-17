@@ -1,27 +1,21 @@
 import { UNLOCKS, unlocksAtLevel, type UnlockDef, type UnlockId } from './unlocks';
-
-/**
- * Meta-progression state: persists across runs and levels via
- * localStorage. Single source of truth is `totalXp` — current level
- * and unlocks are derived from it so the state can't drift.
- *
- * XP curve: each level N→N+1 costs `100 + N*50`. Soft cap at level 20
- * (no further unlocks past that point), but levels continue to climb
- * indefinitely.
- */
+import { UPGRADABLE_STATS, emptyPoints, POINTS_PER_STAT, POINT_CAP, type RangerPoints } from './PlayerUpgradeState';
 
 const STORAGE_KEY = 'td_player_progress';
-const STORAGE_VERSION = 1;
+const STORAGE_VERSION = 2;
 
 const XP_PER_LEVEL_BASE = 100;
 const XP_PER_LEVEL_STEP = 50;
 
-/** Soft cap — unlocks stop here, but levelling continues. */
-export const SOFT_CAP_LEVEL = 20;
-
 interface PersistedShape {
   v: number;
   totalXp: number;
+  points: RangerPoints;
+  best: Record<string, number>;
+}
+
+export function pointsSpent(points: Readonly<RangerPoints>): number {
+  return UPGRADABLE_STATS.reduce((total, stat) => total + points[stat], 0);
 }
 
 /** Total XP needed to *reach* the start of `level` (i.e. cumulative). */
@@ -45,6 +39,11 @@ function levelFromXp(totalXp: number): number {
   return lvl;
 }
 
+export function rankProgress(totalXp: number) {
+  const level = levelFromXp(totalXp);
+  return { level, current: totalXp - xpToReachLevel(level), needed: XP_PER_LEVEL_BASE + level * XP_PER_LEVEL_STEP };
+}
+
 export interface AddXpResult {
   /** True if `totalXp` crossed at least one level boundary. */
   leveled: boolean;
@@ -59,6 +58,29 @@ export interface AddXpResult {
 
 export class PlayerProgressState {
   totalXp: number;
+
+  private allocation = emptyPoints();
+  private best: Record<string, number> = {};
+
+  get points(): Readonly<RangerPoints> { return this.allocation; }
+  get earnedPoints() { return Math.min(POINT_CAP, this.level); }
+  get availablePoints() { return this.earnedPoints - pointsSpent(this.points); }
+
+  private valid(points: RangerPoints): boolean {
+    return UPGRADABLE_STATS.every(stat => Number.isInteger(points[stat]) && points[stat] >= 0 && points[stat] <= POINTS_PER_STAT)
+      && pointsSpent(points) <= this.earnedPoints;
+  }
+
+  allocate(points: RangerPoints): boolean {
+    if (!this.valid(points)) return false;
+    this.allocation = { ...points };
+    this.save();
+    return true;
+  }
+
+  missionBest(key: string): number {
+    return this.best[key] ?? 0;
+  }
 
   constructor(totalXp = 0) {
     this.totalXp = Math.max(0, Math.floor(totalXp));
@@ -96,7 +118,8 @@ export class PlayerProgressState {
 
   // ---------- mutation ----------
 
-  addXp(amount: number): AddXpResult {
+  addXp(amount: number, record?: { key: string; value: number }): AddXpResult {
+    if (record) this.best[record.key] = Math.max(record.value, this.missionBest(record.key));
     const xp = Math.max(0, Math.floor(amount));
     const oldLevel = this.level;
     this.totalXp += xp;
@@ -110,12 +133,15 @@ export class PlayerProgressState {
   /** Dev convenience: jump to the start of a given level. */
   setLevel(level: number): void {
     this.totalXp = xpToReachLevel(Math.max(0, Math.floor(level)));
+    if (!this.valid(this.points)) this.allocation = emptyPoints();
     this.save();
   }
 
   /** Dev convenience: wipe back to zero. */
   wipe(): void {
     this.totalXp = 0;
+    this.allocation = emptyPoints();
+    this.best = {};
     this.save();
   }
 
@@ -123,7 +149,7 @@ export class PlayerProgressState {
 
   save(): void {
     try {
-      const payload: PersistedShape = { v: STORAGE_VERSION, totalXp: this.totalXp };
+      const payload: PersistedShape = { v: STORAGE_VERSION, totalXp: this.totalXp, points: this.allocation, best: this.best };
       localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
     } catch {
       // private mode / quota exceeded — drop silently
@@ -135,8 +161,14 @@ export class PlayerProgressState {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) return new PlayerProgressState(0);
       const parsed = JSON.parse(raw) as Partial<PersistedShape>;
-      const xp = typeof parsed?.totalXp === 'number' ? parsed.totalXp : 0;
-      return new PlayerProgressState(xp);
+      const progress = new PlayerProgressState(Number.isSafeInteger(parsed?.totalXp) ? parsed.totalXp! : 0);
+      if (parsed?.points && progress.valid(parsed.points)) progress.allocation = parsed.points;
+      if (parsed?.best && typeof parsed.best === 'object') {
+        for (const [key, value] of Object.entries(parsed.best)) {
+          if (Number.isInteger(value) && value > 0 && value <= 100) progress.best[key] = value;
+        }
+      }
+      return progress;
     } catch {
       return new PlayerProgressState(0);
     }

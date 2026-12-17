@@ -1,131 +1,131 @@
 import Phaser from 'phaser';
 import type { LevelSelectScene } from '../scenes/LevelSelectScene';
 import { getRegistry } from '../core/registry';
-import { UNLOCKS, type UnlockDef } from '../state/unlocks';
-import { SOFT_CAP_LEVEL } from '../state/PlayerProgressState';
-import { drawMedalCheckCanvas, drawLockCanvas } from '../assets/art/levelMap';
-import { menuTexture, menuTextStyle, INK, MENU_INSET, drawMenuRankCanvas, drawMenuProgressCanvas, drawMenuPanelCanvas, drawMenuCloseCanvas, drawMenuRuleCanvas, type MenuTextKind } from '../assets/art/menuChrome';
-
-const RED_INK = '#8c2a22';
+import { UNLOCKS } from '../state/unlocks';
+import { pointsSpent } from '../state/PlayerProgressState';
+import { POINT_CAP, POINT_PERCENT, POINTS_PER_STAT, UPGRADABLE_STATS, UPGRADE_INFO } from '../state/PlayerUpgradeState';
+import { SFX } from '../audio/sfx';
+import { drawRangerPortrait } from '../assets/art/ranger/portrait';
+import {
+  menuTexture, menuTextStyle, menuButtonTextKind, menuLabelOffset, drawMenuProgressCanvas,
+  drawMenuPanelCanvas, drawMenuCloseCanvas, drawMenuRuleCanvas, drawMenuButtonCanvas,
+  type MenuTextKind, type MenuButtonState,
+} from '../assets/art/menuChrome';
 
 export class PlayerProfilePanel {
   private root: Phaser.GameObjects.Container;
-  private destroyed = false;
-  private onClose: () => void;
 
-  constructor(scene: LevelSelectScene, onClose: () => void) {
-    this.onClose = onClose;
-    const p = (v: number) => scene.p(v);
-    const fs = (v: number) => scene.fs(v);
-    const bs = scene.sf;
-    const W = scene.scale.width, H = scene.scale.height;
-
+  constructor(scene: LevelSelectScene, private onClose: () => void) {
     const progress = getRegistry(scene.game).get('playerProgress');
-    const rank = progress.level;
-    const inLvl = progress.xpInCurrentLevel;
-    const need = progress.xpToNextLevel;
-    const total = progress.totalXp;
-    const capped = rank >= SOFT_CAP_LEVEL;
-    const earned: UnlockDef[] = UNLOCKS.filter((u) => u.requiredLevel <= rank);
-    const upcoming: UnlockDef[] = UNLOCKS
-      .filter((u) => u.requiredLevel > rank)
-      .slice()
-      .sort((a, b) => a.requiredLevel - b.requiredLevel);
-
-    const inset = MENU_INSET;
-    const rowGap = 22, headerH = 16;
-    const sectionH = (rows: number) => headerH + Math.max(1, rows) * rowGap;
-    const ledgerH = 20 + sectionH(earned.length) + 4 + sectionH(upcoming.length) + 8;
-    const w = 320, ledgerTop = capped ? 178 : 166, h = ledgerTop + ledgerH + inset.b + 6;
-    const x = -w / 2, y = -h / 2;
-    const cx = (inset.l - inset.r) / 2;
+    const draft = { ...progress.points };
+    const available = () => progress.earnedPoints - pointsSpent(draft);
+    const sf = scene.sf, p = (v: number) => scene.p(v);
+    const w = 402, h = 504;
+    const x = (scene.scale.width - p(w)) / 2, y = (scene.scale.height - p(h)) / 2;
     const items: Phaser.GameObjects.GameObject[] = [];
-    const tex = (key: string, make: () => HTMLCanvasElement) => menuTexture(scene, key, make);
-    const text = (tx: number, ty: number, s: string, size: number, kind: MenuTextKind, opts: { origin?: [number, number]; color?: string; stroke?: string } = {}) => {
-      const style = menuTextStyle(kind, fs(size), bs);
-      if (opts.color) style.color = opts.color;
-      if (opts.stroke) { style.stroke = opts.stroke; style.strokeThickness = p(2); }
-      const t = scene.add.text(p(tx), p(ty), s, style).setOrigin(...(opts.origin ?? [0.5, 0.5]));
+    const text = (tx: number, ty: number, label: string, size: number, kind: MenuTextKind, origin = 0) => {
+      const t = scene.add.text(p(tx), p(ty), label, menuTextStyle(kind, scene.fs(size), sf)).setOrigin(origin, .5);
       items.push(t);
       return t;
     };
-    const image = (tx: number, ty: number, key: string, dw: number, dh: number) => {
-      const img = scene.add.image(p(tx), p(ty), key).setDisplaySize(p(dw), p(dh));
+    const texture = (key: string, draw: () => HTMLCanvasElement) => menuTexture(scene, key + '_' + sf, draw);
+    const image = (tx: number, ty: number, key: string, width: number, height: number) => {
+      const img = scene.add.image(p(tx), p(ty), key).setDisplaySize(p(width), p(height));
       items.push(img);
       return img;
     };
-
-    const backdrop = scene.add.rectangle(-W / 2, -H / 2, W, H, 0x000000, 0.55).setOrigin(0).setInteractive();
-    backdrop.on('pointerdown', () => this.close());
-    const blocker = scene.add.rectangle(0, 0, p(w + 6), p(h + 6), 0x000000, 0).setInteractive();
-    const shadow = scene.add.graphics();
-    shadow.fillStyle(0x000000, 0.45);
-    shadow.fillRoundedRect(p(x + 4), p(y + 6), p(w), p(h), p(7));
-    items.push(backdrop, blocker, shadow);
-    image(0, 0, tex(`menu_panel_neutral_${w}x${h}_${bs}`, () => drawMenuPanelCanvas(w, h, bs)), w, h);
-
-    text(cx, y + 30, 'Ranger', 24, 'title');
-
-    const closeX = x + w - inset.r - 8, closeY = y + inset.t + 10;
-    const closeIdle = tex(`menu_close_idle_${bs}`, () => drawMenuCloseCanvas(bs, false));
-    const closeHover = tex(`menu_close_hover_${bs}`, () => drawMenuCloseCanvas(bs, true));
-    const closeBtn = image(closeX, closeY, closeIdle, 24, 24);
-    const closeHit = scene.add.rectangle(p(closeX), p(closeY), p(32), p(32), 0x000000, 0).setInteractive({ useHandCursor: true });
-    closeHit.on('pointerover', () => closeBtn.setTexture(closeHover).setDisplaySize(p(24), p(24)));
-    closeHit.on('pointerout', () => closeBtn.setTexture(closeIdle).setDisplaySize(p(24), p(24)));
-    closeHit.on('pointerdown', () => this.close());
-    items.push(closeHit);
-
-    const mr = 27, my = y + 86;
-    const medalShadow = scene.add.graphics();
-    medalShadow.fillStyle(0x000000, 0.10);
-    medalShadow.fillCircle(p(cx + 2), p(my + 3), p(mr));
-    items.push(medalShadow);
-    image(cx, my, tex('profile_medallion', () => drawMenuRankCanvas(mr, bs)), mr * 2 + 4, mr * 2 + 4);
-    text(cx, my - 11, 'RANK', 8, 'muted', { color: '#5a3e14' });
-    text(cx, my + 5, String(rank), 26, 'title', { color: INK });
-
-    const bw = w - inset.l - inset.r - 24, bh = 8, by = y + 132 + bh / 2;
-    const pct = need > 0 ? Math.max(0, Math.min(1, inLvl / need)) : 1;
-    image(cx, by, tex(`profile_trough_${Math.round(pct * 100)}`, () => drawMenuProgressCanvas(bw, bh, bs, pct)), bw, bh);
-    text(cx, by - 12, `${inLvl} / ${need} XP`, 10, 'label');
-    text(cx, by + bh / 2 + 12, `${total.toLocaleString()} XP in all`, 9, 'muted');
-    if (capped) text(cx, by + bh / 2 + 23, 'Soft cap reached. Every rank beyond is bragging rights.', 7, 'muted');
-
-    const lx = x + inset.l + 8, lw = w - inset.l - inset.r - 16;
-    const ruleKey = (light: boolean) => tex(`menu_rule_${light ? 'l' : 'h'}_${lw}_${bs}`, () => drawMenuRuleCanvas(lw, bs, light));
-    let cursor = y + ledgerTop + 10;
-    const section = (label: string, rows: UnlockDef[], isEarned: boolean, empty: string) => {
-      text(lx, cursor, label, 10, 'value', { origin: [0, 0.5] });
-      image(lx + lw / 2, cursor + 9, ruleKey(false), lw, 4);
-      cursor += headerH;
-      if (rows.length === 0) {
-        text(lx + lw / 2, cursor + 2, empty, 10, 'muted');
-        cursor += rowGap;
-        return;
-      }
-      for (const def of rows) {
-        const iconKey = isEarned
-          ? tex(`profile_check`, () => drawMedalCheckCanvas('#8a6a1e', bs))
-          : tex(`profile_lock`, () => drawLockCanvas(RED_INK, bs));
-        image(lx + 7, cursor, iconKey, 14, 14);
-        text(lx + 20, cursor + 0.5, def.label, 11, 'label', { origin: [0, 0.5] });
-        text(lx + lw, cursor + 0.5, isEarned ? 'Unlocked' : `Rank ${def.requiredLevel}`, 9, isEarned ? 'value' : 'muted', { origin: [1, 0.5] });
-        image(lx + lw / 2, cursor + 11, ruleKey(true), lw, 4);
-        cursor += rowGap;
-      }
+    const rule = (cy: number) => image(207, cy, texture('profile_rule', () => drawMenuRuleCanvas(330, sf)), 330, 4);
+    const refreshers: (() => void)[] = [];
+    const refresh = () => refreshers.forEach(fn => fn());
+    const button = (cx: number, cy: number, width: number, label: string, click: () => void,
+      enabled: () => boolean, primary = false) => {
+      const tex = (state: MenuButtonState) => texture('profile_btn_' + state + width,
+        () => drawMenuButtonCanvas(width, 32, sf, state));
+      const bg = image(cx, cy, tex('idle'), width, 32);
+      const caption = text(cx, cy, label, width < 40 ? 18 : 12, 'onButton', .5);
+      const hit = scene.add.rectangle(p(cx), p(cy), p(width), p(32), 0, 0).setInteractive({ useHandCursor: true });
+      let hover = false;
+      const paint = () => {
+        const state: MenuButtonState = !enabled() ? 'disabled' :
+          primary ? (hover ? 'primaryHover' : 'primary') : (hover ? 'hover' : 'idle');
+        bg.setTexture(tex(state)).setDisplaySize(p(width), p(32));
+        caption.setX(p(cx + menuLabelOffset(state, width)))
+          .setStyle(menuTextStyle(menuButtonTextKind(state), scene.fs(width < 40 ? 18 : 12), sf));
+        hit.input!.cursor = enabled() ? 'pointer' : 'default';
+      };
+      hit.on('pointerover', () => { hover = true; paint(); });
+      hit.on('pointerout', () => { hover = false; paint(); });
+      hit.on('pointerdown', () => {
+        if (!enabled()) return;
+        SFX.play('click');
+        click();
+      });
+      items.push(hit);
+      refreshers.push(paint);
     };
-    section('UNLOCKED', earned, true, 'Nothing yet. Rank up to earn rewards.');
-    cursor += 4;
-    section('UPCOMING', upcoming, false, 'All current rewards collected.');
+    const backdrop = scene.add.rectangle(-x, -y, scene.scale.width, scene.scale.height, 0x000000, .55)
+      .setOrigin(0).setInteractive().on('pointerdown', () => this.close());
+    items.push(backdrop, scene.add.rectangle(0, 0, p(w), p(h), 0, 0).setOrigin(0).setInteractive());
+    image(w / 2, h / 2, texture('profile_book', () => drawMenuPanelCanvas(w, h, sf)), w, h);
+    const close = (hot: boolean) => texture('profile_close_' + hot, () => drawMenuCloseCanvas(sf, hot));
+    const cross = image(375, 28, close(false), 22, 22);
+    items.push(scene.add.rectangle(p(375), p(28), p(32), p(32), 0, 0).setInteractive({ useHandCursor: true })
+      .on('pointerover', () => cross.setTexture(close(true)))
+      .on('pointerout', () => cross.setTexture(close(false)))
+      .on('pointerdown', () => this.close()));
 
-    this.root = scene.add.container(W / 2, H / 2, items).setDepth(3000).setAlpha(0);
-    scene.tweens.add({ targets: this.root, alpha: 1, duration: 200 });
+    image(78, 64, texture('ranger_portrait', () => drawRangerPortrait(sf)), 78, 78);
+    text(129, 36, 'Ranger', 23, 'title');
+    text(341, 39, 'Rank ' + progress.level, 14, 'label', 1);
+    const ratio = progress.xpInCurrentLevel / progress.xpToNextLevel;
+    image(235, 56, texture('profile_track', () => drawMenuProgressCanvas(212, 8, sf, 0)), 212, 8);
+    const fill = image(129, 56, texture('profile_fill', () => drawMenuProgressCanvas(212, 8, sf, 1)), 212, 8);
+    fill.setOrigin(0, .5).setCrop(0, 0, fill.width * ratio, fill.height);
+    text(129, 72, progress.xpInCurrentLevel + ' / ' + progress.xpToNextLevel + ' XP', 11, 'value');
+    text(341, 72, progress.totalXp.toLocaleString() + ' total XP', 10, 'muted', 1);
+
+    text(129, 91, progress.earnedPoints === POINT_CAP
+      ? 'All ' + POINT_CAP + ' Ranger points earned' : 'Earn one point per rank through rank ' + POINT_CAP + '.', 10.5, 'muted');
+    rule(110);
+    text(42, 132, 'Permanent upgrades', 16, 'title');
+    const balance = text(372, 132, '', 12, 'value', 1);
+    refreshers.push(() => balance.setText(available() + (available() === 1 ? ' point' : ' points') + ' available'));
+    text(42, 153, '+' + POINT_PERCENT + '% per point in every mission. Reassign freely on the map.', 10.5, 'muted');
+    const pip = (n: number) => texture('profile_pip_' + n, () => drawMenuProgressCanvas(16, 7, sf, n));
+    UPGRADABLE_STATS.forEach((stat, i) => {
+      const cy = 185 + i * 40;
+      text(42, cy, UPGRADE_INFO[stat].label, 13, 'label');
+      const pips = Array.from({ length: POINTS_PER_STAT }, (_, j) => image(161 + 20 * j, cy, pip(0), 16, 7));
+      const bonus = text(282, cy, '', 13, 'value', 1);
+      refreshers.push(() => {
+        bonus.setText('+' + draft[stat] * POINT_PERCENT + '%');
+        pips.forEach((img, j) => img.setTexture(pip(Number(j < draft[stat]))));
+      });
+      button(313, cy, 32, '−', () => { draft[stat]--; refresh(); }, () => draft[stat] > 0);
+      button(356, cy, 32, '+', () => { draft[stat]++; refresh(); },
+        () => available() > 0 && draft[stat] < POINTS_PER_STAT, true);
+    });
+    rule(332);
+    text(42, 353, 'Tower unlocks', 15, 'title');
+    UNLOCKS.forEach((def, i) => {
+      const unlocked = progress.isUnlocked(def.id);
+      text(42, 376 + i * 21, def.label, 11, 'label');
+      text(372, 376 + i * 21, unlocked ? 'Unlocked' : 'Rank ' + def.requiredLevel, 11, unlocked ? 'value' : 'muted', 1);
+    });
+    rule(437);
+    button(110, 464, 136, 'Clear points', () => {
+      for (const stat of UPGRADABLE_STATS) draft[stat] = 0;
+      refresh();
+    }, () => pointsSpent(draft) > 0);
+    button(283, 464, 178, 'Apply points', () => {
+      if (progress.allocate(draft)) this.close();
+    }, () => UPGRADABLE_STATS.some(stat => draft[stat] !== progress.points[stat]), true);
+    refresh();
+    this.root = scene.add.container(x, y, items).setDepth(3000);
+    scene.tweens.add({ targets: this.root.setAlpha(0), alpha: 1, duration: 160 });
   }
 
   close() {
-    if (this.destroyed) return;
-    this.destroyed = true;
     this.root.destroy();
     this.onClose();
   }

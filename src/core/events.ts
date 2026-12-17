@@ -6,17 +6,8 @@ import type { TowerKind } from '../entities/Tower';
 import type { GameEndState } from './registry';
 import type { UnlockDef } from '../state/unlocks';
 
-/** Per-source breakdown of XP gained from one event (level clear,
- *  endless wave, coin conversion). Used by the summary UI to show
- *  where each chunk came from. */
 export type XpBreakdown = {
-  base: number;
-  noTowersLost: number;
-  coinsCollected: number;
-  coinsRemaining: number;
-  lessHits: number;
-  coinConversion: number;
-  endlessWaves: number;
+  rows: { label: string; value: number }[];
   total: number;
 };
 

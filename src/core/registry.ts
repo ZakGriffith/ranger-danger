@@ -11,14 +11,11 @@ import type { XpBreakdown } from './events';
  */
 export type GameEndState = {
   win: boolean;
-  name: string;
   kills: number;
   money: number;
   runStats?: RunStatsSnapshot;
-  /** Per-source XP breakdown awarded for this run. Drives the summary
-   *  block in the end panel. Absent for ends where no XP was granted
-   *  (campaign death). */
-  xpBreakdown?: XpBreakdown;
+  xpBreakdown: XpBreakdown;
+  missionProgress?: number;
   /** Set when this run's XP gain crossed at least one level boundary.
    *  Used by the summary UI to show the level-up pop / unlock callout. */
   levelUp?: { oldLevel: number; newLevel: number; unlocked: UnlockDef[] };

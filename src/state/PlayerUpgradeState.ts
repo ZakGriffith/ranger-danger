@@ -8,20 +8,25 @@ export const UPGRADE_INFO: Record<UpgradableStat, { label: string; percent: numb
   runSpeed: { label: 'Run Speed', percent: 10 },
 };
 
+export type RangerPoints = Record<UpgradableStat, number>;
+export const emptyPoints = (): RangerPoints => ({ atkSpeed: 0, atkPower: 0, atkRange: 0, runSpeed: 0 });
+export const POINT_PERCENT = 5;
+export const POINTS_PER_STAT = 4;
+export const POINT_CAP = POINTS_PER_STAT * UPGRADABLE_STATS.length;
+
 const COSTS = [20, 30, 40, 55] as const;
 export const MAX_UPGRADE_LEVEL = COSTS.length;
 
 export class PlayerUpgradeState {
-  private counts: Record<UpgradableStat, number> = {
-    atkSpeed: 0, atkPower: 0, atkRange: 0, runSpeed: 0,
-  };
+  private counts = emptyPoints();
+  private permanent: Readonly<RangerPoints> = emptyPoints();
 
   level(stat: UpgradableStat): number {
     return this.counts[stat];
   }
 
   bonusPercent(stat: UpgradableStat): number {
-    return UPGRADE_INFO[stat].percent * this.level(stat);
+    return this.permanent[stat] * POINT_PERCENT + UPGRADE_INFO[stat].percent * this.level(stat);
   }
 
   multiplier(stat: UpgradableStat): number {
@@ -40,7 +45,8 @@ export class PlayerUpgradeState {
     return true;
   }
 
-  reset(): void {
+  reset(permanent: Readonly<RangerPoints> = emptyPoints()): void {
+    this.permanent = permanent;
     for (const stat of UPGRADABLE_STATS) this.counts[stat] = 0;
   }
 }

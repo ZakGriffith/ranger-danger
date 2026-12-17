@@ -4,8 +4,9 @@ import { getEvents } from '../core/events';
 import { CFG } from '../config';
 import { Enemy } from '../entities/Enemy';
 import { SFX } from '../audio/sfx';
-import { hasMedal, loadMedals } from '../levels';
-import { awardXp, computeEndlessRunEndXp, computeWinXp } from '../state/xpAwards';
+import { saveMedal, loadMedals } from '../levels';
+import { awardXp, campaignXp, endlessWaveXp } from '../state/xpAwards';
+import type { GameEndState } from '../core/registry';
 import type { GameScene } from '../scenes/GameScene';
 
 /**
@@ -31,6 +32,9 @@ export class EndSystem {
         if (scene.bossState.endlessResetUntil === 0) {
           getEvents(scene.game.events).emit('boss-died');
           scene.bossState.startEndlessReset(scene.vTime, 8000);
+          const waveXp = endlessWaveXp(scene.waveState.wave);
+          scene.endlessWaveXpEarned += waveXp.total;
+          awardXp(scene, waveXp);
           // Per-boss-cleared difficulty ramp. Compounds forever, no
           // cap — paired with the per-cycle boss HP scaling already
           // baked into pickEndlessBosses(), this is what makes deep
@@ -120,7 +124,7 @@ export class EndSystem {
 
   lose(cause: 'combat' | 'quicksand' = 'combat') {
     const scene = this.scene;
-    if (!scene.endState.enterDying()) return;
+    if (scene.endState.gameOver || !scene.endState.enterDying()) return;
 
     scene.player.setVelocity(0, 0);
     (scene.player.body as Phaser.Physics.Arcade.Body).enable = false;
@@ -166,7 +170,7 @@ export class EndSystem {
     }
     scene.cameras.main.zoomTo(1.3 * scene.sf, 800);
 
-    if (cause === 'combat') setTimeout(() => {
+    if (cause === 'combat') scene.time.delayedCall(900, () => {
       if (!scene.scene.isActive()) return;
 
       const grave = scene.add.container(deathX, deathY + 4).setDepth(10);
@@ -186,72 +190,54 @@ export class EndSystem {
         duration: 400,
         ease: 'Back.Out'
       });
-    }, 900);
+    });
 
     SFX.fadeOutBgm(2500);
 
-    setTimeout(() => {
-      if (!scene.scene.isActive()) return;
-      scene.endState.enterGameOver();
+    scene.time.delayedCall(3500, () => {
+      if (!scene.endState.enterGameOver()) return;
       scene.physics.pause();
       SFX.play('gameOver');
-      // Stats — snapshot the cumulative wave + run duration. Mirrors
-      // bossesKilled from bossState for the death panel.
-      scene.runStats.wavesCleared = scene.waveState.wave;
-      scene.runStats.timeSurvived = scene.vTime;
-      scene.runStats.bossesKilled = scene.bossState.endlessBossesCleared;
-      // Endless mode awards end-of-run XP (performance bonuses + coin
-      // conversion). Campaign deaths grant no XP. Per-wave endless XP
-      // was already awarded live as the player cleared waves — fold
-      // its running total into the displayed breakdown so the summary
-      // reflects everything earned this run, not just the death bonus.
-      let xpBreakdown: import('../core/events').XpBreakdown | undefined;
-      let levelUpInfo: { oldLevel: number; newLevel: number; unlocked: import('../state/unlocks').UnlockDef[] } | undefined;
-      if (scene.difficulty === 'endless') {
-        const endBonus = computeEndlessRunEndXp(scene);
-        const r = awardXp(scene, endBonus);
-        xpBreakdown = {
-          ...endBonus,
-          endlessWaves: scene.endlessWaveXpEarned,
-          total: endBonus.total + scene.endlessWaveXpEarned,
-        };
-        if (r.leveled) levelUpInfo = { oldLevel: r.oldLevel, newLevel: r.newLevel, unlocked: r.unlocked };
-      }
-      const payload = {
-        win: false, name: 'Ranger',
-        kills: scene.player.kills, money: scene.player.money,
-        runStats: scene.difficulty === 'endless' ? scene.runStats : undefined,
-        xpBreakdown,
-        levelUp: levelUpInfo,
-      };
-      getRegistry(scene.game).set('gameEndState', payload);
-      getEvents(scene.game.events).emit('game-end', payload);
-    }, 3500);
+      this.finish(false);
+    });
   }
 
   win() {
     const scene = this.scene;
+    if (scene.endState.dying) return;
     if (!scene.endState.enterGameOver()) return;
     scene.physics.pause();
     SFX.fadeOutBgm(1500);
     SFX.play('victory');
-    // First clear has to be sampled BEFORE saveMedal runs (UIScene.showEnd
-    // calls it after this event fires), since the bigger base reward only
-    // applies on first-ever wins of this campaign level.
-    const isFirstClear = !hasMedal(loadMedals(), scene.levelId);
-    const xpBreakdown = computeWinXp(scene, isFirstClear);
-    const result = awardXp(scene, xpBreakdown);
-    const levelUp = result.leveled
-      ? { oldLevel: result.oldLevel, newLevel: result.newLevel, unlocked: result.unlocked }
-      : undefined;
-    const payload = {
-      win: true,
-      name: 'Ranger',
-      kills: scene.player.kills,
-      money: scene.player.money,
-      xpBreakdown,
-      levelUp,
+    this.finish(true);
+  }
+
+  private finish(win: boolean) {
+    const scene = this.scene;
+    const payload: GameEndState = {
+      win, kills: scene.player.kills, money: scene.player.money,
+      xpBreakdown: { rows: [], total: 0 },
     };
+    if (scene.difficulty === 'endless') {
+      scene.runStats.wavesCleared = scene.waveState.wave;
+      scene.runStats.timeSurvived = scene.vTime;
+      scene.runStats.bossesKilled = scene.bossState.endlessBossesCleared;
+      payload.runStats = scene.runStats;
+      // Endless XP was banked live. The recap must never award it again.
+      const total = scene.endlessWaveXpEarned;
+      if (total) payload.xpBreakdown = { rows: [{ label: 'Endless waves', value: total }], total };
+    } else {
+      const key = scene.levelId + '/' + scene.difficulty;
+      const best = getRegistry(scene.game).get('playerProgress').missionBest(key);
+      const { xp, progress } = campaignXp(scene, scene.difficulty, win, loadMedals(), best);
+      payload.xpBreakdown = xp;
+      payload.missionProgress = progress;
+      if (xp.total) {
+        const result = awardXp(scene, xp, { key, value: progress });
+        if (result.leveled) payload.levelUp = result;
+      }
+      if (win) saveMedal(scene.levelId, scene.difficulty);
+    }
     getRegistry(scene.game).set('gameEndState', payload);
     getEvents(scene.game.events).emit('game-end', payload);
   }

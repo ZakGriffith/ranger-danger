@@ -213,10 +213,6 @@ export class GameScene extends Phaser.Scene {
   /** Per-run stat counters — populated by callsites throughout the
    *  systems and rendered on the endless-mode death screen. */
   runStats = new RunStats();
-  /** Sum of XP awarded by per-wave endless XP this run. Tracked
-   *  separately from progress.totalXp so the end-of-run summary can
-   *  display the wave XP earned alongside the death-bonus breakdown.
-   *  Reset on init. */
   endlessWaveXpEarned = 0;
   levelId = 1;
   difficulty: Difficulty = 'easy';
@@ -301,7 +297,7 @@ export class GameScene extends Phaser.Scene {
     this.sellTimers = new Map();
     this.bossState.boss = null;
     this.bossState.bossSpawned = false;
-    this.playerUpgrades.reset();
+    this.playerUpgrades.reset(getRegistry(this.game).get('playerProgress').points);
     // (waveState.reset() above also cleared bossCountdownUntil.)
     // Clear any persisted boss state from the previous run/level.
     getRegistry(this.game).set('bossActive', false);

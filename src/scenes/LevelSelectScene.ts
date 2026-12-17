@@ -11,6 +11,7 @@ import {
   MEDAL_COLORS, BIOME_COLORS, loadMedals, totalMedals, isLevelUnlocked, MedalStore, STONEBRIDGE_ID
 } from '../levels';
 import { isTutorialNeeded, markTutorialDone } from './TutorialScene';
+import { drawRangerPortrait } from '../assets/art/ranger/portrait';
 import { PlayerProfilePanel } from '../ui/PlayerProfilePanel';
 import { menuTexture, menuTextStyle, menuLabelOffset, MENU_ACCENT, INK as MENU_INK, MENU_INSET, drawMenuPanelCanvas, drawMenuButtonCanvas, drawMenuCloseCanvas, drawMenuMedalCanvas, drawMenuRuleCanvas, type MenuButtonState } from '../assets/art/menuChrome';
 import {
@@ -96,7 +97,7 @@ export class LevelSelectScene extends Phaser.Scene {
     return { x: this.p(x), y: this.p(y) };
   }
 
-  create() {
+  create(data: { openProfile?: boolean } = {}) {
     // Resume the intro/menu theme. The HTMLAudioElement is started in
     // main.ts on the first PLAY click; here we just make sure it's
     // playing when returning from a level (where startMission paused it).
@@ -161,6 +162,7 @@ export class LevelSelectScene extends Phaser.Scene {
     this.selectedLevel = null;
     this.selectedDiff = null;
     this.panel = null;
+    this.playerProfile = null;
     this.tooltip = null;
 
     const W = nativeW;
@@ -197,9 +199,9 @@ export class LevelSelectScene extends Phaser.Scene {
     }).setOrigin(0.5).setDepth(2);
     this.drawTestUnlockToggle();
 
-    // Dev/testing hook: ?level=N[&diff=easy] skips the map and starts that
-    // level directly, so a level can be screenshotted or shared headlessly.
-    const direct = requestedDirectLevel();
+    if (data.openProfile) this.openPlayerProfile();
+    // A direct launch URL must not restart the mission when a results button returns to the map.
+    const direct = data.openProfile === undefined ? requestedDirectLevel() : null;
     if (direct) {
       this.selectedLevel = direct.level;
       this.selectedDiff = direct.diff;
@@ -329,15 +331,23 @@ export class LevelSelectScene extends Phaser.Scene {
     const lvl = progress.level;
     const inLvl = progress.xpInCurrentLevel;
     const need = progress.xpToNextLevel;
-    const tagW = 128, tagH = 36;
+    const tagW = 168, tagH = 36;
     const tagX = this.p(44 + 16), tagY = this.p(14);
     const tagIdle = menuTexture(this, `menu_btn_idle_${tagW}x${tagH}_${this.sf}`, () => drawMenuButtonCanvas(tagW, tagH, this.sf, 'idle'));
     const tagHover = menuTexture(this, `menu_btn_hover_${tagW}x${tagH}_${this.sf}`, () => drawMenuButtonCanvas(tagW, tagH, this.sf, 'hover'));
     const tag = this.add.image(tagX, tagY, tagIdle).setOrigin(0).setDisplaySize(this.p(tagW), this.p(tagH)).setDepth(2);
-    this.add.text(tagX + this.p(9), tagY + this.p(11), `Ranger  ·  Rank ${lvl}`, menuTextStyle('label', this.fs(10.5), this.sf)).setOrigin(0, 0.5).setDepth(2);
+    this.add.image(tagX + this.p(20), tagY + this.p(18),
+      menuTexture(this, 'ranger_portrait_' + this.sf, () => drawRangerPortrait(this.sf)))
+      .setDisplaySize(this.p(32), this.p(32)).setDepth(2);
+    this.pointBadge = this.add.text(tagX + this.p(159), tagY + this.p(10), '', {
+      ...menuTextStyle('label', this.fs(9), this.sf), color: '#4d3218', backgroundColor: '#edc978',
+      padding: { x: this.p(4), y: this.p(1) },
+    }).setOrigin(1, .5).setDepth(2);
+    this.refreshPointBadge();
+    this.add.text(tagX + this.p(40), tagY + this.p(11), `Ranger  ·  Rank ${lvl}`, menuTextStyle('label', this.fs(10.5), this.sf)).setOrigin(0, 0.5).setDepth(2);
     // XP bar inside the tag, ruled in ink
     const g = this.add.graphics().setDepth(2);
-    const barX = tagX + this.p(9), barY = tagY + this.p(20), barW = this.p(110), barH = this.p(6);
+    const barX = tagX + this.p(40), barY = tagY + this.p(20), barW = this.p(119), barH = this.p(6);
     g.fillStyle(0x2b1d12, 0.15);
     g.fillRect(barX, barY, barW, barH);
     const pct = Math.max(0, Math.min(1, inLvl / need));
@@ -356,10 +366,19 @@ export class LevelSelectScene extends Phaser.Scene {
     hit.on('pointerdown', () => this.openPlayerProfile());
   }
 
+  private pointBadge!: Phaser.GameObjects.Text;
+  private refreshPointBadge() {
+    const count = getRegistry(this.game).get('playerProgress').availablePoints;
+    this.pointBadge.setText('+' + count).setVisible(count > 0);
+  }
+
   private playerProfile: PlayerProfilePanel | null = null;
   private openPlayerProfile() {
     if (this.playerProfile) return;
-    this.playerProfile = new PlayerProfilePanel(this, () => { this.playerProfile = null; });
+    this.playerProfile = new PlayerProfilePanel(this, () => {
+      this.playerProfile = null;
+      this.refreshPointBadge();
+    });
   }
 
   // ---- LEVEL NODES ----

@@ -2,9 +2,10 @@ import Phaser from 'phaser';
 import { getRegistry } from '../core/registry';
 import { getEvents } from '../core/events';
 import { CFG } from '../config';
-import { saveMedal, LEVELS, isWaveOnlyLevel } from '../levels';
+import { DIFFICULTY_LABELS, LEVELS, isWaveOnlyLevel } from '../levels';
 import { SFX } from '../audio/sfx';
 import { VirtualJoystick } from '../ui/VirtualJoystick';
+import { drawRewardTally, tallyHeight } from '../ui/RewardTally';
 import { UpgradePanel } from '../ui/UpgradePanel';
 import { CharacterXpTooltip } from '../ui/CharacterXpTooltip';
 import { loadEndlessBest, saveEndlessBest, RunStatsSnapshot } from '../state/RunStats';
@@ -13,7 +14,7 @@ import type { Tower } from '../entities/Tower';
 import type { GameScene } from './GameScene';
 import type { GameEndState } from '../core/registry';
 import type { Biome, Difficulty } from '../levels';
-import type { BossHpPayload, BossSpawnPayload, HudState, LevelUpPayload, XpBreakdown } from '../core/events';
+import type { BossHpPayload, BossSpawnPayload, HudState, LevelUpPayload } from '../core/events';
 import { EQUIPMENT, EQUIPMENT_INT, HUD_FONT, drawEquipmentPaneCanvas, drawEquipmentKeyCanvas, drawWaveMarkerCanvas, drawGoldCoinCanvas, drawHotbarIconCanvas, type HotbarIcon } from '../assets/art/equipmentChrome';
 import { menuTexture, menuTextStyle, menuLabelOffset, menuButtonTextKind, drawMenuPanelCanvas, drawMenuButtonCanvas, drawMenuRuleCanvas, type MenuMood, type MenuTextKind, type MenuButtonState } from '../assets/art/menuChrome';
 
@@ -1385,106 +1386,52 @@ export class UIScene extends Phaser.Scene {
     );
   }
 
+  private returnToMap(openProfile: boolean) {
+    this.scene.stop('Game');
+    this.scene.stop('UI');
+    this.scene.start('LevelSelect', { openProfile });
+  }
+
+  private resultButtons(cx: number, y: number) {
+    const points = getRegistry(this.game).get('playerProgress').availablePoints;
+    return [
+      ...this.menuBtn(cx - this.p(82), y, this.p(150), this.p(36), 'Return to map',
+        () => this.returnToMap(false), { primary: !points }),
+      ...this.menuBtn(cx + this.p(82), y, this.p(150), this.p(36), points ? 'Spend points' : 'Ranger card',
+        () => this.returnToMap(true), { primary: !!points }),
+    ];
+  }
+
+  private placeResults(items: Phaser.GameObjects.GameObject[], bg: Phaser.GameObjects.Rectangle, w: number, h: number) {
+    const { width, height } = this.scale;
+    const scale = Math.min(1, width / (w + this.p(10)), height / (h + this.p(10)));
+    const x = width * (1 - scale) / 2, y = height * (1 - scale) / 2;
+    bg.setPosition(-x / scale, -y / scale).setDisplaySize(width / scale, height / scale);
+    this.endPanel = this.add.container(x, y, items).setScale(scale).setDepth(1000);
+  }
+
   showEnd(s: GameEndState) {
     if (this.endPanel) return;
-    if (s.win) saveMedal(this.levelId, this.difficulty);
     if (s.runStats && this.difficulty === 'endless') {
       this.showEndlessEnd(s, s.runStats);
       return;
     }
     const W = this.scale.width, H = this.scale.height;
     const mood: MenuMood = s.win ? 'win' : 'lose';
-    const bg = this.add.rectangle(0, 0, W, H, 0x000000, 0.7).setOrigin(0);
-
-    // The XP block only appears when the run granted XP; campaign defeats
-    // grant none, so the panel stays compact then.
-    const hasXp = !!s.xpBreakdown && s.xpBreakdown.total > 0;
-    const xpRowCount = hasXp ? this.countXpRows(s.xpBreakdown!) : 0;
-    const xpBlockH = hasXp ? this.p(72) + xpRowCount * this.p(15) + (s.levelUp ? this.p(40) : 0) : 0;
-
-    const boxW = this.p(380);
-    const boxH = this.p(200) + xpBlockH;
-    const boxX = W / 2 - boxW / 2, boxY = H / 2 - boxH / 2;
+    const bg = this.add.rectangle(0, 0, W, H, 0x000000, 0.68).setOrigin(0).setInteractive();
+    const boxW = this.p(394), boxH = this.p(168 + tallyHeight(s));
+    const boxX = (W - boxW) / 2, boxY = (H - boxH) / 2, cx = W / 2 + this.p(6);
     const items: Phaser.GameObjects.GameObject[] = [bg, ...this.menuPanel(boxX, boxY, boxW, boxH, mood)];
-    items.push(this.menuText(W / 2, boxY + this.p(44), s.win ? 'VICTORY' : 'DEFEAT', 'title', 30, mood).setOrigin(0.5));
-    items.push(this.menuText(boxX + this.p(60), boxY + this.p(84), s.name, 'label', 13).setOrigin(0, 0.5));
-    items.push(this.menuText(W / 2, boxY + this.p(84), `Kills: ${s.kills}`, 'label', 13).setOrigin(0.5));
-    items.push(this.menuText(boxX + boxW - this.p(60), boxY + this.p(84), `$ ${s.money}`, 'value', 13).setOrigin(1, 0.5));
-
-    if (hasXp) items.push(...this.drawXpSummary(s, boxX, boxW, boxY + this.p(110)));
-
-    const btnW = this.p(170), btnH = this.p(38);
-    items.push(...this.menuBtn(W / 2, boxY + boxH - this.p(38), btnW, btnH, 'RETURN TO MAP', () => {
-      this.scene.stop('Game');
-      this.scene.stop('UI');
-      this.scene.start('LevelSelect');
-    }, { primary: s.win }));
-    this.endPanel = this.add.container(0, 0, items).setDepth(1000);
-  }
-
-  /** Count nonzero rows in an XP breakdown so the panel can size itself. */
-  private countXpRows(b: XpBreakdown): number {
-    let n = 0;
-    if (b.base > 0) n++;
-    if (b.endlessWaves > 0) n++;
-    if (b.noTowersLost > 0) n++;
-    if (b.coinsCollected > 0) n++;
-    if (b.coinsRemaining > 0) n++;
-    if (b.lessHits > 0) n++;
-    if (b.coinConversion > 0) n++;
-    return Math.max(1, n);
-  }
-
-  /** Draw the XP summary block (header, breakdown rows, total, optional
-   *  level-up + unlocked callout). Returns the GameObjects so callers can
-   *  add them to the panel container. */
-  private drawXpSummary(s: GameEndState, boxX: number, boxW: number, topY: number): Phaser.GameObjects.GameObject[] {
-    const b = s.xpBreakdown!;
-    const items: Phaser.GameObjects.GameObject[] = [];
-    const cx = boxX + boxW / 2;
-    items.push(this.menuText(cx, topY, 'XP THIS RUN', 'muted', 10).setOrigin(0.5));
-
-    const labelCol: { label: string; value: number }[] = [];
-    if (b.base > 0)          labelCol.push({ label: 'Level cleared',      value: b.base });
-    if (b.endlessWaves > 0)  labelCol.push({ label: 'Endless waves',      value: b.endlessWaves });
-    if (b.noTowersLost > 0)  labelCol.push({ label: 'No towers lost',     value: b.noTowersLost });
-    if (b.coinsCollected > 0) labelCol.push({ label: 'Coins collected',   value: b.coinsCollected });
-    if (b.coinsRemaining > 0) labelCol.push({ label: 'Coins remaining',   value: b.coinsRemaining });
-    if (b.lessHits > 0)      labelCol.push({ label: 'Less hits taken',    value: b.lessHits });
-    if (b.coinConversion > 0) labelCol.push({ label: 'Leftover coins',    value: b.coinConversion });
-
-    const leftX = boxX + this.p(44);
-    const rightX = boxX + boxW - this.p(44);
-    const ruleW = boxW - this.p(80);
-    items.push(this.menuRule(cx, topY + this.p(13), ruleW));
-    const rowYStart = topY + this.p(28);
-    const rowH = this.p(15);
-    labelCol.forEach((row, i) => {
-      const y = rowYStart + i * rowH;
-      items.push(this.menuText(leftX, y, row.label, 'muted', 11).setOrigin(0, 0.5));
-      items.push(this.menuText(rightX, y, `+${row.value}`, 'value', 11).setOrigin(1, 0.5));
-    });
-    items.push(this.menuRule(cx, rowYStart + labelCol.length * rowH - this.p(2), ruleW));
-
-    const totalY = rowYStart + labelCol.length * rowH + this.p(10);
-    items.push(this.menuText(leftX, totalY, 'TOTAL', 'label', 12).setOrigin(0, 0.5));
-    items.push(this.menuText(rightX, totalY, `+${b.total} XP`, 'value', 12).setOrigin(1, 0.5));
-
-    if (s.levelUp) {
-      const lu = s.levelUp;
-      const noticeY = totalY + this.p(24);
-      const txt = lu.unlocked.length > 0
-        ? `LEVEL UP!  LVL ${lu.oldLevel} → ${lu.newLevel}  ·  ${lu.unlocked.map((u) => u.label).join(', ')}`
-        : `LEVEL UP!  LVL ${lu.oldLevel} → ${lu.newLevel}`;
-      const popText = this.menuText(cx, noticeY, txt, 'value', 11, 'neutral', {
-        wordWrap: { width: boxW - this.p(88), useAdvancedWrap: true },
-        align: 'center', lineSpacing: this.p(3),
-      }).setOrigin(0.5).setScale(0.6).setAlpha(0);
-      this.tweens.add({ targets: popText, scale: 1, alpha: 1, duration: 320, ease: 'Back.Out', delay: 250 });
-      items.push(popText);
-    }
-
-    return items;
+    const mission = LEVELS.find(level => level.id === this.levelId)!;
+    const subtitle = mission.name + '  ·  ' + DIFFICULTY_LABELS[this.difficulty];
+    items.push(this.menuText(cx, boxY + this.p(29), subtitle, 'muted', 12).setOrigin(.5));
+    items.push(this.menuText(cx, boxY + this.p(58), s.win ? 'Victory' : 'Defeat', 'title', 32, mood).setOrigin(.5));
+    const stats = [s.kills + ' kills', s.money + ' coins'];
+    if (!s.win) stats.unshift(s.missionProgress + '% complete');
+    items.push(this.menuText(cx, boxY + this.p(87), stats.join('    ·    '), 'muted', 11).setOrigin(.5));
+    items.push(...drawRewardTally(this, s, cx, boxY + this.p(104), this.p(316)));
+    items.push(...this.resultButtons(cx, boxY + boxH - this.p(42)));
+    this.placeResults(items, bg, boxW, boxH);
   }
 
   /** Endless-mode death screen — shows the full RunStats breakdown plus
@@ -1510,13 +1457,10 @@ export class UIScene extends Phaser.Scene {
       timeSurvived: runStats.timeSurvived,
     };
     const newRecords = saveEndlessBest(this.levelId, stats);
-    const bg = this.add.rectangle(0, 0, W, H, 0x000000, 0.78).setOrigin(0);
+    const bg = this.add.rectangle(0, 0, W, H, 0x000000, 0.78).setOrigin(0).setInteractive();
 
-    const hasXp = !!s.xpBreakdown && s.xpBreakdown.total > 0;
-    const xpRowCount = hasXp ? this.countXpRows(s.xpBreakdown!) : 0;
-    const xpBlockH = hasXp ? this.p(72) + xpRowCount * this.p(15) + (s.levelUp ? this.p(40) : 0) : 0;
-
-    const boxW = this.p(440), boxH = this.p(420) + xpBlockH;
+    const xpBlockH = this.p(tallyHeight(s));
+    const boxW = this.p(440), boxH = this.p(410) + xpBlockH;
     const boxX = W / 2 - boxW / 2, boxY = H / 2 - boxH / 2;
     const items: Phaser.GameObjects.GameObject[] = [bg, ...this.menuPanel(boxX, boxY, boxW, boxH, 'lose')];
     items.push(this.menuText(W / 2, boxY + this.p(32), 'RUN ENDED', 'title', 24, 'lose').setOrigin(0.5));
@@ -1551,20 +1495,15 @@ export class UIScene extends Phaser.Scene {
       items.push(this.menuText(rightX, y, `${isRecord ? '★ ' : ''}${r.value}`, isRecord ? 'value' : 'label', 12).setOrigin(1, 0.5));
     });
 
-    if (hasXp) items.push(...this.drawXpSummary(s, boxX, boxW, boxY + this.p(72) + rows.length * this.p(18) + this.p(10)));
+    items.push(...drawRewardTally(this, s, W / 2, boxY + this.p(72 + rows.length * 18), boxW - this.p(88)));
 
     const recordCount = Array.from(newRecords).length;
     if (recordCount > 0) {
       items.push(this.menuText(W / 2, boxY + boxH - this.p(75), `★  ${recordCount} new personal best${recordCount === 1 ? '' : 's'}`, 'value', 12).setOrigin(0.5));
     }
 
-    items.push(...this.menuBtn(W / 2, boxY + boxH - this.p(35), this.p(180), this.p(40), 'RETURN TO MAP', () => {
-      this.scene.stop('Game');
-      this.scene.stop('UI');
-      this.scene.start('LevelSelect');
-    }, { primary: true }));
-
-    this.endPanel = this.add.container(0, 0, items).setDepth(1000);
+    items.push(...this.resultButtons(W / 2, boxY + boxH - this.p(38)));
+    this.placeResults(items, bg, boxW, boxH);
   }
 
   shutdown() {
