@@ -197,9 +197,6 @@ export class GameScene extends Phaser.Scene {
   /** Per-level player upgrade counts. Reset in init(). Bonuses never
    *  carry across levels — purchases only affect the active run. */
   playerUpgrades = new PlayerUpgradeState();
-  /** Captured after difficulty-driven HP overrides in create() so max-HP
-   *  upgrades scale from the level's true base (e.g. 1 in oneHP mode). */
-  playerBaseMaxHp = CFG.player.hp;
   warlockBolts!: Phaser.Physics.Arcade.Group;
   queenOrbs!: Phaser.Physics.Arcade.Group;
   dragonFireballs!: Phaser.Physics.Arcade.Group;
@@ -554,7 +551,6 @@ export class GameScene extends Phaser.Scene {
       this.player.hp = 1;
       this.player.maxHp = 1;
     }
-    this.playerBaseMaxHp = this.player.maxHp;
 
     // Generate all initial ground chunks before the game starts (no time limit)
     if (this.northFalls) {

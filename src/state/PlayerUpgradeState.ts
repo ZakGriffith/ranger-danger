@@ -1,48 +1,46 @@
-/**
- * In-level player upgrade state. Counts per stat reset on every
- * GameScene.init() — bonuses never carry across levels or replays.
- *
- * Stat scaling is additive: each purchase adds 20% of the base stat
- * value. Cost scaling is multiplicative: each purchase makes the next
- * one 1.5× more expensive, so the curve self-limits via affordability.
- */
+export const UPGRADABLE_STATS = ['atkSpeed', 'atkPower', 'atkRange', 'runSpeed'] as const;
+export type UpgradableStat = typeof UPGRADABLE_STATS[number];
 
-export type UpgradableStat = 'atkSpeed' | 'atkPower' | 'atkRange' | 'runSpeed' | 'maxHp';
-
-export const UPGRADABLE_STATS: readonly UpgradableStat[] = [
-  'atkSpeed', 'atkPower', 'atkRange', 'runSpeed', 'maxHp',
-];
-
-export const STAT_LABEL: Record<UpgradableStat, string> = {
-  atkSpeed: 'Attack Speed',
-  atkPower: 'Attack Power',
-  atkRange: 'Attack Range',
-  runSpeed: 'Run Speed',
-  maxHp:    'Max HP',
+export const UPGRADE_INFO: Record<UpgradableStat, { label: string; percent: number }> = {
+  atkSpeed: { label: 'Attack Speed', percent: 15 },
+  atkPower: { label: 'Attack Power', percent: 20 },
+  atkRange: { label: 'Attack Range', percent: 10 },
+  runSpeed: { label: 'Run Speed', percent: 10 },
 };
 
-const STAT_INC = 0.20;
-const COST_INC = 1.3;
-const BASE_COST = 50;
+const COSTS = [20, 30, 40, 55] as const;
+export const MAX_UPGRADE_LEVEL = COSTS.length;
 
 export class PlayerUpgradeState {
-  counts: Record<UpgradableStat, number> = {
-    atkSpeed: 0, atkPower: 0, atkRange: 0, runSpeed: 0, maxHp: 0,
+  private counts: Record<UpgradableStat, number> = {
+    atkSpeed: 0, atkPower: 0, atkRange: 0, runSpeed: 0,
   };
 
+  level(stat: UpgradableStat): number {
+    return this.counts[stat];
+  }
+
+  bonusPercent(stat: UpgradableStat): number {
+    return UPGRADE_INFO[stat].percent * this.level(stat);
+  }
+
   multiplier(stat: UpgradableStat): number {
-    return 1 + STAT_INC * this.counts[stat];
+    return 1 + this.bonusPercent(stat) / 100;
   }
 
-  cost(stat: UpgradableStat): number {
-    return Math.round(BASE_COST * Math.pow(COST_INC, this.counts[stat]));
+  cost(stat: UpgradableStat): number | undefined {
+    return COSTS[this.level(stat)];
   }
 
-  buy(stat: UpgradableStat): void {
+  tryBuy(stat: UpgradableStat, player: { money: number }): boolean {
+    const cost = this.cost(stat);
+    if (cost === undefined || player.money < cost) return false;
+    player.money -= cost;
     this.counts[stat]++;
+    return true;
   }
 
   reset(): void {
-    for (const s of UPGRADABLE_STATS) this.counts[s] = 0;
+    for (const stat of UPGRADABLE_STATS) this.counts[stat] = 0;
   }
 }
