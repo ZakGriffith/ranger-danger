@@ -1,3 +1,4 @@
+import { groundSurface, type GroundContext } from '../groundSurface';
 import { desertHash as hash, desertNoise as noise } from '../desertNoise';
 import { FISSURES_PALETTE as palette } from './palette';
 import { drawFissuresBone } from './paint';
@@ -12,7 +13,7 @@ function tone(x: number, y: number) {
 function node(x: number, y: number): Point {
   return [x * CELL + (hash(x, y, 41) - .5) * CELL * .55, y * CELL + (hash(x, y, 43) - .5) * CELL * .55];
 }
-function fracture(ctx: CanvasRenderingContext2D, points: Point[], width: number) {
+function fracture(ctx: GroundContext, points: Point[], width: number) {
   const trace = () => { ctx.beginPath(); ctx.moveTo(...points[0]); for (const p of points.slice(1)) ctx.lineTo(...p); };
   ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'bevel';
   trace(); ctx.strokeStyle = palette.crack; ctx.lineWidth = width + 4; ctx.globalAlpha = .12; ctx.stroke();
@@ -21,7 +22,7 @@ function fracture(ctx: CanvasRenderingContext2D, points: Point[], width: number)
   ctx.translate(0, width * .45); trace(); ctx.strokeStyle = '#746b5d'; ctx.lineWidth = Math.max(.6, width * .28); ctx.globalAlpha = .6; ctx.stroke();
   ctx.restore();
 }
-function fissures(ctx: CanvasRenderingContext2D, x0: number, y0: number, width: number, height: number) {
+function fissures(ctx: GroundContext, x0: number, y0: number, width: number, height: number) {
   for (let y = Math.floor(y0 / CELL) - 2; y <= Math.ceil((y0 + height) / CELL) + 2; y++) {
     for (let x = Math.floor(x0 / CELL) - 2; x <= Math.ceil((x0 + width) / CELL) + 2; x++) {
       const a = node(x, y);
@@ -53,9 +54,9 @@ function fissures(ctx: CanvasRenderingContext2D, x0: number, y0: number, width: 
   }
 }
 
-export function createFissuresGroundCanvas(x0: number, y0: number, width: number, height = width): HTMLCanvasElement {
+export function createFissuresGroundCanvas(x0: number, y0: number, width: number, height = width) {
   const pad = 8, w = width + pad * 2, h = height + pad * 2, left = x0 - pad, top = y0 - pad;
-  const work = document.createElement('canvas'); work.width = w * RESOLUTION; work.height = h * RESOLUTION;
+  const work = groundSurface(w * RESOLUTION, h * RESOLUTION);
   const ctx = work.getContext('2d')!, pixels = ctx.createImageData(work.width, work.height);
   const gx = Math.floor(left / 8), gy = Math.floor(top / 8), cols = Math.ceil(w / 8) + 3, rows = Math.ceil(h / 8) + 3;
   const tones = new Float32Array(cols * rows);
@@ -74,7 +75,7 @@ export function createFissuresGroundCanvas(x0: number, y0: number, width: number
   }
   ctx.putImageData(pixels, 0, 0); ctx.scale(RESOLUTION, RESOLUTION); ctx.translate(-left, -top);
   fissures(ctx, left, top, w, h);
-  const result = document.createElement('canvas'); result.width = width * RESOLUTION; result.height = height * RESOLUTION;
+  const result = groundSurface(width * RESOLUTION, height * RESOLUTION);
   result.getContext('2d')!.drawImage(work, pad * RESOLUTION, pad * RESOLUTION, result.width, result.height, 0, 0, result.width, result.height);
   return result;
 }

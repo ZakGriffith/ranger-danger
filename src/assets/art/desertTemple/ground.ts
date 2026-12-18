@@ -1,10 +1,11 @@
+import { groundSurface } from '../groundSurface';
 import { desertHash as hash, desertNoise as noise } from '../desertNoise';
 import { CFG } from '../../../config';
 import { templeMosaicTile, templeRoom } from './layout';
 
-export function createTempleGroundCanvas(x0: number, y0: number, width: number, height = width): HTMLCanvasElement {
+export function createTempleGroundCanvas(x0: number, y0: number, width: number, height = width) {
   const pad = 12, left = x0 - pad, top = y0 - pad, w = width + pad * 2, h = height + pad * 2;
-  const canvas = document.createElement('canvas'); canvas.width = w * 2; canvas.height = h * 2;
+  const canvas = groundSurface(w * 2, h * 2);
   const ctx = canvas.getContext('2d')!; ctx.scale(2, 2); ctx.translate(-left, -top);
   ctx.fillStyle = '#aca083'; ctx.fillRect(left, top, w, h);
   const sx = 80, sy = 64;
@@ -70,7 +71,7 @@ export function createTempleGroundCanvas(x0: number, y0: number, width: number, 
       ctx.restore();
     }
   }
-  const result = document.createElement('canvas'); result.width = width * 2; result.height = height * 2;
+  const result = groundSurface(width * 2, height * 2);
   result.getContext('2d')!.drawImage(canvas, pad * 2, pad * 2, result.width, result.height, 0, 0, result.width, result.height);
   return result;
 }

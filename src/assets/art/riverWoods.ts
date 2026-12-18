@@ -1,3 +1,4 @@
+import { groundSurface } from './groundSurface';
 // Riverside woods for the River biome: the dense trees that fill every
 // woods tile of the seeded network (riverGeometry.ts), drawn at HD density
 // as one overlay texture per ground chunk. The look ("Alder & Pine", picked
@@ -106,14 +107,13 @@ function drawAlder(r: TreeRaster, cx: number, cy: number, h: number, seed: numbe
   b.outline();
 }
 
-type Variant = { canvas: HTMLCanvasElement; h: number; shadowR: number };
+type Variant = { canvas: HTMLCanvasElement | OffscreenCanvas; h: number; shadowR: number };
 const ALDER_VARIANTS = 20, PINE_VARIANTS = 14;
 let alders: Variant[] | null = null;
 let pines: Variant[] | null = null;
 
-function toCanvas(r: TreeRaster): HTMLCanvasElement {
-  const canvas = document.createElement('canvas');
-  canvas.width = r.w; canvas.height = r.h;
+function toCanvas(r: TreeRaster) {
+  const canvas = groundSurface(r.w, r.h);
   const ctx = canvas.getContext('2d')!;
   const img = ctx.createImageData(r.w, r.h);
   img.data.set(r.data);
@@ -145,7 +145,7 @@ function variants(): { alders: Variant[]; pines: Variant[] } {
  * transparent canvas of (chunkTiles·64)² HD px, or null when no tree touches
  * the chunk. Deterministic in the chunk coordinates and the network's seed.
  */
-export function drawRiverWoodsChunk(net: RiverNet, cx: number, cy: number, chunkTiles: number): HTMLCanvasElement | null {
+export function drawRiverWoodsChunk(net: RiverNet, cx: number, cy: number, chunkTiles: number) {
   const size = chunkTiles * T, X0 = cx * size, Y0 = cy * size;
   const v = variants();
   type Def = { cx: number; cy: number; v: Variant };
@@ -172,12 +172,10 @@ export function drawRiverWoodsChunk(net: RiverNet, cx: number, cy: number, chunk
   if (trees.length === 0) return null;
   trees.sort((a, b) => a.cy - b.cy);
 
-  const canvas = document.createElement('canvas');
-  canvas.width = size; canvas.height = size;
+  const canvas = groundSurface(size, size);
   const ctx = canvas.getContext('2d')!;
   // one merged ground shadow: the union of every tree's ellipse, painted once
-  const shadow = document.createElement('canvas');
-  shadow.width = size; shadow.height = size;
+  const shadow = groundSurface(size, size);
   const sctx = shadow.getContext('2d')!;
   sctx.fillStyle = `rgb(${OUTLINE[0]},${OUTLINE[1]},${OUTLINE[2]})`;
   sctx.beginPath();

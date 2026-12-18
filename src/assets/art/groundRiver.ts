@@ -1,3 +1,4 @@
+import { groundSurface } from './groundSurface';
 // River ground, drawn at HD density: 64 texture px per 32-px world tile,
 // displayed at half size by ChunkSystem so world geometry is unchanged.
 //
@@ -454,7 +455,7 @@ function fieldFor(net: RiverNet, x0: number, y0: number, size: number): Field {
  * is 0 off the water, under a bridge deck and at the banks, where it fades in
  * over 6 px. Null when the chunk has no water.
  */
-export function drawRiverFlowChunk(net: RiverNet, cx: number, cy: number, chunkTiles: number): HTMLCanvasElement | null {
+export function drawRiverFlowChunk(net: RiverNet, cx: number, cy: number, chunkTiles: number) {
   const size = chunkTiles * RIVER_TILE_PX, x0 = cx * size, y0 = cy * size;
   const field = fieldFor(net, x0, y0, size);
   const out = size / 2;
@@ -479,8 +480,7 @@ export function drawRiverFlowChunk(net: RiverNet, cx: number, cy: number, chunkT
     }
   }
   if (!any) return null;
-  const canvas = document.createElement('canvas');
-  canvas.width = out; canvas.height = out;
+  const canvas = groundSurface(out, out);
   canvas.getContext('2d')!.putImageData(new ImageData(buf, out, out), 0, 0);
   return canvas;
 }
@@ -504,7 +504,7 @@ function paintShoreStones(put: Put, field: Field, shoreW: Grid, x0: number, y0: 
   });
 }
 
-export function drawRiverRockSurfaces(net: StonebridgeRiverNet, x0: number, y0: number, size: number): HTMLCanvasElement | null {
+export function drawRiverRockSurfaces(net: StonebridgeRiverNet, x0: number, y0: number, size: number) {
   const field = fieldFor(net, x0, y0, size);
   let pixels: ImageData | undefined;
   const put: Put = (x, y, color, alpha = 1) => {
@@ -522,9 +522,7 @@ export function drawRiverRockSurfaces(net: StonebridgeRiverNet, x0: number, y0: 
   paintShoreStones(put, field, shoreWidths(x0, y0, size, size), x0, y0, size, size);
   for (const site of rockSites(field, x0, y0, size, size)) paintRiverRockBody(put, site);
   if (!pixels) return null;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
+  const canvas = groundSurface(size, size);
   canvas.getContext('2d')!.putImageData(pixels, 0, 0);
   return canvas;
 }

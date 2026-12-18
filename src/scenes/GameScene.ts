@@ -548,28 +548,8 @@ export class GameScene extends Phaser.Scene {
       this.player.maxHp = 1;
     }
 
-    // Generate all initial ground chunks before the game starts (no time limit)
-    if (this.northFalls) {
-      this.northFalls.create();
-    } else {
-      this.chunkSystem.generateChunksAround(0, 0);
-      this.chunkSystem.processChunkQueue(0);
-      this.chunkSystem.placeStonebridgeFeatures();
-    }
-
-    // Place trees in the initial chunks around spawn
-    if (this.biome === 'forest' || this.biome === 'infected') {
-      this.generatedChunks.forEach(key => {
-        const [cx, cy] = key.split(',').map(Number);
-        this.chunkSystem.placeTreesInChunk(cx, cy);
-      });
-    }
-    if (this.biome === 'desert') {
-      this.generatedChunks.forEach(key => {
-        const [cx, cy] = key.split(',').map(Number);
-        this.chunkSystem.placeDesertTerrainInChunk(cx, cy);
-      });
-    }
+    if (this.northFalls) this.northFalls.create();
+    else this.chunkSystem.prepareSpawn();
 
     // collisions — player uses tilemap layer for walls (no seams) + wallGroup for tree blockers
     this.physics.add.collider(this.player, this.wallLayer);
@@ -991,12 +971,11 @@ export class GameScene extends Phaser.Scene {
     // Ghost follow pointer (runs even while build-paused)
     this.build.updateGhost();
 
-    // Generate ground chunks around player as they move (4ms budget per frame)
     if (this.northFalls) {
       this.northFalls.updateView(this.vTime);
     } else {
       this.chunkSystem.generateChunksAround(this.player.x, this.player.y);
-      this.chunkSystem.processChunkQueue(4);
+      this.chunkSystem.processChunkQueue();
       if (this.biome === 'river') this.chunkSystem.updateRiverFlow(delta);
     }
     if (this.biome === 'desert' && this.levelId === 6) this.fissures.update(delta);

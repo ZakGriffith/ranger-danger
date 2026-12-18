@@ -1,3 +1,6 @@
+import { registerGroundLayer } from '../assets/art/terrain';
+import type { GroundLayers } from '../assets/art/ground.worker';
+import { GroundStream, chunkCenter, releaseLayers } from './GroundStream';
 import { forestLandmarkTile } from '../terrain/forestLandmarks';
 import { STONEBRIDGE_RANGER_BOUNDARIES, StonebridgeRiverNet } from '../terrain/stonebridge';
 import { DEEPWOOD_RUINS_ID } from '../levels';
@@ -27,6 +30,16 @@ type ChunkImage = Phaser.GameObjects.Image & {
   _rocks?: Phaser.GameObjects.Image;
 };
 
+function createGroundWorker(): Worker | undefined {
+  if (typeof Worker === 'undefined' || typeof OffscreenCanvas === 'undefined') return;
+  try {
+    return new Worker(new URL('../assets/art/ground.worker.ts', import.meta.url), { type: 'module' });
+  } catch {
+    // Some desktop wrappers disallow workers for local files.
+    return undefined;
+  }
+}
+
 /**
  * Streamed ground-chunk generation, plus the per-biome decoration passes
  * (river, trees, spikes) that piggyback on the chunk pipeline. Also owns the
@@ -34,6 +47,8 @@ type ChunkImage = Phaser.GameObjects.Image & {
  * because trees are a chunk-spawned obstacle.
  */
 export class ChunkSystem {
+  private stream!: GroundStream;
+
   constructor(private scene: GameScene) {}
 
   placeStonebridgeFeatures(): void {
@@ -64,20 +79,16 @@ export class ChunkSystem {
   }
 
   // Queue ground chunks around a world position (deferred generation)
-  generateChunksAround(wx: number, wy: number, force = false) {
+  generateChunksAround(wx: number, wy: number) {
     const scene = this.scene;
     const cs = CFG.chunkSize;
     const tile = CFG.tile;
-    const cx = Math.floor(wx / (cs * tile));
-    const cy = Math.floor(wy / (cs * tile));
-    // Skip if player is still in the same chunk (unless forced at startup)
-    if (!force && cx === scene.lastChunkCx && cy === scene.lastChunkCy) return;
+    const cx = chunkCenter(wx, cs * tile);
+    const cy = chunkCenter(wy, cs * tile);
+    if (cx === scene.lastChunkCx && cy === scene.lastChunkCy) return;
     scene.lastChunkCx = cx;
     scene.lastChunkCy = cy;
     if (scene.biome === 'forest') scene.forestLandmarks.refreshAround(cx, cy);
-    const cs2 = CFG.chunkSize;
-    const tile2 = CFG.tile;
-    const chunkPx = cs2 * tile2;
     const radius = 3; // generate around viewport
     const terrainKey = this.terrainKey();
     for (let dy = -radius; dy <= radius; dy++) {
@@ -88,7 +99,8 @@ export class ChunkSystem {
         // Texture already cached from a previous visit? Just create image, no re-render
         const texKey = `gnd_chunk_${terrainKey}_${cx + dx}_${cy + dy}`;
         if (scene.generatedChunks.has(ck) && scene.textures.exists(texKey)) {
-          this.addChunkImages(cx + dx, cy + dy, texKey);
+          // Missing overlays on a cached chunk are empty. Skip painting them again.
+          this.addChunkImages(cx + dx, cy + dy, texKey, {});
           continue;
         }
         // New chunk — queue for generation
@@ -129,36 +141,45 @@ export class ChunkSystem {
         scene.generatedChunks.delete(key);
       }
     }
+    scene.pendingChunks = scene.pendingChunks.filter(chunk => scene.generatedChunks.has(`${chunk.cx},${chunk.cy}`));
   }
 
-  /**
-   * Process pending chunks with a time budget.
-   * @param budgetMs max milliseconds to spend (0 = unlimited, process all)
-   */
-  processChunkQueue(budgetMs: number) {
+  prepareSpawn() {
     const scene = this.scene;
-    const cs = CFG.chunkSize;
-    const tile = CFG.tile;
-    const chunkPx = cs * tile;
-    const start = performance.now();
-    // Hard cap: at most 1 chunk per frame when budgeted (river chunks are expensive)
-    const maxPerFrame = budgetMs > 0 ? 1 : Infinity;
-    let processed = 0;
-    while (scene.pendingChunks.length > 0 && processed < maxPerFrame) {
-      // Time-budget check (skip on unlimited/startup)
-      if (budgetMs > 0 && performance.now() - start >= budgetMs) break;
-      const { cx: ccx, cy: ccy } = scene.pendingChunks.shift()!;
-      const texKey = createGroundChunk(scene, ccx, ccy, cs, 32, scene.biome);
-      this.addChunkImages(ccx, ccy, texKey);
-      // Generate trees for this chunk if forest biome
-      if (scene.biome === 'forest') scene.forestLandmarks.generateChunk(ccx, ccy);
-      if (scene.biome === 'forest' || scene.biome === 'infected') this.placeTreesInChunk(ccx, ccy);
-      if (scene.biome === 'castle') scene.castle.generateChunk(ccx, ccy);
-      if (scene.biome === 'desert') this.placeDesertTerrainInChunk(ccx, ccy);
-      // Generate river terrain blockers
-      if (scene.biome === 'river') this.placeRiverInChunk(ccx, ccy);
-      processed++;
+    this.stream = new GroundStream({
+      biome: scene.biome, levelId: scene.levelId, seed: scene.treeSeed,
+      flow: scene.game.renderer.type === Phaser.WEBGL,
+      bridgeStyle: scene.riverNet instanceof StonebridgeRiverNet ? scene.riverNet.bridgeStyle : undefined,
+    }, createGroundWorker());
+    scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.stream.destroy());
+    this.generateChunksAround(scene.player.x, scene.player.y);
+    for (const { cx, cy } of scene.pendingChunks) this.installChunk(cx, cy);
+    scene.pendingChunks.length = 0;
+    this.placeStonebridgeFeatures();
+  }
+
+  processChunkQueue() {
+    const scene = this.scene;
+    const chunk = this.stream.next(scene.pendingChunks, ({ cx, cy }) =>
+      scene.textures.exists(`gnd_chunk_${this.terrainKey()}_${cx}_${cy}`));
+    if (!chunk) return;
+    const { cx, cy, layers } = chunk;
+    try {
+      if (scene.generatedChunks.has(`${cx},${cy}`)) this.installChunk(cx, cy, layers);
+    } finally {
+      releaseLayers(layers);
     }
+  }
+
+  private installChunk(cx: number, cy: number, layers?: GroundLayers) {
+    const scene = this.scene;
+    const key = createGroundChunk(scene, cx, cy, CFG.chunkSize, CFG.tile, scene.biome, layers?.base);
+    if (!scene.chunkImages.has(`${cx},${cy}`)) this.addChunkImages(cx, cy, key, layers);
+    if (scene.biome === 'forest') scene.forestLandmarks.generateChunk(cx, cy);
+    if (scene.biome === 'forest' || scene.biome === 'infected') this.placeTreesInChunk(cx, cy);
+    if (scene.biome === 'castle') scene.castle.generateChunk(cx, cy);
+    if (scene.biome === 'desert') this.placeDesertTerrainInChunk(cx, cy);
+    if (scene.biome === 'river') this.placeRiverInChunk(cx, cy);
   }
 
   /** The biome part of ground texture keys. */
@@ -177,7 +198,7 @@ export class ChunkSystem {
    * the ground inside the chunk draws behind the crowns, and flyers (lifted
    * by DepthSortSystem) draw over them.
    */
-  private addChunkImages(ccx: number, ccy: number, texKey: string): void {
+  private addChunkImages(ccx: number, ccy: number, texKey: string, layers?: GroundLayers): void {
     const scene = this.scene;
     const chunkPx = CFG.chunkSize * CFG.tile;
     const wx = ccx * chunkPx + chunkPx / 2, wy = ccy * chunkPx + chunkPx / 2;
@@ -185,8 +206,8 @@ export class ChunkSystem {
     if (scene.biome === 'river' && scene.riverNet) {
       const woodsKey = `${texKey}_woods`;
       if (!scene.textures.exists(woodsKey)) {
-        const canvas = drawRiverWoodsChunk(scene.riverNet, ccx, ccy, CFG.chunkSize);
-        if (canvas) scene.textures.addCanvas(woodsKey, canvas);
+        const canvas = layers ? layers.woods : drawRiverWoodsChunk(scene.riverNet, ccx, ccy, CFG.chunkSize);
+        if (canvas) registerGroundLayer(scene, woodsKey, canvas);
       }
       if (scene.textures.exists(woodsKey)) {
         img._woods = scene.add.image(wx, wy, woodsKey)
@@ -197,8 +218,8 @@ export class ChunkSystem {
       if (ensureRiverFlowPipeline(scene)) {
         const flowKey = `${texKey}_flow`;
         if (!scene.textures.exists(flowKey)) {
-          const canvas = drawRiverFlowChunk(scene.riverNet, ccx, ccy, CFG.chunkSize);
-          if (canvas) scene.textures.addCanvas(flowKey, canvas);
+          const canvas = layers ? layers.flow : drawRiverFlowChunk(scene.riverNet, ccx, ccy, CFG.chunkSize);
+          if (canvas) registerGroundLayer(scene, flowKey, canvas);
         }
         if (scene.textures.exists(flowKey)) {
           img._flow = scene.add.image(wx, wy, flowKey)
@@ -210,8 +231,8 @@ export class ChunkSystem {
       if (scene.riverNet instanceof StonebridgeRiverNet) {
         const rockKey = `${texKey}_rocks`;
         if (!scene.textures.exists(rockKey)) {
-          const canvas = createStonebridgeRockChunk(scene.riverNet, ccx, ccy, CFG.chunkSize);
-          if (canvas) scene.textures.addCanvas(rockKey, canvas);
+          const canvas = layers ? layers.rocks : createStonebridgeRockChunk(scene.riverNet, ccx, ccy, CFG.chunkSize);
+          if (canvas) registerGroundLayer(scene, rockKey, canvas);
         }
         if (scene.textures.exists(rockKey)) {
           img._rocks = scene.add.image(wx, wy, rockKey).setDisplaySize(chunkPx, chunkPx).setDepth(-998.5);

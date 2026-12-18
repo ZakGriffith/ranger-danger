@@ -1,12 +1,13 @@
+import type { GroundContext } from './groundSurface';
 import { forestLandmarkTile } from '../../terrain/forestLandmarks';
 
-function polygon(ctx: CanvasRenderingContext2D, points: number[][], fill: string) {
+function polygon(ctx: GroundContext, points: number[][], fill: string) {
   ctx.fillStyle = fill; ctx.beginPath();
   points.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
   ctx.closePath(); ctx.fill();
 }
 
-function moss(ctx: CanvasRenderingContext2D, random: () => number, count: number) {
+function moss(ctx: GroundContext, random: () => number, count: number) {
   for (let i = 0; i < count; i++) {
     const x = random() * 32, y = random() * 32;
     ctx.fillStyle = ['#3b4c32', '#52633d', '#70804d'][i % 3];
@@ -14,7 +15,7 @@ function moss(ctx: CanvasRenderingContext2D, random: () => number, count: number
   }
 }
 
-export function paintForestLandmarks(ctx: CanvasRenderingContext2D, levelId: number, chunkX: number, chunkY: number, chunkSize: number, tilePx: number) {
+export function paintForestLandmarks(ctx: GroundContext, levelId: number, chunkX: number, chunkY: number, chunkSize: number, tilePx: number) {
   ctx.save();
   ctx.scale(tilePx / 32, tilePx / 32);
   for (let y = 0; y < chunkSize; y++) for (let x = 0; x < chunkSize; x++) {

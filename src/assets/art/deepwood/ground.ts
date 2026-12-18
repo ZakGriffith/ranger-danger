@@ -1,3 +1,4 @@
+import { groundSurface } from '../groundSurface';
 import { deepwoodRoadCenter, deepwoodCrossroadCenter, deepwoodRoadDistance, deepwoodSites, DEEPWOOD_SECTOR_SIZE } from '../../../terrain/deepwoodRuins';
 import { seeded, stone } from './paint';
 
@@ -15,10 +16,10 @@ function noise(x: number, y: number, scale: number): number {
 
 const clamp = (n: number) => Math.max(0,Math.min(1,n));
 
-export function createDeepwoodGroundCanvas(wx: number, wy: number, extent: number): HTMLCanvasElement {
+export function createDeepwoodGroundCanvas(wx: number, wy: number, extent: number) {
   // Upsampling needs neighboring pixels outside the chunk, otherwise filtering leaves translucent seams.
   const samples=extent+2;
-  const base=document.createElement('canvas'); base.width=samples; base.height=samples;
+  const base = groundSurface(samples, samples);
   const b=base.getContext('2d')!, data=b.createImageData(samples,samples);
   const road=new Float32Array(samples), cross=new Float32Array(samples);
   for(let i=0;i<samples;i++) { road[i]=deepwoodRoadCenter(wy+i-1); cross[i]=deepwoodCrossroadCenter(wx+i-1); }
@@ -41,7 +42,7 @@ export function createDeepwoodGroundCanvas(wx: number, wy: number, extent: numbe
     data.data[i+3]=255;
   }
   b.putImageData(data,0,0);
-  const canvas=document.createElement('canvas'); canvas.width=extent*2; canvas.height=extent*2;
+  const canvas = groundSurface(extent*2, extent*2);
   const c=canvas.getContext('2d')!; c.scale(2,2); c.drawImage(base,-1,-1); c.translate(-wx,-wy);
   const size=DEEPWOOD_SECTOR_SIZE*32;
   for(let sy=Math.floor((wy+768)/size);sy<=Math.floor((wy+extent+768)/size);sy++) {

@@ -1,8 +1,5 @@
-import { paintForestLandmarks } from './forestLandmarks';
-import { createDeepwoodGroundCanvas } from './deepwood/ground';
+import { drawGroundBase } from './groundBase';
 import { DEEPWOOD_RUINS_ID } from '../../levels';
-import { StonebridgeRiverNet } from '../../terrain/stonebridge';
-import { paintStonebridgeChunk } from './stonebridge';
 // All terrain art: ground tiles per biome, river/rocks, tree clusters,
 // castle spikes, infected-plant clusters, and the tower foundation pad.
 // Also exports the TREE/SPIKE pattern arrays consumed by ChunkSystem.
@@ -13,16 +10,8 @@ import {
   pxIdx, pxEq, scale2x, makeCanvas, mirrorX,
   rect, disc, ring, line, hexToRgb, add,
 } from './canvas';
-import { MEADOW_TILE_PX, drawMeadowChunk } from './groundMeadow';
-import { FOREST_TILE_PX, drawForestChunk } from './groundForest';
-import { INFECTED_TILE_PX, drawInfectedChunk } from './groundInfected';
-import { CASTLE_TILE_PX, drawCastleChunk } from './groundCastle';
 import { drawInfectedPlantCanvasHD } from './infectedPlants';
 import { drawTreeClusterCanvasHD } from './forestTrees';
-import { RIVER_TILE_PX, drawRiverChunk } from './groundRiver';
-import { createFissuresGroundCanvas } from './fissures/ground';
-import { createDunesGroundCanvas } from './sandDunes/ground';
-import { createTempleGroundCanvas } from './desertTemple/ground';
 import type { RiverNet } from './riverGeometry';
 
 // ==================================================================
@@ -795,53 +784,37 @@ export function drawFoundation(put: Put) {
     put(x, y, '#a08060');
   }
 }
+
+export function registerGroundLayer(scene: Phaser.Scene, key: string, source: HTMLCanvasElement | OffscreenCanvas | ImageBitmap) {
+  // Phaser's mutable CanvasTexture reads the full image back to the CPU.
+  // Streamed layers never change, so register a single static frame instead.
+  if ('getContext' in source) return scene.textures.addCanvas(key, source as HTMLCanvasElement)!;
+  const canvas = document.createElement('canvas');
+  canvas.width = source.width;
+  canvas.height = source.height;
+  canvas.getContext('2d')!.drawImage(source, 0, 0);
+  const texture = scene.textures.create(key, canvas)!;
+  texture.add('__BASE', 0, 0, 0, canvas.width, canvas.height);
+  return texture;
+}
+
 /**
  * Create and register a ground chunk texture covering chunkSize×chunkSize
  * tiles. The texture is `tileSize` px per tile for the legacy biomes and
  * MEADOW_TILE_PX for grasslands, so callers size the display from the
  * chunk's world extent rather than the texture.
  */
-export function createGroundChunk(scene: Phaser.Scene, chunkX: number, chunkY: number, chunkSize: number, tileSize: number, biome = 'grasslands'): string {
+export function createGroundChunk(scene: Phaser.Scene, chunkX: number, chunkY: number, chunkSize: number, tileSize: number, biome = 'grasslands', prepared?: ImageBitmap): string {
   const sceneLevelId = (scene as any).levelId ?? 1;
   // River textures follow the network layout and its bridge art.
   const riverNet = (scene as any).riverNet as RiverNet | null | undefined;
   const terrainKey = biome === 'desert' || biome === 'forest' ? `${biome}_${sceneLevelId}` : biome === 'river' ? riverNet?.terrainKey ?? 'river_0' : biome;
   const key = `gnd_chunk_${terrainKey}_${chunkX}_${chunkY}`;
   if (scene.textures.exists(key)) return key;
-  if (biome === 'forest' && sceneLevelId === DEEPWOOD_RUINS_ID) {
-    const extent = chunkSize * tileSize;
-    scene.textures.addCanvas(key, createDeepwoodGroundCanvas(chunkX * extent, chunkY * extent, extent))!
-      .setFilter(Phaser.Textures.FilterMode.LINEAR);
-    return key;
-  }
-  if (biome === 'desert' && (sceneLevelId === 6 || sceneLevelId === 7 || sceneLevelId === 8)) {
-    const extent = chunkSize * tileSize;
-    const paint = sceneLevelId === 6 ? createFissuresGroundCanvas : sceneLevelId === 7 ? createDunesGroundCanvas : createTempleGroundCanvas;
-    scene.textures.addCanvas(key, paint(chunkX * extent, chunkY * extent, extent))!
-      .setFilter(Phaser.Textures.FilterMode.LINEAR);
-    return key;
-  }
-  // HD biomes: 64 texture px per tile, drawn straight into an RGBA buffer
-  const hd = biome === 'grasslands' ? { tilePx: MEADOW_TILE_PX, draw: drawMeadowChunk }
-           : biome === 'forest' ? { tilePx: FOREST_TILE_PX, draw: drawForestChunk }
-           : biome === 'infected' ? { tilePx: INFECTED_TILE_PX, draw: drawInfectedChunk }
-           : biome === 'castle' ? { tilePx: CASTLE_TILE_PX, draw: drawCastleChunk }
-           : biome === 'river' && riverNet ? { tilePx: RIVER_TILE_PX, draw: (buf: Uint8ClampedArray, size: number, x0: number, y0: number) => drawRiverChunk(buf, size, x0, y0, riverNet, riverNet instanceof StonebridgeRiverNet ? 'stonebridge' : 'riverlands') }
-           : null;
-  if (hd) {
-    const pxSize = chunkSize * hd.tilePx;
-    const canvas = document.createElement('canvas');
-    canvas.width = pxSize; canvas.height = pxSize;
-    const ctx = canvas.getContext('2d')!;
-    const imageData = ctx.createImageData(pxSize, pxSize);
-    hd.draw(imageData.data, pxSize, chunkX * pxSize, chunkY * pxSize);
-    ctx.putImageData(imageData, 0, 0);
-    if (biome === 'forest') paintForestLandmarks(ctx, sceneLevelId, chunkX, chunkY, chunkSize, hd.tilePx);
-    if (riverNet instanceof StonebridgeRiverNet) {
-      const extent = chunkSize * tileSize;
-      paintStonebridgeChunk(ctx, chunkX * extent, chunkY * extent, extent, hd.tilePx / tileSize);
-    }
-    scene.textures.addCanvas(key, canvas);
+  const base = prepared ?? drawGroundBase(biome, sceneLevelId, riverNet, chunkX, chunkY, chunkSize, tileSize);
+  if (base) {
+    const texture = registerGroundLayer(scene, key, base);
+    if (biome === 'desert' || sceneLevelId === DEEPWOOD_RUINS_ID) texture.setFilter(Phaser.Textures.FilterMode.LINEAR);
     return key;
   }
   const pxSize = chunkSize * tileSize; // e.g. 16 * 32 = 512

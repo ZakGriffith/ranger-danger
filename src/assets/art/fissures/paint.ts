@@ -1,3 +1,4 @@
+import type { GroundContext } from '../groundSurface';
 import { FISSURES_PALETTE as theme } from './palette';
 const TAU = Math.PI * 2;
 function wash(ctx,y,h,top,bottom){const g=ctx.createLinearGradient(0,y,0,y+h);g.addColorStop(0,top);g.addColorStop(1,bottom);return g;}
@@ -36,5 +37,5 @@ export function drawFissuresCactus(ctx: CanvasRenderingContext2D,x: number,y: nu
  ctx.fillStyle=theme.dust;ctx.globalAlpha=.7;ctx.beginPath();ctx.ellipse(0,0,15,3,0,0,TAU);ctx.fill();ctx.globalAlpha=1;ctx.restore();
 }
 
-export function drawFissuresBone(ctx: CanvasRenderingContext2D,x: number,y: number,scale=1){ctx.save();ctx.translate(x,y);ctx.rotate(-.35);ctx.scale(scale,scale);ctx.lineCap='round';ctx.strokeStyle='#8c7d663d';ctx.lineWidth=6;ctx.beginPath();ctx.moveTo(-12,2);ctx.lineTo(14,2);ctx.stroke();ctx.strokeStyle='#e6ddc1';ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(-13,0);ctx.lineTo(14,0);ctx.stroke();for(const xx of [-14,15]){ellipse(ctx,xx,-1.4,3.5,2.2,'#e7dfc6');ellipse(ctx,xx,1.5,3,2.2,'#d3c6a8');}ctx.restore();}
+export function drawFissuresBone(ctx: GroundContext,x: number,y: number,scale=1){ctx.save();ctx.translate(x,y);ctx.rotate(-.35);ctx.scale(scale,scale);ctx.lineCap='round';ctx.strokeStyle='#8c7d663d';ctx.lineWidth=6;ctx.beginPath();ctx.moveTo(-12,2);ctx.lineTo(14,2);ctx.stroke();ctx.strokeStyle='#e6ddc1';ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(-13,0);ctx.lineTo(14,0);ctx.stroke();for(const xx of [-14,15]){ellipse(ctx,xx,-1.4,3.5,2.2,'#e7dfc6');ellipse(ctx,xx,1.5,3,2.2,'#d3c6a8');}ctx.restore();}
 

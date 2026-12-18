@@ -1,3 +1,4 @@
+import { groundSurface } from '../groundSurface';
 import { desertHash as hash, desertNoise as noise } from '../desertNoise';
 import { drawFissuresBone } from '../fissures/paint';
 
@@ -7,9 +8,9 @@ function tone(x: number, y: number) {
   return .56 + wave * .24 - leeward * .27 + noise(x / 110 + 8, y / 110 + 4) * .14;
 }
 
-export function createDunesGroundCanvas(x0: number, y0: number, width: number, height = width): HTMLCanvasElement {
+export function createDunesGroundCanvas(x0: number, y0: number, width: number, height = width) {
   const pad = 8, left = x0 - pad, top = y0 - pad, w = width + pad * 2, h = height + pad * 2;
-  const work = document.createElement('canvas'); work.width = w * 2; work.height = h * 2;
+  const work = groundSurface(w * 2, h * 2);
   const ctx = work.getContext('2d')!, pixels = ctx.createImageData(work.width, work.height);
   const gx = Math.floor(left / 4), gy = Math.floor(top / 4), cols = Math.ceil(w / 4) + 3, rows = Math.ceil(h / 4) + 3;
   const tones = new Float32Array(cols * rows);
@@ -51,7 +52,7 @@ export function createDunesGroundCanvas(x0: number, y0: number, width: number, h
       }
     }
   }
-  const result = document.createElement('canvas'); result.width = width * 2; result.height = height * 2;
+  const result = groundSurface(width * 2, height * 2);
   result.getContext('2d')!.drawImage(work, pad * 2, pad * 2, result.width, result.height, 0, 0, result.width, result.height);
   return result;
 }

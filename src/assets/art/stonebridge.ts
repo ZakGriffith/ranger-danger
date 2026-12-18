@@ -1,3 +1,4 @@
+import { groundSurface, type GroundContext } from './groundSurface';
 import { CFG } from '../../config';
 import {
   FORTIFIED_TOWER_TILES, STONE_ARCH, STONE_ARCH_SHADOW, STONEBRIDGE_FORD, STONEBRIDGE_LEDGE_TILES, STONEBRIDGE_ROCK_TILES,
@@ -77,7 +78,7 @@ function sampleRoad(points: Point[], width: number, seed: number): RoadSample[] 
 
 const roadSamples = STONEBRIDGE_ROADS.map(({ width, points }, index) => sampleRoad(points, width, 204 + index));
 
-function paintRoads(ctx: CanvasRenderingContext2D): void {
+function paintRoads(ctx: GroundContext): void {
   const layers = [
     [8, '#97845424'], [4, '#917c5157'], [1, '#927b53b7'], [-3, '#a28a5fe8'], [-11, '#be9d6d29'],
   ] as const;
@@ -365,7 +366,7 @@ const fordStones = (() => {
   return stones;
 })();
 
-function paintFordStones(ctx: CanvasRenderingContext2D, exposed: boolean): void {
+function paintFordStones(ctx: GroundContext, exposed: boolean): void {
   const { x, y } = STONEBRIDGE_FORD;
   ctx.save();
   ctx.translate(x, y);
@@ -377,7 +378,7 @@ function paintFordStones(ctx: CanvasRenderingContext2D, exposed: boolean): void 
   ctx.restore();
 }
 
-function paintFord(ctx: CanvasRenderingContext2D): void {
+function paintFord(ctx: GroundContext): void {
   const { x, y, halfLen, halfWidth } = STONEBRIDGE_FORD;
   const random = seeded(1297);
   ctx.save();
@@ -424,7 +425,7 @@ const BANK_STONE_PALETTES = [
 ];
 
 function paintBankStone(
-  ctx: CanvasRenderingContext2D, x: number, y: number, size: number, random: () => number, ledge: boolean,
+  ctx: GroundContext, x: number, y: number, size: number, random: () => number, ledge: boolean,
 ): void {
   const profile = BANK_STONE_PROFILES[Math.floor(random() * BANK_STONE_PROFILES.length)];
   const tone = BANK_STONE_PALETTES[Math.floor(random() * BANK_STONE_PALETTES.length)];
@@ -479,7 +480,7 @@ function paintBankStone(
   ctx.restore();
 }
 
-function paintBankRock(ctx: CanvasRenderingContext2D, tx: number, ty: number, ledge: boolean): void {
+function paintBankRock(ctx: GroundContext, tx: number, ty: number, ledge: boolean): void {
   const random = seeded(tx * 7811 + ty * 3053);
   const x = (tx + 0.5) * CFG.tile + (random() - 0.5) * 8;
   const y = (ty + 0.5) * CFG.tile + (random() - 0.5) * 7;
@@ -495,7 +496,7 @@ function paintBankRock(ctx: CanvasRenderingContext2D, tx: number, ty: number, le
   }
 }
 
-export function paintStonebridgeChunk(ctx: CanvasRenderingContext2D, x0: number, y0: number, extent: number, density: number): void {
+export function paintStonebridgeChunk(ctx: GroundContext, x0: number, y0: number, extent: number, density: number): void {
   const visible = (x: number, y: number, rx: number, ry: number) =>
     x + rx > x0 && y + ry > y0 && x - rx < x0 + extent && y - ry < y0 + extent;
   ctx.save();
@@ -506,7 +507,7 @@ export function paintStonebridgeChunk(ctx: CanvasRenderingContext2D, x0: number,
   ctx.restore();
 }
 
-export function createStonebridgeRockChunk(net: StonebridgeRiverNet, cx: number, cy: number, chunkTiles: number): HTMLCanvasElement | null {
+export function createStonebridgeRockChunk(net: StonebridgeRiverNet, cx: number, cy: number, chunkTiles: number) {
   const extent = chunkTiles * CFG.tile, size = chunkTiles * RIVER_TILE_PX;
   const x0 = cx * extent, y0 = cy * extent;
   const visible = (x: number, y: number, rx: number, ry: number) =>
@@ -516,8 +517,7 @@ export function createStonebridgeRockChunk(net: StonebridgeRiverNet, cx: number,
   const hasFord = visible(STONEBRIDGE_FORD.x, STONEBRIDGE_FORD.y, STONEBRIDGE_FORD.halfLen + 5, 55);
   const riverRocks = drawRiverRockSurfaces(net, cx * size, cy * size, size);
   if (!riverRocks && !hasFord && bankTiles.length === 0) return null;
-  const canvas = riverRocks ?? document.createElement('canvas');
-  if (!riverRocks) canvas.width = canvas.height = size;
+  const canvas = riverRocks ?? groundSurface(size, size);
   const ctx = canvas.getContext('2d')!;
   ctx.scale(size / extent, size / extent);
   ctx.translate(-x0, -y0);

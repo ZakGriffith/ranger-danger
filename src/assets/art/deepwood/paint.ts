@@ -1,15 +1,16 @@
+import type { GroundContext } from '../groundSurface';
 export function seeded(seed: number) {
   let state = seed >>> 0;
   return () => { state = (Math.imul(state, 1664525) + 1013904223) >>> 0; return state / 4294967296; };
 }
 
-export function polygon(c: CanvasRenderingContext2D, points: number[][], fill: string, stroke?: string, width = 1) {
+export function polygon(c: GroundContext, points: number[][], fill: string, stroke?: string, width = 1) {
   c.beginPath(); points.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y)); c.closePath();
   c.fillStyle = fill; c.fill();
   if (stroke) { c.strokeStyle = stroke; c.lineWidth = width; c.lineJoin = 'round'; c.stroke(); }
 }
 
-export function stone(c: CanvasRenderingContext2D, x: number, y: number, size: number, random: () => number, embedded=false) {
+export function stone(c: GroundContext, x: number, y: number, size: number, random: () => number, embedded=false) {
   const family=Math.floor(random()*3), w=size*(.8+random()*.3), h=size*(.4+random()*.22);
   const depth=embedded ? .6+random() : size*(family===1?.16:.3+random()*.2);
   const chip=.1+random()*.2;
