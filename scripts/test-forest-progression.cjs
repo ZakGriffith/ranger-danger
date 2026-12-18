@@ -109,8 +109,8 @@ function finalWave(levelId, live = 0) {
   return scene;
 }
 
-test('Meadow, Forest and Deepwood end after the last wave, without spawning another wave or boss', () => {
-  for (const id of [1, 2, 18]) {
+test('Forest and Deepwood end after the last wave, without spawning another wave or boss', () => {
+  for (const id of [2, 18]) {
     const scene = finalWave(id);
     scene.spawn.updateSpawning(1000, 16);
     assert.equal(scene.endState.winDelayUntil, 13000);
@@ -126,6 +126,19 @@ test('Meadow, Forest and Deepwood end after the last wave, without spawning anot
     scene.vTime = 3100; end.checkEndConditions();
     assert.equal(won, true);
   }
+});
+
+test('Meadow requires the grasslands boss after the last wave', () => {
+  const scene = finalWave(1);
+  const spawns = [];
+  scene.spawn.spawnBoss = () => { spawns.push(scene.biome); };
+  scene.spawn.updateSpawning(1000, 16);
+  const deadline = scene.waveState.bossCountdownUntil;
+  assert.ok(deadline > 1000);
+  assert.deepEqual(spawns, []);
+  scene.spawn.updateSpawning(deadline, 16);
+  assert.deepEqual(spawns, ['grasslands']);
+  assert.equal(scene.endState.winDelayUntil, 0);
 });
 
 test('living stragglers prevent victory; Grove and endless still enter boss preparation', () => {

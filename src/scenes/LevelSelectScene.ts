@@ -649,8 +649,6 @@ export class LevelSelectScene extends Phaser.Scene {
     const btnCount = DIFFICULTY_ORDER.length;
     const blockTopGap = isMobile ? this.p(20) : this.p(14);
     const btnStartY = dividerY + blockTopGap + btnH / 2;
-    this.diffBtnW = btnW;
-    this.diffBtnH = btnH;
     const lastBtnBottom = btnStartY + (btnCount - 1) * (btnH + btnGap) + btnH / 2;
     const ruleBw = Math.round(btnW / bs);
     const divider = this.add.image(contentCx, dividerY, menuTexture(this, `menu_rule_h_${ruleBw}_${bs}`, () => drawMenuRuleCanvas(ruleBw, bs))).setDisplaySize(btnW, this.p(4));
@@ -749,10 +747,6 @@ export class LevelSelectScene extends Phaser.Scene {
   startBtnW = 0;
   startBtnH = 0;
   startCx = 0;
-  /** Difficulty-button geometry — exposed so the tutorial can highlight
-   *  the Easy button without re-deriving the panel layout math. */
-  diffBtnW = 0;
-  diffBtnH = 0;
 
   updateStartButton() {
     if (!this.startBtnG || !this.startHit || !this.startText) return;

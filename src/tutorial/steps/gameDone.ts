@@ -6,7 +6,7 @@ export const gameDone: Step = {
 
   render(ctx: StepContext) {
     ctx.showClickPrompt(
-      'Great job, Ranger!\nEnemies will find a path around walls — use them wisely.\nGood luck!',
+      'Great job, Ranger!\nClear the waves, then defeat the Ancient Ram!',
       ctx.p(150),
       'complete',
     );

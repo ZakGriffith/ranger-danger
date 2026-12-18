@@ -21,7 +21,7 @@ export class UpgradePanel {
 
     const rowH = p(55);
     const panelW = p(304);
-    const panelH = p(60) + rowH * UPGRADABLE_STATS.length;
+    const panelH = p(78) + rowH * UPGRADABLE_STATS.length;
     // Right-align panel with the upgrade button so it reads as a dropdown,
     // then clamp into the viewport with a small margin.
     let panelX = anchor.x + anchor.w - panelW;
@@ -49,8 +49,10 @@ export class UpgradePanel {
       .setInteractive();
 
     const left = panelX + p(inset.l), right = panelX + panelW - p(inset.r);
-    const title = uiScene.add.text(left, panelY + p(26), 'Player upgrades', menuTextStyle('title', fs(20), sf)).setOrigin(0, 0.5);
+    const title = uiScene.add.text(left, panelY + p(26), 'Level Upgrades', menuTextStyle('title', fs(20), sf)).setOrigin(0, 0.5);
 
+    const duration = uiScene.add.text(left, panelY + p(46), 'These Ranger bonuses reset after this run.',
+      menuTextStyle('value', fs(11), sf)).setOrigin(0, 0.5);
     const closeCx = panelX + panelW - p(inset.r) - p(6), closeCy = panelY + p(26);
     const closeIdle = menuTexture(uiScene, `menu_close_idle_${sf}`, () => drawMenuCloseCanvas(sf, false));
     const closeHot = menuTexture(uiScene, `menu_close_hover_${sf}`, () => drawMenuCloseCanvas(sf, true));
@@ -65,10 +67,10 @@ export class UpgradePanel {
     const rule = (y: number, light: boolean) => uiScene.add.image(left + ruleW / 2, y,
       menuTexture(uiScene, `menu_rule_${light ? 'l' : 'h'}_${ruleBw}_${sf}`, () => drawMenuRuleCanvas(ruleBw, sf, light))).setDisplaySize(ruleW, p(4));
     const children: Phaser.GameObjects.GameObject[] = [
-      backdrop, shadow, panelBg, panelHit, title, closeImg, closeHit, rule(panelY + p(42), false),
+      backdrop, shadow, panelBg, panelHit, title, duration, closeImg, closeHit, rule(panelY + p(60), false),
     ];
 
-    const rowY0 = panelY + p(50);
+    const rowY0 = panelY + p(68);
     const btnW = p(78), btnH = p(30);
     const btnBw = Math.round(btnW / sf), btnBh = Math.round(btnH / sf);
     const buyTex = (state: MenuButtonState) => menuTexture(uiScene, `menu_btn_${state}_${btnBw}x${btnBh}_${sf}`, () => drawMenuButtonCanvas(btnBw, btnBh, sf, state));

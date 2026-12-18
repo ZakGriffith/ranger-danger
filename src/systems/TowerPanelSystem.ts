@@ -93,134 +93,108 @@ export class TowerPanelSystem {
     const panel = scene.towerPanel;
     panel.removeAll(true);
 
-    // Mobile gets a 1.5× larger panel so the buttons are tap-friendly. Every
-    // literal pixel size below is multiplied by `ms` so the layout stays
-    // proportional at the larger size (text included via fontSize: `${n*ms}px`).
-    const isMobile = !!getRegistry(scene.game).get('isMobile');
-    const ms = isMobile ? 1.5 : 1;
-
-    const W = 184 * ms, H = 76 * ms;
-    const towerHalfH = CFG.tile * t.size / 2;
-    const standoff = 10 * ms;
-
-    // Default: panel above the tower with the nub pointing down at it.
-    let py = t.y - towerHalfH - H / 2 - standoff;
-    let nubAtBottom = true;
-
-    // Mobile: if the panel would clip off the top of the screen OR sit
-    // underneath the HUD (which lives in the top ~80 design-pixels of the
-    // canvas), flip below the tower with the nub pointing up. The HUD is
-    // rendered in canvas pixels, so convert that vertical extent to world
-    // units via uiScale / camera zoom before comparing against worldView.
-    if (isMobile) {
-      const view = scene.cameras.main.worldView;
-      const sf = getRegistry(scene.game).get('sf') || 1;
-      const camZoom = scene.cameras.main.zoom || 1;
-      const hudClearWorld = (90 * sf) / camZoom; // 80px HUD region + a little padding
-      if (py - H / 2 < view.y + hudClearWorld) {
-        py = t.y + towerHalfH + H / 2 + standoff;
-        nubAtBottom = false;
+    const camera = scene.cameras.main;
+    const view = camera.worldView;
+    const scale = scene.sf / camera.zoom;
+    const current = t.stats();
+    const next = CFG.tower.kinds[t.kind].levels[t.level + 1];
+    const gate = tierUnlockInfo(scene, t);
+    const cost = t.upgradeCost();
+    const selling = scene.sellTimers.has(t);
+    const tutorial = getRegistry(scene.game).get('tutorialActive');
+    const refund = Math.floor(t.totalSpent * 0.5);
+    const message = selling ? 'Sale pending • Cancel to keep this tower'
+      : gate && !gate.unlocked ? `Unlock Tier ${t.level + 2} at Ranger rank ${gate.required}`
+      : next && scene.player.money < cost ? `Need ${cost - scene.player.money} more gold to upgrade` : '';
+    const width = 268;
+    const height = 180 + (current.splashRadius ? 20 : 0) + (message ? 22 : 0);
+    const w = width * scale, h = height * scale;
+    const margin = 10 * scale;
+    const top = view.top + 84 * scale;
+    const bottom = view.bottom - 102 * scale;
+    const gap = CFG.tile * t.size / 2 + margin;
+    const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
+    let x = clamp(t.x - w / 2, view.left + margin, view.right - w - margin);
+    let y = t.y - gap - h;
+    if (y < top) {
+      y = t.y + gap;
+      if (y + h > bottom) {
+        // In the middle of the screen use the side with the most room.
+        x = clamp(t.x < view.centerX ? t.x + gap : t.x - gap - w, view.left + margin, view.right - w - margin);
+        y = clamp(t.y - h / 2, top, bottom - h);
       }
     }
+    panel.setPosition(x, y).setScale(scale).setVisible(true);
+    scene.towerPanelBounds = { x, y, w, h };
 
-    const px = t.x;
-    panel.setPosition(px, py);
-    panel.setVisible(true);
-    scene.towerPanelBounds = { x: px - W / 2, y: py - H / 2, w: W, h: H };
+    const res = scene.sf;
+    const paper = menuTexture(scene, `menu_card_${width}x${height}_${res}`,
+      () => drawMenuPanelCanvas(width, height, res, 'neutral', 'card'));
+    panel.add([
+      scene.add.rectangle(3, 4, width, height, 0x000000, 0.3).setOrigin(0),
+      scene.add.image(0, 0, paper).setOrigin(0).setDisplaySize(width, height),
+    ]);
+    const text = (x: number, y: number, label: string, kind: MenuTextKind, size = 12, align = 0) => {
+      // Phaser's Canvas renderer scales container text twice with setResolution.
+      const item = scene.add.text(x, y, label, menuTextStyle(kind, Math.round(size * res), res))
+        .setOrigin(align, 0.5).setScale(1 / res);
+      panel.add(item);
+      return item;
+    };
+    const rule = (y: number) => panel.add(scene.add.rectangle(width / 2, y, width - 28, 1, 0xcfc3a4));
+    const left = 15, right = width - left;
+    const now = next ? 171 : right;
+    text(left, 20, t.kind === 'arrow' ? 'Arrow Tower' : 'Cannon Tower', 'title', 18);
+    text(right, 20, `Tier ${t.level + 1}`, 'label', 13, 1);
+    rule(36);
+    text(now, 49, 'Now', 'label', 11, 1);
+    if (next) text(right, 49, `Tier ${t.level + 2}`, 'label', 11, 1);
+    let rowY = 68;
+    const stat = (label: string, format: (stats: typeof current) => string) => {
+      text(left, rowY, label, 'label');
+      text(now, rowY, format(current), 'label', 12, 1);
+      if (next) text(right, rowY, format(next), 'value', 13, 1);
+      rowY += 20;
+    };
+    stat('Damage per hit', s => String(s.damage));
+    stat('Shots per sec', s => (1000 / s.fireRate).toFixed(2));
+    stat('Range', s => `${(s.range / CFG.tile).toFixed(1)} tiles`);
+    if (current.splashRadius) stat('Blast radius', s => `${(s.splashRadius / CFG.tile).toFixed(1)} tiles`);
+    stat('Health', s => `${s === current ? t.hp : Math.ceil(s.hp * (t.hp / t.maxHp))} / ${s.hp}`);
+    if (message) text(width / 2, rowY + 1, message, 'label', 11, .5).setColor('#884329');
 
-    // The note is drawn in base px at the camera's effective resolution so it
-    // stays crisp whatever the zoom, then shown at world size.
-    const res = Math.max(1, Math.round(scene.sf * (scene.cameras.main.zoom || 1) * 2) / 2) * ms;
-    const bw = Math.round(W / ms), bh = Math.round(H / ms);
-    const shadow = scene.add.graphics();
-    shadow.fillStyle(0x000000, 0.35); shadow.fillRect(-W / 2 + 2 * ms, -H / 2 + 3 * ms, W, H);
-    panel.add(shadow);
-    const panelImg = scene.add.image(0, 0, menuTexture(scene, `menu_card_${bw}x${bh}_${res}`, () => drawMenuPanelCanvas(bw, bh, res, 'neutral', 'card'))).setDisplaySize(W, H);
-    panel.add(panelImg);
-
-    // Pointer nub, flush with the panel edge, in the note's own material.
-    const nubHalfW = 6 * ms;
-    const nubH = 8 * ms;
-    const baseY = nubAtBottom ? H / 2 : -H / 2;
-    const apexY = nubAtBottom ? baseY + nubH : baseY - nubH;
-    const nubG = scene.add.graphics();
-    nubG.fillStyle(nubAtBottom ? 0xeee6cf : 0xfbf6e6, 1);
-    nubG.beginPath();
-    nubG.moveTo(-nubHalfW, baseY);
-    nubG.lineTo(nubHalfW, baseY);
-    nubG.lineTo(0, apexY);
-    nubG.closePath();
-    nubG.fillPath();
-    nubG.lineStyle(0.8 * ms, 0xd5c9a9, 1);
-    nubG.beginPath();
-    nubG.moveTo(-nubHalfW, baseY);
-    nubG.lineTo(0, apexY);
-    nubG.lineTo(nubHalfW, baseY);
-    nubG.strokePath();
-    panel.add(nubG);
-
-    const tr = scene.sf;
-    const text = (x: number, y: number, s: string, kind: MenuTextKind, size: number) =>
-      scene.add.text(x, y, s, menuTextStyle(kind, `${size * ms}px`, ms)).setResolution(tr);
-    panel.add(text(-W / 2 + 10 * ms, -H / 2 + 7 * ms, `${t.kind.toUpperCase()}  LVL ${t.level + 1}`, 'title', 11));
-
-    const sellVal = Math.floor(t.totalSpent * 0.5);
-    const st = t.stats();
-    const splashLine = st.splashRadius > 0 ? `  AOE ${st.splashRadius}` : '';
-    panel.add(text(-W / 2 + 10 * ms, -H / 2 + 26 * ms,
-      `DMG ${st.damage}  RNG ${st.range}${splashLine}\nFIRE ${(1000 / st.fireRate).toFixed(1)}/s  HP ${t.hp}/${t.maxHp}`, 'muted', 9.5));
-
-    const btnW = 80 * ms, btnH = 22 * ms;
-    const btnY = H / 2 - btnH / 2 - 6 * ms;
-    const btnTex = (state: MenuButtonState) => menuTexture(scene, `menu_btn_${state}_80x22_${res}`, () => drawMenuButtonCanvas(80, 22, res, state));
-    const button = (cx: number, label: string, idle: MenuButtonState, hot: MenuButtonState, enabled: boolean, onClick: () => void) => {
-      const img = scene.add.image(cx, btnY, btnTex(idle)).setDisplaySize(btnW, btnH);
-      const txt = scene.add.text(cx + menuLabelOffset(idle, 80) * ms, btnY + 0.5 * ms, label,
-        menuTextStyle(enabled ? menuButtonTextKind(idle) : 'onButtonDisabled', `${9.5 * ms}px`, ms)).setOrigin(0.5).setResolution(tr);
-      panel.add([img, txt]);
+    const button = (x: number, bw: number, label: string, primary: boolean, enabled: boolean, onClick: () => void) => {
+      const cx = x + bw / 2, cy = height - 25, bh = 30;
+      const idle = !enabled ? 'disabled' : primary ? 'primary' : 'idle';
+      const hot = primary ? 'primaryHover' : 'hover';
+      const texture = (state: MenuButtonState) => menuTexture(scene, `menu_btn_${state}_${bw}x${bh}_${res}`,
+        () => drawMenuButtonCanvas(bw, bh, res, state));
+      const img = scene.add.image(cx, cy, texture(idle)).setDisplaySize(bw, bh);
+      panel.add(img);
+      text(cx + menuLabelOffset(idle, bw), cy, label, menuButtonTextKind(idle), 12, .5);
       if (!enabled) return;
-      const hit = scene.add.rectangle(cx, btnY, btnW, btnH, 0x000000, 0).setInteractive({ useHandCursor: true });
+      const hit = scene.add.rectangle(cx, cy, bw, bh, 0x000000, 0).setInteractive({ useHandCursor: true });
       hit.on('pointerdown', (_p: Phaser.Input.Pointer, _lx: number, _ly: number, ev: Phaser.Types.Input.EventData) => {
-        ev?.stopPropagation?.();
+        ev.stopPropagation();
         onClick();
       });
-      hit.on('pointerover', () => { img.setTexture(btnTex(hot)).setDisplaySize(btnW, btnH); txt.setX(cx + menuLabelOffset(hot, 80) * ms); });
-      hit.on('pointerout', () => { img.setTexture(btnTex(idle)).setDisplaySize(btnW, btnH); txt.setX(cx + menuLabelOffset(idle, 80) * ms); });
+      hit.on('pointerover', () => img.setTexture(texture(hot)).setDisplaySize(bw, bh));
+      hit.on('pointerout', () => img.setTexture(texture(idle)).setDisplaySize(bw, bh));
       panel.add(hit);
     };
-
-    // Upgrade — selected tier jumps may be gated behind a player-level unlock.
-    const tierGate = tierUnlockInfo(scene, t);
-    const tierLocked = !!tierGate && !tierGate.unlocked;
-    const canUp = t.canUpgrade() && !tierLocked;
-    const upCost = t.upgradeCost();
-    const affordable = canUp && scene.player.money >= upCost;
-    const upLabel = tierLocked
-      ? `LVL ${tierGate!.required} TO UNLOCK`
-      : canUp ? `UPGRADE $${upCost}` : 'MAX LEVEL';
-    button(-W / 2 + 8 * ms + btnW / 2, upLabel, affordable ? 'primary' : canUp ? 'idle' : 'disabled', affordable ? 'primaryHover' : 'hover', canUp, () => this.doUpgradeSelected());
-    button(W / 2 - 8 * ms - btnW / 2, `SELL $${sellVal}`, 'idle', 'hover', true, () => {
-      if (getRegistry(scene.game).get('tutorialActive')) return;
-      this.doSellSelected();
-    });
+    button(left, 133, next ? `Upgrade · ${cost} gold` : 'Max tier', true, !!next && !message, () => this.doUpgradeSelected());
+    button(156, right - 156, selling ? 'Cancel sale' : `Sell · ${refund} gold`, false, !tutorial, () => this.doSellSelected());
   }
 
   doUpgradeSelected() {
     const scene = this.scene;
     const t = scene.selectedTower;
     if (!t) return;
-    if (!t.canUpgrade()) return;
-    // Tier-3 jump requires the player-level unlock.
-    const tierGate = tierUnlockInfo(scene, t);
-    if (tierGate && !tierGate.unlocked) {
-      scene.hud.floatText(t.x, t.y - 40, `LVL ${tierGate.required} TO UNLOCK`, '#b4a8ff');
-      return;
-    }
+    if (!t.canUpgrade() || scene.sellTimers.has(t)) return;
+    const gate = tierUnlockInfo(scene, t);
+    if (gate && !gate.unlocked) return;
     const cost = t.upgradeCost();
-    if (scene.player.money < cost) {
-      scene.hud.floatText(t.x, t.y - 40, `NEED $${cost}`, '#ff6a6a');
-      return;
-    }
+    if (scene.player.money < cost) return;
     scene.player.money -= cost;
     scene.runStats.coinsSpent += cost;
     t.totalSpent += cost;
@@ -229,7 +203,7 @@ export class TowerPanelSystem {
     if (t.level > scene.runStats.highestTowerLevel) scene.runStats.highestTowerLevel = t.level;
     if (!t.canUpgrade()) scene.runStats.towersUpgradedToMax++;
     SFX.play('upgrade');
-    scene.hud.floatText(t.x, t.y - 40, `LVL ${t.level + 1}`, '#7cf29a');
+    scene.hud.floatText(t.x, t.y - 40, `Tier ${t.level + 1}`, '#7cf29a');
     getEvents(scene.game.events).emit('tutorial-tower-upgraded');
     scene.hud.pushHud();
     // Auto-close the panel — the upgrade succeeded so the player isn't
@@ -241,8 +215,6 @@ export class TowerPanelSystem {
     const scene = this.scene;
     const t = scene.selectedTower;
     if (!t) return;
-    // Start the same red-pie countdown walls use, then close the panel
-    // immediately so the world resumes — towers no longer sell instantly.
     scene.sell.startSellTimer(t);
     this.deselectTower();
   }

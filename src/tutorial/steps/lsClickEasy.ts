@@ -10,7 +10,7 @@ export const lsClickEasy: Step = {
   name: 'ls_click_easy',
 
   render(ctx: StepContext) {
-    const { W, H, p, lsP } = ctx;
+    const { H, p, lsP } = ctx;
     if (ctx.isMobile) {
       ctx.showPrompt('Tap Easy difficulty to start.', H - p(20), 1);
     } else {
@@ -18,15 +18,10 @@ export const lsClickEasy: Step = {
     }
     const ls = ctx.scene.scene.get('LevelSelect') as LevelSelectScene | null;
     const easyBtn = ls?.diffButtons.find(b => b.diff === 'easy');
-    if (!ls || !easyBtn || ls.diffBtnW <= 0 || ls.diffBtnH <= 0) return;
-    // diffButtons items live inside the panel container at (W/2, H/2);
-    // text.y is the panel-relative center y of the Easy row.
-    const cx = W / 2;
-    const cy = H / 2 + easyBtn.text.y;
-    const btnW = ls.diffBtnW;
-    const btnH = ls.diffBtnH;
-    ctx.drawDimWithCutout(cx - btnW / 2, cy - btnH / 2, btnW, btnH);
-    ctx.drawArrow(cx - btnW / 2 - lsP(20), cy, 'right');
+    if (!easyBtn) return;
+    const bounds = easyBtn.bg.getBounds();
+    ctx.drawDimWithCutout(bounds.x, bounds.y, bounds.width, bounds.height);
+    ctx.drawArrow(bounds.left - lsP(22), bounds.centerY, 'right');
   },
 
   onDiffClicked(ctx: StepContext, diff: string) {

@@ -28,9 +28,9 @@ export class GamePlaceWallsStep implements Step {
     const { W, H, p } = ctx;
     const controlsHint = ctx.isMobile
       ? 'Tip: tap the wall icon to leave build mode.'
-      : 'Drag to draw walls. Hold Shift to erase.\nRelease the mouse to build.\nTip: right-click or ESC to leave build mode.';
+      : 'Drag across open tiles and release to build.';
     ctx.showPrompt(
-      `Place walls to funnel enemies past your tower! (${this.wallsPlaced}/3)\nEnemies will pathfind around walls.\n${controlsHint}`,
+      `Place walls to funnel enemies past your tower! (${this.wallsPlaced}/3)\nLeave a path open for enemies.\n${controlsHint}`,
       p(150),
     );
     ctx.overlay.fillStyle(0x000000, 0.15);

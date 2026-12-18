@@ -120,6 +120,9 @@ class SfxManager {
     arrowShoot: 60,
     cannonShoot: 100,
     wallPlace: 80,
+    // A whole stroke of wall sales can start and finish on the same frame.
+    click: 25,
+    structDestroy: 25,
     hover: 80,
     bossSpawn: 1500,
     spikeRise: 1800,

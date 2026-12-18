@@ -18,7 +18,8 @@ type Tile = { x: number; y: number };
 type WallDraft = {
   lastTile: Tile;
   moved: boolean;
-  tiles: Map<string, { tile: Tile; ghost: Phaser.GameObjects.Sprite }>;
+  selling: boolean;
+  tiles: Map<string, { tile: Tile; ghost: Phaser.GameObjects.Sprite | Phaser.GameObjects.Rectangle }>;
 };
 
 function* wallStroke(from: Tile, to: Tile): Generator<Tile> {
@@ -270,6 +271,9 @@ export class BuildSystem {
         tx >= t.tileX && tx < t.tileX + t.size &&
         ty >= t.tileY && ty < t.tileY + t.size);
       if (hit) {
+        // Spending the tutorial's tower budget early strands the upgrade lesson.
+        const step = getRegistry(scene.game).get('tutorialStep');
+        if (step && step !== 'game_click_tower' && step !== 'game_upgrade_tower') return;
         scene.towerSelect.selectTower(hit);
         return;
       }
@@ -310,9 +314,11 @@ export class BuildSystem {
       if (!this.sellWallAt(tile)) this.placeWalls([tile]);
     } else if ('button' in p.event && p.event.button === 0) {
       this.cancelWallDraft();
-      const draft = { lastTile: tile, moved: p.event.shiftKey, tiles: new Map() };
+      const selling = p.event.shiftKey && !getRegistry(scene.game).get('tutorialActive');
+      const draft: WallDraft = { lastTile: tile, moved: false, selling, tiles: new Map() };
       this.wallDraft = draft;
-      if (!p.event.shiftKey) this.paintWallTiles(draft, [tile]);
+      if (selling) this.markWallSales(draft, [tile]);
+      else if (!this.wallAt(tile)) this.paintWallTiles(draft, [tile]);
     }
   }
 
@@ -332,7 +338,10 @@ export class BuildSystem {
     if (!p.event.shiftKey && tile.x === last.x && tile.y === last.y) return;
     draft.moved = true;
     draft.lastTile = tile;
-    if (p.event.shiftKey) {
+    // Starting with Shift sells built walls. Shift mid-build trims only the preview.
+    if (draft.selling) {
+      this.markWallSales(draft, wallStroke(last, tile));
+    } else if (p.event.shiftKey) {
       for (const cell of [last, ...wallStroke(last, tile)]) {
         const key = gridKey(cell.x, cell.y);
         draft.tiles.get(key)?.ghost.destroy();
@@ -354,6 +363,10 @@ export class BuildSystem {
     this.extendWallDraft(draft, p);
     const tiles = Array.from(draft.tiles.values(), ({ tile }) => tile);
     this.cancelWallDraft();
+    if (draft.selling) {
+      for (const tile of tiles) this.sellWallAt(tile);
+      return;
+    }
     if (!draft.moved && !p.event.shiftKey && this.sellWallAt(draft.lastTile)) return;
     this.placeWalls(tiles);
   }
@@ -405,10 +418,28 @@ export class BuildSystem {
     this.showBuildError(error);
   }
 
-  private sellWallAt({ x, y }: Tile): boolean {
+  private wallAt({ x, y }: Tile) {
+    return this.scene.walls.find(w => w.tileX === x && w.tileY === y);
+  }
+
+  private markWallSales({ tiles }: WallDraft, candidates: Iterable<Tile>) {
+    const scene = this.scene;
+    for (const tile of candidates) {
+      const key = gridKey(tile.x, tile.y);
+      if (tiles.has(key)) continue;
+      const wall = this.wallAt(tile);
+      if (!wall || scene.sellTimers.has(wall)) continue;
+      const ghost = scene.add.rectangle(wall.x, wall.y, CFG.tile - 2, CFG.tile - 2, 0xd52a25, 0.55)
+        .setStrokeStyle(2, 0xff6954).setDepth(800);
+      tiles.set(key, { tile, ghost });
+    }
+    this.showBuildError('');
+  }
+
+  private sellWallAt(tile: Tile): boolean {
     const scene = this.scene;
     if (getRegistry(scene.game).get('tutorialActive')) return false;
-    const wall = scene.walls.find(w => w.tileX === x && w.tileY === y);
+    const wall = this.wallAt(tile);
     if (!wall) return false;
     scene.sell.startSellTimer(wall);
     return true;
@@ -482,7 +513,7 @@ export class BuildSystem {
       if (scene.input.mousePointer.leftButtonDown()) {
         const pointer = scene.input.mousePointer;
         const tile = scene.pathing.worldToTile(pointer.worldX, pointer.worldY);
-        const outOfRange = !this.inBuildRange(tile.x, tile.y);
+        const outOfRange = !this.wallDraft.selling && !this.inBuildRange(tile.x, tile.y);
         scene.ghost.setPosition((tile.x + 0.5) * CFG.tile, (tile.y + 0.5) * CFG.tile)
           .setVisible(outOfRange).setTint(0xff8888);
         scene.deleteIcon.setVisible(false);
@@ -523,7 +554,7 @@ export class BuildSystem {
       // to-sell still works through the regular pointer-down handler.
       const wallHere = !getRegistry(scene.game).get('tutorialActive')
         && !getRegistry(scene.game).get('isMobile')
-        && scene.walls.find(w => w.tileX === tx && w.tileY === ty);
+        && this.wallAt({ x: tx, y: ty });
       if (wallHere) {
         scene.ghost.setVisible(false);
         // If the wall already has a pending sell timer the marker is

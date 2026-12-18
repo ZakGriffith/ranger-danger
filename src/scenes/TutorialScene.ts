@@ -125,9 +125,12 @@ export class TutorialScene extends Phaser.Scene {
       this.repositionSkipBtn();
       if (!this.pendingStep) this.showStep();
     };
+    // UI restarts after resize. Only its new controls have the final positions.
+    getEvents(this.game.events).on('hud-ready', onScaleResize);
     this.scale.on(Phaser.Scale.Events.RESIZE, onScaleResize);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       getEvents(this.game.events).off('viewport-changed', onViewportChanged);
+      getEvents(this.game.events).off('hud-ready', onScaleResize);
       this.scale.off(Phaser.Scale.Events.RESIZE, onScaleResize);
     });
 
@@ -302,6 +305,7 @@ export class TutorialScene extends Phaser.Scene {
   }
 
   showStep() {
+    this.promptText.setText('');
     this.overlay.clear();
     this.textBg.clear();
     this.promptCard?.setVisible(false);

@@ -85,7 +85,8 @@ test('only new wave and boss progress pays out after a defeat, even across reloa
 });
 
 test('two-boss missions bank each phase once and wave-only missions have no boss requirement', () => {
-  assert.equal(campaignXp(mission(1, 1, 50), 'easy', false, {}, 0).progress, 75);
+  assert.equal(campaignXp(mission(2, 1, 50), 'easy', false, {}, 0).progress, 75);
+  assert.equal(campaignXp(mission(1, 1, 100), 'easy', false, {}, 0).progress, 60);
   for (const [id, mid] of [[5, 1], [6, 2]]) {
     assert.equal(campaignXp(mission(id, mid, 100, 50), 'easy', false, {}, 0).progress, 40);
     assert.equal(campaignXp(mission(id, mid + 1), 'easy', false, {}, 40).xp.total, 10);

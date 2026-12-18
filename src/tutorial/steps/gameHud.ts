@@ -1,3 +1,4 @@
+import { tutorialUI } from '../highlight';
 import type { Step, StepContext } from '../Step';
 
 /**
@@ -14,9 +15,9 @@ export const gameHud: Step = {
 
   render(ctx: StepContext) {
     const { W, H, p, fs } = ctx;
-    // UIScene layout: circles at y=p(20) r=p(9), wave bar bottom at p(20)+p(52)=p(72)
+    const { health, wave, gold } = tutorialUI(ctx).tutorialHud;
     const hudTop = p(4);
-    const hudBottom = p(80);
+    const hudBottom = Math.max(health.bottom, wave.bottom, gold.bottom) + p(4);
     // Dim everything below the HUD
     ctx.overlay.fillStyle(0x000000, 0.55);
     ctx.overlay.fillRect(0, hudBottom + p(6), W, H - hudBottom - p(6));
@@ -26,7 +27,7 @@ export const gameHud: Step = {
 
     // HP label — arrow pointing up to HP bar (top-left)
     const hpLabelY = hudBottom + p(28);
-    const hpCenterX = p(100);
+    const hpCenterX = health.centerX;
     ctx.drawArrow(hpCenterX, hudBottom + p(10), 'up');
     const hpLabel = ctx.scene.add.text(hpCenterX, hpLabelY, 'HEALTH', {
       fontFamily: 'monospace', fontSize: fs(11), color: '#d94a4a',
@@ -35,7 +36,7 @@ export const gameHud: Step = {
     ctx.trackLabel(hpLabel);
 
     // Wave progress label — arrow pointing up to center progress circles
-    const waveCenterX = W / 2;
+    const waveCenterX = wave.centerX;
     ctx.arrowGfx.fillStyle(0x4ad96a, 0.9);
     const asz = p(10);
     const ay = hudBottom + p(10);
@@ -47,7 +48,7 @@ export const gameHud: Step = {
     ctx.trackLabel(waveLabel);
 
     // Gold label — arrow pointing up to gold badge (top-right)
-    const goldCenterX = W - p(80);
+    const goldCenterX = gold.centerX;
     ctx.arrowGfx.fillTriangle(goldCenterX - asz, ay, goldCenterX + asz, ay, goldCenterX, ay - asz * 1.5);
     const goldLabel = ctx.scene.add.text(goldCenterX, hpLabelY, 'GOLD', {
       fontFamily: 'monospace', fontSize: fs(11), color: '#ffd84a',

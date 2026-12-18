@@ -6,19 +6,17 @@ export const lsClickStart: Step = {
   name: 'ls_click_start',
 
   render(ctx: StepContext) {
-    const { W, H, p } = ctx;
+    const { p } = ctx;
     const verb = ctx.isMobile ? 'Tap' : 'Click';
     ctx.showPrompt(`${verb} START to begin!`, p(80));
     // Read the live position from LevelSelectScene so the highlight
     // tracks any layout change (e.g. adding a difficulty) without us
     // having to mirror the math here.
     const ls = ctx.scene.scene.get('LevelSelect') as LevelSelectScene | null;
-    if (ls && ls.startBtnG && ls.startBtnW > 0 && ls.startBtnH > 0) {
-      // startBtnY is panel-relative; the panel sits at canvas center.
-      const absStartTop = H / 2 + ls.startBtnY;
-      ctx.drawDimWithCutout(W / 2 - ls.startBtnW / 2, absStartTop, ls.startBtnW, ls.startBtnH);
-      ctx.drawArrow(W / 2, absStartTop - p(8), 'down');
-    }
+    if (!ls?.startBtnG) return;
+    const bounds = ls.startBtnG.getBounds();
+    ctx.drawDimWithCutout(bounds.x, bounds.y, bounds.width, bounds.height);
+    ctx.drawArrow(bounds.centerX, bounds.top - p(22), 'down');
   },
 
   onGameReady(ctx: StepContext) {

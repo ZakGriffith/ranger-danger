@@ -36,7 +36,7 @@ export interface LevelDef {
 // IDs identify saved medals and terrain; campaign position comes from this array.
 export const LEVELS: LevelDef[] = [
   { id: 1, name: "Meadow", biome: 'grasslands', chapter: 'woodlands', x: 130, y: 350,
-    connectsTo: [2], unlockCost: 0, implemented: true, completion: 'waves',
+    connectsTo: [2], unlockCost: 0, implemented: true,
     rampFactor: 0.93, minInterval: 350, waveSize: 100, clusterMax: 4 },
   { id: 2, name: "Forest", biome: 'forest', chapter: 'woodlands', x: 175, y: 445,
     connectsTo: [18], unlockCost: 1, implemented: true, completion: 'waves',

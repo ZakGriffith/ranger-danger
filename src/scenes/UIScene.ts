@@ -78,6 +78,8 @@ export class UIScene extends Phaser.Scene {
   private towerIndicators = new Map<Tower, { bg: Phaser.GameObjects.Sprite; ptr: Phaser.GameObjects.Sprite }>();
   private bossIndicators = new Map<Boss, { bg: Phaser.GameObjects.Sprite; ptr: Phaser.GameObjects.Sprite }>();
   private upgradePanel: UpgradePanel | null = null;
+  tutorialHud!: Record<'health' | 'gold' | 'upgrades' | 'wave', Phaser.Geom.Rectangle>;
+  get levelUpgradesOpen() { return this.upgradePanel !== null; }
   private upgradeBtnAnchor: { x: number; y: number; w: number; h: number } | null = null;
   private upgradesLocked = false;
   private upgradesLockOverlay: Phaser.GameObjects.Graphics | null = null;
@@ -100,11 +102,10 @@ export class UIScene extends Phaser.Scene {
     }
   };
   private readonly onTutorialFinished = () => {
-    this.speedLocked = false;
-    if (this.speedLockOverlay) {
-      this.speedLockOverlay.destroy();
-      this.speedLockOverlay = null;
-    }
+    this.onTutorialSpeedUnlocked();
+    this.onTutorialUpgradesUnlocked();
+  };
+  private readonly onTutorialUpgradesUnlocked = () => {
     this.upgradesLocked = false;
     if (this.upgradesLockOverlay) {
       this.upgradesLockOverlay.destroy();
@@ -140,7 +141,9 @@ export class UIScene extends Phaser.Scene {
     const hint = this.isMobile
       ? 'Tap selected item again to leave build menu'
       : kind === 'wall'
-        ? 'Drag to preview • Shift-drag to erase • Release to build • Esc to cancel'
+        ? getRegistry(this.game).get('tutorialActive')
+          ? 'Drag to draw walls • Release to build'
+          : 'Drag to build • Click to sell or undo • Shift-drag to sell several • Esc starts the sale countdown'
         : 'Right-click, B, or ESC to leave build menu';
     this.buildHintText.setText(hint).setVisible(active);
     if (!active) this.buildErrorText.setVisible(false);
@@ -328,12 +331,12 @@ export class UIScene extends Phaser.Scene {
     this.moneyText = this.add.text(gbX + gbW - this.p(8), coinY, '0', this.hudText(14, EQUIPMENT.gold)).setOrigin(1, 0.5);
 
     // Upgrades button — sits directly to the left of the money badge.
-    const upgW = this.p(96), upgH = this.p(26);
+    const upgW = this.p(122), upgH = this.p(26);
     const upgX = gbX - this.p(6) - upgW, upgY = coinY - upgH / 2;
-    const upgIdle = this.canvasTexture('hud_upg_idle', () => drawEquipmentPaneCanvas(96, 26, this.sf, EQUIPMENT.panel));
-    const upgHover = this.canvasTexture('hud_upg_hover', () => drawEquipmentPaneCanvas(96, 26, this.sf, EQUIPMENT.panelHover));
+    const upgIdle = this.canvasTexture('hud_upg_idle', () => drawEquipmentPaneCanvas(122, 26, this.sf, EQUIPMENT.panel));
+    const upgHover = this.canvasTexture('hud_upg_hover', () => drawEquipmentPaneCanvas(122, 26, this.sf, EQUIPMENT.panelHover));
     const upgImg = this.add.image(upgX + upgW / 2, coinY, upgIdle).setDisplaySize(upgW + this.p(4), upgH + this.p(4));
-    this.add.text(upgX + upgW / 2, coinY, 'UPGRADES', this.hudText(10, EQUIPMENT.cream)).setOrigin(0.5);
+    this.add.text(upgX + upgW / 2, coinY, 'LEVEL UPGRADES', this.hudText(10, EQUIPMENT.cream)).setOrigin(0.5);
     this.add.rectangle(upgX + upgW / 2, coinY, upgW, upgH, 0x000000, 0)
       .setInteractive({ useHandCursor: true })
       .on('pointerdown', () => this.openUpgradePanel())
@@ -341,10 +344,9 @@ export class UIScene extends Phaser.Scene {
       .on('pointerout', () => upgImg.setTexture(upgIdle).setDisplaySize(upgW + this.p(4), upgH + this.p(4)));
     this.upgradeBtnAnchor = { x: upgX, y: upgY, w: upgW, h: upgH };
 
-    // Lock the UPGRADES button during the tutorial — paired with the
-    // speed-slot lock above. The `tutorial-finished` listener tears the
-    // overlay back off and clears the flag.
-    this.upgradesLocked = !!getRegistry(this.game).get('tutorialActive');
+    const tutorialStep = getRegistry(this.game).get('tutorialStep');
+    this.upgradesLocked = !!getRegistry(this.game).get('tutorialActive')
+      && tutorialStep !== 'game_level_upgrades' && tutorialStep !== 'game_done';
     if (this.upgradesLocked) {
       this.upgradesLockOverlay = this.buildUpgradesLockOverlay();
     }
@@ -401,10 +403,7 @@ export class UIScene extends Phaser.Scene {
     this.speedLabel = this.add.text(0, -this.p(1), speedLabels[this.speedIdx], this.hudText(22, EQUIPMENT.gold)).setOrigin(0.5);
     this.btnSpeed.add(this.speedLabel);
 
-    // Speed is locked during the tutorial. Lock state survives the lock
-    // overlay so SPACE / 5 / hotbar-click all share the same gate; the
-    // `tutorial-finished` listener tears the overlay back off.
-    this.speedLocked = !!getRegistry(this.game).get('tutorialActive');
+    this.speedLocked = this.upgradesLocked && tutorialStep !== 'game_speed';
     if (this.speedLocked) {
       this.speedLockOverlay = buildLockOverlay();
       this.btnSpeed.add(this.speedLockOverlay);
@@ -501,9 +500,12 @@ export class UIScene extends Phaser.Scene {
     this.waveBarH = this.p(7);
     this.waveBarGfx = this.add.graphics();
 
+    this.tutorialHud = {
+      health: healthPane.getBounds(), gold: goldPane.getBounds(), upgrades: upgImg.getBounds(),
+      wave: new Phaser.Geom.Rectangle(barX, 0, barW, barY + this.p(10)),
+    };
     getRegistry(this.game).set('hudBounds', [
-      healthPane.getBounds(), goldPane.getBounds(), upgImg.getBounds(), this.menuButton.getBounds(),
-      new Phaser.Geom.Rectangle(barX, 0, barW, barY + this.p(10)),
+      ...Object.values(this.tutorialHud), this.menuButton.getBounds(),
       Phaser.Geom.Rectangle.Union(this.btnTower.getBounds(), this.btnSpeed.getBounds()),
     ]);
 
@@ -517,7 +519,7 @@ export class UIScene extends Phaser.Scene {
     ).setOrigin(0.5, 1).setDepth(900).setVisible(false);
 
     // Build error message (sits above the cancel hint while hovering invalid tile)
-    const errorY = this.buildHintText.y - this.buildHintText.height - this.p(8);
+    const errorY = Math.min(H * 0.72, this.buildHintText.y - this.buildHintText.height - this.p(22));
     this.buildErrorText = this.add.text(W / 2, errorY, '', this.hudText(12, '#ff9a8a', { backgroundColor: '#3a1014CC', padding: { x: Number(this.p(10)), y: Number(this.p(4)) } })).setOrigin(0.5, 1).setDepth(900).setVisible(false);
 
     // listen for HUD updates
@@ -526,13 +528,8 @@ export class UIScene extends Phaser.Scene {
     getEvents(this.game.events).on('boss-spawn', this.onBossSpawn);
     getEvents(this.game.events).on('boss-hp', this.onBossHp);
     getEvents(this.game.events).on('boss-died', this.onBossDied);
-    // game_speed tutorial step fires this so the player can press the
-    // speed slot while reading its prompt (the broader UPGRADES lock
-    // stays on until tutorial-finished).
     getEvents(this.game.events).on('tutorial-speed-unlocked', this.onTutorialSpeedUnlocked);
-    // Tutorial wrapped — drop the UPGRADES lock (speed already unlocked
-    // a step earlier). Also a safety net for the speed slot in case a
-    // skip-path bypassed game_speed entirely.
+    getEvents(this.game.events).on('tutorial-upgrades-unlocked', this.onTutorialUpgradesUnlocked);
     getEvents(this.game.events).on('tutorial-finished', this.onTutorialFinished);
     getEvents(this.game.events).on('build-error', this.onBuildError);
     getEvents(this.game.events).on('build-mode', this.onBuildMode);
@@ -642,6 +639,7 @@ export class UIScene extends Phaser.Scene {
     // Re-layout on rotation / window resize. Restarting cleanly rebuilds every
     // element at the new uiScale; shutdown() above unbinds the listeners so
     // they don't accumulate across restarts.
+    getEvents(this.game.events).emit('hud-ready');
     const onViewportChanged = () => {
       // Clear joystick state so the player doesn't drift after restart.
       getRegistry(this.game).set('joystickX', 0);
@@ -839,12 +837,13 @@ export class UIScene extends Phaser.Scene {
           ['Move ranger', 'WASD or Arrow Keys'],
           ['Choose build item', '1 Arrow Tower, 2 Cannon, 4 Wall'],
           ['Place/select tower', 'Left-click'],
+          ['Sell walls', '4, then click a wall or Shift-drag a row'],
           ['Leave build menu', 'Right-click, B, or ESC'],
           ['Cycle speed', 'Space or hotbar speed slot'],
           ['Pause/menu', 'M or MENU button'],
         ];
     const lineTop = boxY + this.p(80);
-    const lineGap = this.p(this.isMobile ? 38 : 34);
+    const lineGap = this.p(this.isMobile ? 38 : 31);
     const labelX = boxX + this.p(40);
     const valueX = boxX + this.p(this.isMobile ? 182 : 194);
     items.push(this.menuRule(W / 2, lineTop - lineGap / 2 - this.p(4), boxW - this.p(80)));
@@ -1177,6 +1176,7 @@ export class UIScene extends Phaser.Scene {
     if (this.upgradePanel || !this.upgradeBtnAnchor || this.upgradesLocked) return;
     const game = this.scene.get('Game') as GameScene;
     if (!game || !game.player || game.endState?.gameOver) return;
+    if (game.selectedTower) game.towerSelect.deselectTower();
     // Match the tower-panel pause set: pausing physics alone leaves the
     // GameScene update loop running, so towers keep re-triggering their
     // attack animations every fireRate while the menu is open.
@@ -1520,6 +1520,7 @@ export class UIScene extends Phaser.Scene {
     getEvents(this.game.events).off('boss-hp', this.onBossHp);
     getEvents(this.game.events).off('boss-died', this.onBossDied);
     getEvents(this.game.events).off('tutorial-finished', this.onTutorialFinished);
+    getEvents(this.game.events).off('tutorial-upgrades-unlocked', this.onTutorialUpgradesUnlocked);
     getEvents(this.game.events).off('tutorial-speed-unlocked', this.onTutorialSpeedUnlocked);
     getEvents(this.game.events).off('build-error', this.onBuildError);
     getEvents(this.game.events).off('build-mode', this.onBuildMode);

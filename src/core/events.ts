@@ -63,6 +63,7 @@ export type BossHpPayload = { hp: number; maxHp: number };
 export interface EventMap {
   // HUD / render
   hud: [HudState];
+  'hud-ready': [];
   'viewport-changed': [ViewportInfo];
   'build-error': [string];
   'build-mode': [active: boolean, kind: BuildKind, towerKind?: TowerKind];
@@ -96,6 +97,7 @@ export interface EventMap {
   'tutorial-tower-upgraded': [];
   'tutorial-tower-deselected': [];
   'tutorial-speed-unlocked': [];
+  'tutorial-upgrades-unlocked': [];
   'tutorial-finished': [];
 }
 

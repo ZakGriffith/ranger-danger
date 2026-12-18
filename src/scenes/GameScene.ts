@@ -650,7 +650,7 @@ export class GameScene extends Phaser.Scene {
     this.selectionRing = this.add.graphics().setDepth(798).setVisible(false);
 
     // tower upgrade panel (built once, positioned/shown on selection)
-    this.towerPanel = this.add.container(0, 0).setDepth(900).setVisible(false);
+    this.towerPanel = this.add.container(0, 0).setDepth(960).setVisible(false);
 
     // events from UI
     getEvents(this.events).emit('hud', this.hudState());

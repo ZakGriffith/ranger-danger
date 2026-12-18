@@ -1,3 +1,4 @@
+import { highlightSlot } from '../highlight';
 import type { Step, StepContext } from '../Step';
 
 /**
@@ -13,22 +14,14 @@ export const gamePress1: Step = {
   },
 
   render(ctx: StepContext) {
-    const { W, H, p } = ctx;
+    const { H, p } = ctx;
     ctx.showPrompt(
       ctx.isMobile
         ? 'Time to build defenses!\nTap the hotbar to select the Arrow Tower.'
         : 'Time to build defenses!\nPress 1 or click the hotbar to select the Arrow Tower.',
-      H - p(140),
+      H - p(166),
     );
-    // Highlight hotbar slot 1
-    const slotSize = p(48);
-    const slotGap = p(10);
-    const hotbarY = H - slotSize - p(32);
-    const barCenterX = W / 2;
-    const slots = 5;
-    const slotX = barCenterX - (slots * slotSize + (slots - 1) * slotGap) / 2 + slotSize / 2;
-    ctx.drawDimWithRect(slotX - slotSize / 2 - p(4), hotbarY - p(4), slotSize + p(8), slotSize + p(8));
-    ctx.drawArrow(slotX, hotbarY - p(12), 'down');
+    highlightSlot(ctx, 'btnTower');
   },
 
   onBuildMode(ctx: StepContext, _active: boolean, kind: string) {

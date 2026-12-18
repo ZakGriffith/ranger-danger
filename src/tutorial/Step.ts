@@ -26,6 +26,7 @@ export type TutorialStepName =
   | 'game_upgrade_tower'
   | 'game_deselect_tower'
   | 'game_speed'
+  | 'game_level_upgrades'
   | 'game_done'
   | 'complete';
 

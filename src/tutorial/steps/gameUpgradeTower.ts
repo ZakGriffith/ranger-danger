@@ -1,19 +1,21 @@
 import type { Step, StepContext } from '../Step';
 
-/**
- * "Click/Tap UPGRADE." Prompt sits at the bottom of the canvas so it
- * doesn't overlap the tower-select panel that pops up above the tower.
- */
 export const gameUpgradeTower: Step = {
   name: 'game_upgrade_tower',
 
   render(ctx: StepContext) {
-    ctx.showPrompt(
-      ctx.isMobile
-        ? 'Tap the Upgrade button to make your tower stronger!'
-        : 'Click the Upgrade button to make your tower stronger!',
-      ctx.H - ctx.p(120),
-    );
+    const game = ctx.gameScene;
+    const { x, y, w, h } = game.towerPanelBounds;
+    const camera = game.cameras.main;
+    const left = (x - camera.worldView.x) * camera.zoom;
+    const top = (y - camera.worldView.y) * camera.zoom;
+    ctx.drawDimWithRect(left, top, w * camera.zoom, h * camera.zoom);
+    const promptY = top > ctx.p(165) ? ctx.p(120) : ctx.H - ctx.p(123);
+    ctx.showPrompt('Choose Upgrade to increase damage, range and firing speed.', promptY);
+  },
+
+  onTowerDeselected(ctx: StepContext) {
+    if (!ctx.pendingStep) ctx.advanceTo('game_click_tower');
   },
 
   onTowerUpgraded(ctx: StepContext) {
