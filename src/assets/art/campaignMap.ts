@@ -10,20 +10,20 @@ const MISSION_ANCHORS: Readonly<Record<number, readonly [number, number]>> = {
   18: [229, 771],
   19: [340, 622],
   4: [258, 496],
-  20: [123, 411],
-  21: [187, 323],
+  20: [117, 417],
+  21: [192, 309],
   5: [376, 182],
   6: [569, 100],
   7: [832, 131],
-  8: [1162, 116],
-  22: [1306, 152],
-  9: [1380, 258],
-  3: [1428, 365],
+  8: [1137, 116],
+  22: [1351, 117],
+  9: [1370, 249],
+  3: [1428, 371],
   23: [1261, 411],
-  24: [1390, 538],
-  10: [1430, 650],
+  24: [1383, 533],
+  10: [1432, 663],
   11: [1258, 780],
-  12: [1102, 856],
+  12: [1102, 869],
   13: [956, 803],
   14: [731, 671],
   15: [1045, 591],
@@ -118,4 +118,54 @@ export function drawCampaignFogCanvas(map: HTMLImageElement, revealed: ReadonlyS
   }
   ctx.putImageData(pixels, 0, 0);
   return canvas;
+}
+
+// Bend long, fine strands around broader pockets of mist. Blend the two ends
+// of the field so it can drift indefinitely without a visible join.
+function wispPattern(ctx: CanvasRenderingContext2D) {
+  const tile = document.createElement('canvas');
+  tile.width = ctx.canvas.width;
+  tile.height = ctx.canvas.height + 16;
+  const paint = tile.getContext('2d')!;
+  const pixels = paint.createImageData(tile.width, tile.height);
+  const strand = (x: number, y: number) => {
+    const curl = fbm(x, y * 1.6, 48, 67, 3);
+    const density = fbm(x, y * 4 + curl * 48, 32, 83, 4);
+    return smooth((density - 0.42) * 3.2) * smooth((curl - 0.2) * 2.1);
+  };
+  for (let y = 0, i = 0; y < tile.height; y++) {
+    for (let x = 0; x < tile.width; x++, i += 4) {
+      const seam = smooth(1 - x / 60);
+      const alpha = strand(x, y) * (1 - seam) + (seam ? strand(tile.width + x, y) * seam : 0);
+      pixels.data[i] = 227;
+      pixels.data[i + 1] = 236;
+      pixels.data[i + 2] = 240;
+      pixels.data[i + 3] = Math.round(76 * alpha);
+    }
+  }
+  paint.putImageData(pixels, 0, 0);
+  return ctx.createPattern(tile, 'repeat')!;
+}
+
+export function createMistPainter(ctx: CanvasRenderingContext2D, fog: HTMLCanvasElement) {
+  const { width, height } = ctx.canvas;
+  const pattern = wispPattern(ctx);
+  return (seconds: number) => {
+    ctx.clearRect(0, 0, width, height);
+    ctx.save();
+    ctx.fillStyle = pattern;
+    const dx = (seconds * 2.2) % width;
+    const dy = -8 + 3 * Math.sin(seconds * 0.38);
+    ctx.translate(dx, dy);
+    ctx.fillRect(-dx, -dy, width, height);
+    ctx.setTransform(1.35, 0, 0, -1.4, (seconds * 3.9) % (width * 1.35), height + 23 + 5 * Math.sin(seconds * 0.24));
+    ctx.globalAlpha = 0.65;
+    ctx.fillRect(-width, 0, width * 2, height);
+    ctx.restore();
+
+    // Keep the painted terrain stationary and all playable ground clear.
+    ctx.globalCompositeOperation = 'destination-in';
+    ctx.drawImage(fog, 0, 0, width, height);
+    ctx.globalCompositeOperation = 'source-over';
+  };
 }
