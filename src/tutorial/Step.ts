@@ -20,6 +20,7 @@ export type TutorialStepName =
   | 'game_watch_tower'
   | 'game_press_4'
   | 'game_place_walls'
+  | 'game_sell_walls'
   | 'game_loot_coins'
   | 'game_collect_60'
   | 'game_click_tower'

@@ -314,7 +314,7 @@ export class BuildSystem {
       if (!this.sellWallAt(tile)) this.placeWalls([tile]);
     } else if ('button' in p.event && p.event.button === 0) {
       this.cancelWallDraft();
-      const selling = p.event.shiftKey && !getRegistry(scene.game).get('tutorialActive');
+      const selling = p.event.shiftKey && this.canSellWalls;
       const draft: WallDraft = { lastTile: tile, moved: false, selling, tiles: new Map() };
       this.wallDraft = draft;
       if (selling) this.markWallSales(draft, [tile]);
@@ -381,6 +381,7 @@ export class BuildSystem {
   private paintWallTiles({ tiles }: WallDraft, candidates: Iterable<Tile>) {
     const scene = this.scene;
     const limit = this.wallPlacementLimit();
+    if (getRegistry(scene.game).get('tutorialStep') === 'game_sell_walls') return;
     const pending = Array.from(candidates).filter(({ x, y }) => !tiles.has(gridKey(x, y)));
     if (!pending.length) return;
 
@@ -436,9 +437,14 @@ export class BuildSystem {
     this.showBuildError('');
   }
 
+  private get canSellWalls() {
+    const registry = getRegistry(this.scene.game);
+    return !registry.get('tutorialActive') || registry.get('tutorialStep') === 'game_sell_walls';
+  }
+
   private sellWallAt(tile: Tile): boolean {
     const scene = this.scene;
-    if (getRegistry(scene.game).get('tutorialActive')) return false;
+    if (!this.canSellWalls) return false;
     const wall = this.wallAt(tile);
     if (!wall) return false;
     scene.sell.startSellTimer(wall);
@@ -552,7 +558,7 @@ export class BuildSystem {
       // so suppress the red X there — it would spuriously appear over
       // the just-placed wall every time the player taps to build. Tap-
       // to-sell still works through the regular pointer-down handler.
-      const wallHere = !getRegistry(scene.game).get('tutorialActive')
+      const wallHere = this.canSellWalls
         && !getRegistry(scene.game).get('isMobile')
         && this.wallAt({ x: tx, y: ty });
       if (wallHere) {
@@ -566,6 +572,9 @@ export class BuildSystem {
           scene.deleteIcon.setPosition(tx * CFG.tile + CFG.tile / 2, ty * CFG.tile + CFG.tile / 2)
             .setVisible(true);
         }
+      } else if (getRegistry(scene.game).get('tutorialStep') === 'game_sell_walls') {
+        scene.ghost.setVisible(false);
+        scene.deleteIcon.setVisible(false);
       } else {
         scene.ghost.setVisible(true);
         scene.deleteIcon.setVisible(false);

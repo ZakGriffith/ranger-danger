@@ -611,9 +611,11 @@ export class GameScene extends Phaser.Scene {
       this.build.toggleBuild('tower', 'cannon');
     });
     // Key 3 reserved for mage tower (not yet implemented)
+    const wallToolAllowed = (step: string) =>
+      step === 'game_press_4' || step === 'game_place_walls' || step === 'game_sell_walls';
     this.input.keyboard!.on('keydown-FOUR', () => {
       const ts = getRegistry(this.game).get('tutorialStep');
-      if (ts && ts !== 'game_press_4' && ts !== 'game_place_walls') return;
+      if (ts && !wallToolAllowed(ts)) return;
       this.build.toggleBuild('wall');
     });
     this.input.keyboard!.on('keydown-ESC', () => {
@@ -670,9 +672,7 @@ export class GameScene extends Phaser.Scene {
       const ts = getRegistry(this.game).get('tutorialStep');
       if (ts) {
         if (ts === 'game_press_1' && k === 'tower' && tk === 'arrow') { /* allowed */ }
-        // Tutorial caps placements at 3 walls — once 3 are down, don't let
-        // the player re-enter wall build mode and click into a dead state.
-        else if ((ts === 'game_press_4' || ts === 'game_place_walls') && k === 'wall' && this.walls.length < 3) { /* allowed */ }
+        else if (k === 'wall' && wallToolAllowed(ts)) { /* allowed */ }
         // Tutorial caps placements at 1 arrow tower — once placed, don't let
         // the player re-enter tower build mode and try to place another.
         else if (ts === 'game_place_tower' && k === 'tower' && tk === 'arrow' && this.towers.length === 0) { /* allowed */ }

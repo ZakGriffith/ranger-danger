@@ -129,6 +129,8 @@ export class TutorialScene extends Phaser.Scene {
     getEvents(this.game.events).on('hud-ready', onScaleResize);
     this.scale.on(Phaser.Scale.Events.RESIZE, onScaleResize);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.detachListeners();
+      this.promptCard = undefined;
       getEvents(this.game.events).off('viewport-changed', onViewportChanged);
       getEvents(this.game.events).off('hud-ready', onScaleResize);
       this.scale.off(Phaser.Scale.Events.RESIZE, onScaleResize);
@@ -519,10 +521,6 @@ export class TutorialScene extends Phaser.Scene {
 
     this.detachListeners();
     this.scene.stop('Tutorial');
-  }
-
-  shutdown() {
-    this.detachListeners();
   }
 
   private detachListeners() {
