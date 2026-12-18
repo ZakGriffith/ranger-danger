@@ -36,7 +36,7 @@ function valueNoise(x: number, y: number, scale: number, seed: number): number {
   const a = hash2(gx, gy, seed), b = hash2(gx + 1, gy, seed), c = hash2(gx, gy + 1, seed), d = hash2(gx + 1, gy + 1, seed);
   return (a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + d * u) * v;
 }
-function fbm(x: number, y: number, scale: number, seed: number, octaves = 2): number {
+export function fbm(x: number, y: number, scale: number, seed: number, octaves = 2): number {
   let sum = 0, amp = 1, norm = 0;
   for (let i = 0; i < octaves; i++) { sum += valueNoise(x + i * 1013, y - i * 719, scale, seed + i * 31) * amp; norm += amp; amp *= 0.5; scale *= 0.5; }
   return sum / norm;

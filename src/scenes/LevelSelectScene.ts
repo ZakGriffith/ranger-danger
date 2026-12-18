@@ -2,13 +2,13 @@ import Phaser from 'phaser';
 import { getRegistry } from '../core/registry';
 import { getEvents } from '../core/events';
 import { CFG } from '../config';
-import { campaignMapPoint } from '../assets/art/campaignMap';
+import { campaignMapPoint, drawCampaignFogCanvas } from '../assets/art/campaignMap';
 import { isStonebridgeStyle, type StonebridgeStyle } from '../terrain/stonebridge';
 import { SFX } from '../audio/sfx';
 import { computeViewport } from '../viewport';
 import {
   previousLevel, campaignPosition, CHAPTER_LABELS, LEVELS, LevelDef, Difficulty, DIFFICULTY_ORDER, DIFFICULTY_LABELS, BIOME_LABELS, BIOME_NOTES,
-  MEDAL_COLORS, BIOME_COLORS, loadMedals, totalMedals, isLevelUnlocked, MedalStore, STONEBRIDGE_ID
+  MEDAL_COLORS, BIOME_COLORS, loadMedals, totalMedals, hasMedal, isLevelUnlocked, MedalStore, STONEBRIDGE_ID
 } from '../levels';
 import { isTutorialNeeded, markTutorialDone } from './TutorialScene';
 import { drawRangerPortrait } from '../assets/art/ranger/portrait';
@@ -173,9 +173,16 @@ export class LevelSelectScene extends Phaser.Scene {
     const fw = this.p(MAP_FRAME.x1 - MAP_FRAME.x0), fh = this.p(MAP_FRAME.y1 - MAP_FRAME.y0);
     this.textures.get('campaign_map').setFilter(Phaser.Textures.FilterMode.LINEAR);
     this.add.image(fx0, fy0, 'campaign_map').setOrigin(0).setDisplaySize(fw, fh);
+    const revealed = new Set(LEVELS.filter(level => this.unlockedFor(level.id)).map(level => level.id));
+    if (revealed.size < LEVELS.length) {
+      const fog = this.canvasTexture('campaign_fog', () =>
+        drawCampaignFogCanvas(this.textures.get('campaign_map').getSourceImage() as HTMLImageElement, revealed));
+      this.textures.get(fog).setFilter(Phaser.Textures.FilterMode.LINEAR);
+      this.add.image(fx0, fy0, fog).setOrigin(0).setDisplaySize(fw, fh);
+    }
     this.add.image(fx0, fy0, this.canvasTexture('level_map_inset', () => drawMapInsetCanvas(this.sf))).setOrigin(0).setDisplaySize(fw, fh);
 
-    this.drawNodes();
+    this.drawNodes(revealed);
 
     // Title, written on the scroll's margin
     this.add.text(W / 2, this.p(33), 'CHOOSE YOUR MISSION', menuTextStyle('title', this.fs(15), this.sf)).setOrigin(0.5).setDepth(2);
@@ -442,10 +449,11 @@ export class LevelSelectScene extends Phaser.Scene {
     return { hit, width: w };
   }
 
-  drawNodes() {
+  drawNodes(revealed: ReadonlySet<number>) {
+    const next = LEVELS.find(level => level.implemented && revealed.has(level.id) && !hasMedal(this.medalStore, level.id));
     const isMobile = !!getRegistry(this.game).get('isMobile');
     for (const level of LEVELS) {
-      const unlocked = this.unlockedFor(level.id);
+      const unlocked = revealed.has(level.id);
       const medals = this.medalStore[String(level.id)];
       const { x: cx, y: cy } = this.nodePos(level);
       const L = shieldLayout(level.boss);
@@ -453,44 +461,48 @@ export class LevelSelectScene extends Phaser.Scene {
       const ox = cx - this.p(L.cx), oy = cy - this.p(L.cy), fw = this.p(L.w), fh = this.p(L.h);
 
       // Heraldic shield marker; boss levels are crowned, the final one burns.
-      if (level.boss === 'final') {
+      if (unlocked && level.boss === 'final') {
         const ember = this.add.image(ox, oy, this.canvasTexture('level_ember', () => drawEmberGlowCanvas(this.sf)))
           .setOrigin(0).setDisplaySize(fw, fh).setDepth(2).setAlpha(0.55);
         this.tweens.add({ targets: ember, alpha: 1, yoyo: true, repeat: -1, duration: 1400, ease: 'Sine.easeInOut' });
       }
       const key = this.canvasTexture(`level_shield_${level.id}`, () => drawShieldCanvas(level.biome, unlocked, this.sf, level.boss));
-      this.add.image(ox, oy, key).setOrigin(0).setDisplaySize(fw, fh).setDepth(3);
+      const shield = this.add.image(ox, oy, key).setOrigin(0).setDisplaySize(fw, fh).setDepth(3);
+      const lockedAlpha = 0.48;
+      if (!unlocked) shield.setAlpha(lockedAlpha);
 
       // Level name
-      this.add.text(cx, cy + R + this.p(isMobile ? 14 : 10), level.name, {
+      const label = this.add.text(cx, cy + R + this.p(isMobile ? 14 : 10), level.name, {
         fontFamily: 'Cinzel, Georgia, serif', fontSize: this.fs(isMobile ? 18 : 10.5), fontStyle: 'bold',
-        color: unlocked ? INK : 'rgba(43,29,18,0.72)',
+        color: INK,
         stroke: PARCHMENT_LIGHT, strokeThickness: this.p(isMobile ? 4 : 3),
-      }).setOrigin(0.5).setDepth(4);
+      }).setOrigin(0.5).setDepth(4).setVisible(unlocked);
 
-      // Medal dots: inked circles, filled with the medal metal once earned
-      const medalDifficulties = DIFFICULTY_ORDER.filter(diff => diff !== 'endless');
-      const dotY = cy + R + this.p(isMobile ? 30 : 21);
-      const dotSpacing = this.p(9);
-      const startX = cx - (dotSpacing * (medalDifficulties.length - 1)) / 2;
-      const dotG = this.add.graphics().setDepth(4);
-      for (let i = 0; i < medalDifficulties.length; i++) {
-        const diff = medalDifficulties[i];
-        const earned = medals?.[diff] ?? false;
-        const mc = MEDAL_COLORS[diff];
-        const dx = startX + i * dotSpacing;
-        if (earned) {
-          dotG.fillStyle(mc.fill, 1);
-          dotG.fillCircle(dx, dotY, this.p(3));
-          dotG.lineStyle(this.p(0.8), 0x2b1d12, 1);
-          dotG.strokeCircle(dx, dotY, this.p(3));
-          dotG.fillStyle(0xffffff, 0.5);
-          dotG.fillCircle(dx - this.p(1), dotY - this.p(1), this.p(1));
-        } else {
-          dotG.fillStyle(0xe8d6ac, 0.6);
-          dotG.fillCircle(dx, dotY, this.p(3));
-          dotG.lineStyle(this.p(0.8), 0x2b1d12, unlocked ? 0.7 : 0.45);
-          dotG.strokeCircle(dx, dotY, this.p(3));
+      if (unlocked) {
+        // Medal dots: inked circles, filled with the medal metal once earned
+        const medalDifficulties = DIFFICULTY_ORDER.filter(diff => diff !== 'endless');
+        const dotY = cy + R + this.p(isMobile ? 30 : 21);
+        const dotSpacing = this.p(9);
+        const startX = cx - (dotSpacing * (medalDifficulties.length - 1)) / 2;
+        const dotG = this.add.graphics().setDepth(4);
+        for (let i = 0; i < medalDifficulties.length; i++) {
+          const diff = medalDifficulties[i];
+          const earned = medals?.[diff] ?? false;
+          const mc = MEDAL_COLORS[diff];
+          const dx = startX + i * dotSpacing;
+          if (earned) {
+            dotG.fillStyle(mc.fill, 1);
+            dotG.fillCircle(dx, dotY, this.p(3));
+            dotG.lineStyle(this.p(0.8), 0x2b1d12, 1);
+            dotG.strokeCircle(dx, dotY, this.p(3));
+            dotG.fillStyle(0xffffff, 0.5);
+            dotG.fillCircle(dx - this.p(1), dotY - this.p(1), this.p(1));
+          } else {
+            dotG.fillStyle(0xe8d6ac, 0.6);
+            dotG.fillCircle(dx, dotY, this.p(3));
+            dotG.lineStyle(this.p(0.8), 0x2b1d12, 0.7);
+            dotG.strokeCircle(dx, dotY, this.p(3));
+          }
         }
       }
 
@@ -504,7 +516,8 @@ export class LevelSelectScene extends Phaser.Scene {
         if (getRegistry(this.game).get('tutorialStep') === 'ls_click_meadow' && level.id !== 1) return;
         if (!unlocked) {
           const prevName = previousLevel(level.id)!.name;
-          this.showTooltip(cx, cy - R - this.p(14), `Complete ${prevName} first`);
+          const requirement = `Complete ${prevName} first`;
+          this.showTooltip(cx, cy - R - this.p(14), isMobile ? `${level.name} · ${requirement}` : requirement);
           return;
         }
         if (!level.implemented && !this.testUnlockAll) {
@@ -521,7 +534,8 @@ export class LevelSelectScene extends Phaser.Scene {
       // Hover glow: a gold outline round the shield
       if (unlocked) {
         const glowKey = this.canvasTexture(`level_shield_glow_${level.boss ?? 'plain'}`, () => drawShieldGlowCanvas(this.sf, level.boss));
-        const glow = this.add.image(ox, oy, glowKey).setOrigin(0).setDisplaySize(fw, fh).setAlpha(0).setDepth(2);
+        const restingGlow = next === level ? 1 : 0;
+        const glow = this.add.image(ox, oy, glowKey).setOrigin(0).setDisplaySize(fw, fh).setAlpha(restingGlow).setDepth(2);
 
         hitZone.on('pointerover', () => {
           SFX.play('hover');
@@ -532,7 +546,16 @@ export class LevelSelectScene extends Phaser.Scene {
         });
         hitZone.on('pointerout', () => {
           this.tweens.killTweensOf(glow);
-          glow.setAlpha(0);
+          glow.setAlpha(restingGlow);
+        });
+      } else {
+        hitZone.on('pointerover', () => {
+          shield.setAlpha(0.9);
+          label.setVisible(true);
+        });
+        hitZone.on('pointerout', () => {
+          shield.setAlpha(lockedAlpha);
+          label.setVisible(false);
         });
       }
     }
@@ -544,7 +567,6 @@ export class LevelSelectScene extends Phaser.Scene {
     if (this.tooltipTimer) this.tooltipTimer.destroy();
 
     const W = this.scale.width;
-    const clampedX = Phaser.Math.Clamp(x, this.p(80), W - this.p(80));
 
     const bg = this.add.graphics();
     const t = this.add.text(0, 0, text, {
@@ -552,6 +574,7 @@ export class LevelSelectScene extends Phaser.Scene {
     }).setOrigin(0.5);
 
     const pw = t.width + this.p(16), ph = this.p(24);
+    const clampedX = Phaser.Math.Clamp(x, pw / 2 + this.p(8), W - pw / 2 - this.p(8));
     bg.fillStyle(0x000000, 0.3);
     bg.fillRect(-pw / 2 + this.p(1.5), -ph / 2 + this.p(2), pw, ph);
     bg.fillStyle(0xe8d6ac, 1);
