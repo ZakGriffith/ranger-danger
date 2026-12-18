@@ -23,6 +23,7 @@ const { DesertTempleSystem } = load('src/systems/DesertTempleSystem.ts');
 const { TempleHazardSystem } = load('src/systems/TempleHazardSystem.ts');
 const { TempleHazardState, TEMPLE_HAZARDS } = load('src/state/TempleHazardState.ts');
 const { TempleBeamSystem, templeBeamReach, templeBeamRectHit } = load('src/systems/TempleBeamSystem.ts');
+const { CoinSystem } = load('src/systems/CoinSystem.ts');
 const { CombatSystem } = load('src/systems/CombatSystem.ts');
 const { TempleDartSystem, templeDartHits, templeDartAdvance } = load('src/systems/TempleDartSystem.ts');
 const { createTempleGroundCanvas } = load('src/assets/art/desertTemple/ground.ts');
@@ -56,6 +57,7 @@ function fixture(seed) {
   scene.waveState = { killed: 0, recordKill() { this.killed++; } };
   scene.coins = { list: [], add(coin) { this.list.push(coin); } };
   scene.game = { registry: { get() { return false; }, set() {} }, events: { emit() {} } };
+  scene.coinSystem = new CoinSystem(scene);
   scene.combat = new CombatSystem(scene);
   return scene;
 }
@@ -107,6 +109,7 @@ for (const direction of [-1, 1]) {
 }
 function target(x, y, hp, width = 14, height = width) {
   return { x, y, hp, maxHp: hp, active: true, dying: false, kind: 'scarab', noCoinDrop: false,
+    get targetable() { return this.active && !this.dying; },
     body: { left: x - width / 2, right: x + width / 2, top: y - height / 2, bottom: y + height / 2 },
     hurt(amount) { this.hp -= amount; if (this.hp <= 0) { this.active = false; this.dying = true; } } };
 }
