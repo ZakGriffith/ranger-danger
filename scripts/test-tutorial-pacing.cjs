@@ -22,7 +22,7 @@ function lesson(step) {
   const ui = { levelUpgradesOpen: false };
   const ctx = {
     scene: { time: { now: 100 }, scene: { get: () => ui }, game: { events: { emit() {} } } },
-    gameScene: { player: { money: 0 }, enemies: { countActive: () => ctx.active } },
+    gameScene: { player: { money: 0, body: { velocity: { x: 0, y: 0 } } }, enemies: { countActive: () => ctx.active } },
     active: 0, spawned: 0, ui, actions: [],
     p: x => x,
     showPrompt(text) { ctx.prompt = text; },
@@ -38,9 +38,9 @@ function lesson(step) {
 test('the firing tip goes straight into a counted encounter, including rapid kills', () => {
   const tip = new GameStandStillStep();
   const intro = lesson(tip);
-  tip.update(intro, 3400);
+  tip.update(intro, 6099);
   assert.deepEqual(intro.actions, []);
-  tip.update(intro, 3600);
+  tip.update(intro, 6100);
   assert.deepEqual(intro.actions, [['game_kill']]);
   const fight = new GameKillStep();
   const ctx = lesson(fight);
@@ -53,6 +53,26 @@ test('the firing tip goes straight into a counted encounter, including rapid kil
   assert.deepEqual(ctx.actions, []);
   fight.update(ctx, 600);
   assert.deepEqual(ctx.actions, [['game_loot_coins']]);
+});
+
+test('the firing tip gives a running Ranger a second to settle, capped at eight seconds', () => {
+  const tip = new GameStandStillStep();
+  const ctx = lesson(tip);
+  const velocity = ctx.gameScene.player.body.velocity;
+  velocity.x = 120;
+  tip.update(ctx, 6100);
+  velocity.x = 0;
+  tip.update(ctx, 7099);
+  assert.deepEqual(ctx.actions, []);
+  tip.update(ctx, 7100);
+  assert.deepEqual(ctx.actions, [['game_kill']]);
+
+  const running = lesson(tip);
+  running.gameScene.player.body.velocity.y = -120;
+  tip.update(running, 8099);
+  assert.deepEqual(running.actions, []);
+  tip.update(running, 8100);
+  assert.deepEqual(running.actions, [['game_kill']]);
 });
 
 test('the tower demo counts both attackers and never spawns extra snakes', () => {

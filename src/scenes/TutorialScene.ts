@@ -364,19 +364,21 @@ export class TutorialScene extends Phaser.Scene {
     // level-select (`ls_*`) keep the original centered layout. Orientation
     // changes re-run showStep → showPrompt so this branch picks the right
     // side automatically when the device rotates.
-    const inGameMobileLandscape = this.isMobile && W > H && this.step.startsWith('game_');
-    if (inGameMobileLandscape) {
-      const wrapW = Math.max(this.p(200), Math.min(W * 0.34, this.p(360)));
-      this.promptText.setWordWrapWidth(wrapW);
-      this.promptText.setOrigin(1, 0.5).setText(text).setPosition(W - this.p(20), H / 2);
-    } else {
-      this.promptText.setWordWrapWidth(W - this.p(100));
-      this.promptText.setOrigin(0.5, anchorY).setText(text).setPosition(W / 2, y);
+    const inGame = this.step.startsWith('game_');
+    const side = inGame && this.isMobile && W > H;
+    const wrapW = side ? Math.max(this.p(200), Math.min(W * 0.34, this.p(360))) : W - this.p(100);
+    this.promptText.setWordWrapWidth(wrapW).setOrigin(side ? 1 : 0.5, anchorY).setText(text);
+
+    const pad = this.p(14);
+    if (inGame) {
+      // Tall or wrapped cards need enough room below the wave bar.
+      const minY = this.p(84) + pad + this.promptText.height * anchorY;
+      y = Math.max(minY, (side ? H / 2 : y) - this.p(20));
     }
+    this.promptText.setPosition(side ? W - this.p(20) : W / 2, y);
 
     // The prompt sits on a loose journal page with a drop shadow
     const bounds = this.promptText.getBounds();
-    const pad = this.p(14);
     const cw = bounds.width + pad * 2, ch = bounds.height + pad * 2;
     this.textBg.clear();
     this.textBg.fillStyle(0x000000, 0.4);
