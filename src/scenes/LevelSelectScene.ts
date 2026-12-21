@@ -191,15 +191,20 @@ export class LevelSelectScene extends Phaser.Scene {
     this.add.text(W / 2, this.p(33), 'CHOOSE YOUR MISSION', menuTextStyle('title', this.fs(15), this.sf)).setOrigin(0.5).setDepth(2);
     this.add.image(W / 2, this.p(46), menuTexture(this, `menu_rule_h_230_${this.sf}`, () => drawMenuRuleCanvas(230, this.sf))).setDisplaySize(this.p(230), this.p(4)).setDepth(2);
 
-    // Medal counter — an ink-ruled tag, top right
-    const tagW = 122, tagH = 26, tagX = W - this.p(44 + 142), tagY = this.p(16);
-    this.add.image(tagX, tagY, menuTexture(this, `menu_btn_idle_${tagW}x${tagH}_${this.sf}`, () => drawMenuButtonCanvas(tagW, tagH, this.sf, 'idle')))
-      .setOrigin(0).setDisplaySize(this.p(tagW), this.p(tagH)).setDepth(2);
-    this.add.image(tagX + this.p(8), tagY + this.p(5), this.canvasTexture('level_medal_icon', () => drawMedalIconCanvas(this.sf)))
-      .setOrigin(0).setDisplaySize(this.p(14), this.p(16)).setDepth(2);
-    this.add.text(tagX + this.p(26), tagY + this.p(13.5), `Medals  ${this.medalCount} / ${LEVELS.length * 4}`, menuTextStyle('label', this.fs(10.5), this.sf)).setOrigin(0, 0.5).setDepth(2);
+    const cardInset = this.p(7);
+    const cardY = fy0 + cardInset;
+    this.drawPlayerLevelBanner(fx0 + cardInset, cardY);
 
-    this.drawPlayerLevelBanner();
+    // Keep the counter clear of the crown below it and intercept clicks over its padded hit area.
+    const tagW = 122, tagH = 22;
+    const tagX = fx0 + fw - cardInset - this.p(tagW);
+    const centerY = cardY + this.p(tagH / 2);
+    this.add.image(tagX, cardY, menuTexture(this, `menu_btn_idle_${tagW}x${tagH}_${this.sf}`, () => drawMenuButtonCanvas(tagW, tagH, this.sf, 'idle')))
+      .setOrigin(0).setDisplaySize(this.p(tagW), this.p(tagH)).setDepth(6).setInteractive();
+    this.add.image(tagX + this.p(8), centerY, this.canvasTexture('level_medal_icon', () => drawMedalIconCanvas(this.sf)))
+      .setOrigin(0, 0.5).setDisplaySize(this.p(14), this.p(16)).setDepth(6);
+    this.add.text(tagX + this.p(26), centerY, `Medals  ${this.medalCount} / ${LEVELS.length * 4}`, menuTextStyle('label', this.fs(10.5), this.sf)).setOrigin(0, 0.5).setDepth(6);
+
     const compassX = this.p(MAP_FRAME.x0 + 42);
     const compassY = this.p(MAP_FRAME.y1 - 34);
     this.add.image(compassX, compassY, this.canvasTexture('level_compass', () => drawCompassCanvas(26, this.sf)))
@@ -352,14 +357,13 @@ export class LevelSelectScene extends Phaser.Scene {
   // ---- PLAYER LEVEL BANNER ----
   /** Top-left pill showing player level + XP progress toward next.
    *  Mirrors the top-right medal counter so the two HUD pieces balance. */
-  drawPlayerLevelBanner() {
+  private drawPlayerLevelBanner(tagX: number, tagY: number) {
     const progress = getRegistry(this.game).get('playerProgress');
     if (!progress) return;
     const lvl = progress.level;
     const inLvl = progress.xpInCurrentLevel;
     const need = progress.xpToNextLevel;
     const tagW = 168, tagH = 36;
-    const tagX = this.p(44 + 16), tagY = this.p(14);
     const tagIdle = menuTexture(this, `menu_btn_idle_${tagW}x${tagH}_${this.sf}`, () => drawMenuButtonCanvas(tagW, tagH, this.sf, 'idle'));
     const tagHover = menuTexture(this, `menu_btn_hover_${tagW}x${tagH}_${this.sf}`, () => drawMenuButtonCanvas(tagW, tagH, this.sf, 'hover'));
     const tag = this.add.image(tagX, tagY, tagIdle).setOrigin(0).setDisplaySize(this.p(tagW), this.p(tagH)).setDepth(2);
@@ -402,9 +406,12 @@ export class LevelSelectScene extends Phaser.Scene {
   private playerProfile: PlayerProfilePanel | null = null;
   private openPlayerProfile() {
     if (this.playerProfile) return;
+    const resumeTutorial = this.scene.isActive('Tutorial');
+    if (resumeTutorial) this.scene.sleep('Tutorial');
     this.playerProfile = new PlayerProfilePanel(this, () => {
       this.playerProfile = null;
       this.refreshPointBadge();
+      if (resumeTutorial) this.scene.wake('Tutorial');
     });
   }
 
