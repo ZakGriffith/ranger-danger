@@ -19,10 +19,19 @@ const { CFG } = require('../src/config.ts');
 test('placing the third wall opens the optional sale lesson before combat resumes', () => {
   const building = new GamePlaceWallsStep();
   const steps = [];
-  const ctx = { showStep() {}, advanceTo: step => steps.push(step) };
+  const ctx = {
+    p: value => value,
+    showPrompt(text) { this.prompt = text; },
+    showStep() { building.render(this); },
+    advanceTo: step => steps.push(step),
+  };
   building.enter();
+  ctx.showStep();
+  assert.equal(ctx.prompt, 'Click or drag to place walls\nWalls 0/3');
   building.onWallPlaced(ctx);
+  assert.equal(ctx.prompt, 'Click or drag to place walls\nWalls 1/3');
   building.onWallPlaced(ctx);
+  assert.equal(ctx.prompt, 'Click or drag to place walls\nWalls 2/3');
   assert.deepEqual(steps, []);
   building.onWallPlaced(ctx);
   assert.deepEqual(steps, [gameSellWalls.name]);

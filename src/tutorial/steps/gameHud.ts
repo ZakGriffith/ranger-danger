@@ -26,10 +26,11 @@ export const gameHud: Step = {
     }
 
     const verb = ctx.isMobile ? 'Tap' : 'Click';
-    ctx.showPrompt(
-      `The skull marks the boss.\nKeep an eye on your health as you fight your way there.\n\n${verb} anywhere to continue.`,
-      labelY + p(72),
-    );
+    const hint = ctx.scene.add.text(W / 2, H - p(140), `${verb} anywhere to continue.`, {
+      fontFamily: 'system-ui, sans-serif', fontSize: fs(13), fontStyle: 'bold',
+      color: '#f6e7bf', stroke: '#241b13', strokeThickness: p(3),
+    }).setOrigin(0.5).setDepth(102);
+    ctx.trackObject(hint);
 
     // Click-anywhere-to-advance zone
     const zone = ctx.scene.add.rectangle(W / 2, H / 2, W, H, 0x000000, 0)

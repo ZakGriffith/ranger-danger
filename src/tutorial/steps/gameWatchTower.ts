@@ -1,6 +1,6 @@
 import type { Step, StepContext } from '../Step';
 
-const SNAKES = 6;
+const SNAKES = 9;
 
 export class GameWatchTowerStep implements Step {
   readonly name = 'game_watch_tower' as const;
@@ -14,7 +14,7 @@ export class GameWatchTowerStep implements Step {
 
   render(ctx: StepContext) {
     ctx.showPrompt(
-      `Your tower fires at enemies in range.\nTry leading a few past it.\nSnakes defeated  ${this.kills}/${SNAKES}`,
+      `Your tower fires at enemies in range.\nTry leading enemies past it.\nSnakes defeated  ${this.kills}/${SNAKES}`,
       ctx.p(150),
     );
   }

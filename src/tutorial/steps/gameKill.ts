@@ -1,6 +1,6 @@
 import type { Step, StepContext } from '../Step';
 
-const SNAKES = 6;
+const SNAKES = 3;
 
 export class GameKillStep implements Step {
   readonly name = 'game_kill' as const;

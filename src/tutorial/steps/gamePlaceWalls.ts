@@ -10,17 +10,8 @@ export class GamePlaceWallsStep implements Step {
   }
 
   render(ctx: StepContext) {
-    const { p } = ctx;
-    const remaining = 3 - this.wallsPlaced;
-    const controlsHint = ctx.isMobile
-      ? 'Tap three open squares to build your walls.'
-      : 'Drag across three squares, then release.';
-    const instruction = this.wallsPlaced === 0 ? controlsHint
-      : remaining === 1 ? 'Build one more wall.' : 'Build two more walls.';
-    ctx.showPrompt(
-      `${instruction}\nLeave a way through.\nWalls built  ${this.wallsPlaced}/3`,
-      p(150),
-    );
+    const instruction = ctx.isMobile ? 'Tap to place walls' : 'Click or drag to place walls';
+    ctx.showPrompt(`${instruction}\nWalls ${this.wallsPlaced}/3`, ctx.p(150));
   }
 
   onWallPlaced(ctx: StepContext) {

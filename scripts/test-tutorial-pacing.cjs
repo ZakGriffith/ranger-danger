@@ -44,9 +44,11 @@ test('the firing tip goes straight into a counted encounter, including rapid kil
   assert.deepEqual(intro.actions, [['game_kill']]);
   const fight = new GameKillStep();
   const ctx = lesson(fight);
-  assert.equal(ctx.active, 6);
+  assert.equal(ctx.active, 3);
+  ctx.showStep();
+  assert.ok(ctx.prompt.endsWith('0/3'));
   while (ctx.active) ctx.defeat();
-  assert.match(ctx.prompt, /6\/6/);
+  assert.match(ctx.prompt, /3\/3/);
   fight.update(ctx, 599);
   assert.deepEqual(ctx.actions, []);
   fight.update(ctx, 600);
@@ -61,13 +63,16 @@ test('the tower demo counts both attackers and never spawns extra snakes', () =>
   step.update(ctx, 1100);
   step.update(ctx, 1116);
   assert.equal(ctx.active, 4);
-  for (let i = 1; i <= 6; i++) {
+  ctx.showStep();
+  assert.ok(ctx.prompt.endsWith('0/9'));
+  for (let i = 1; i <= 9; i++) {
     assert.ok(ctx.active > 0);
     ctx.defeat();
     step.update(ctx, 1200 + i * 100);
-    assert.ok(ctx.prompt.endsWith(i + '/6'));
-    assert.ok(ctx.spawned <= 6);
+    assert.ok(ctx.prompt.endsWith(i + '/9'));
+    assert.ok(ctx.spawned <= 9);
   }
+  assert.equal(ctx.spawned, 9);
   assert.equal(ctx.active, 0);
   assert.deepEqual(ctx.actions, [['game_press_4', 600]]);
 });
