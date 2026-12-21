@@ -60,23 +60,8 @@ export interface StepContext {
   // --- Drawing helpers ---
   showPrompt(text: string, y: number, anchorY?: number): void;
   showClickPrompt(text: string, y: number, nextStep: TutorialStepName, nextDelay?: number): void;
-  drawDimWithHole(cx: number, cy: number, r: number): void;
-  drawDimWithCutout(x: number, y: number, w: number, h: number): void;
-  drawDimWithRect(x: number, y: number, w: number, h: number): void;
-  drawArrow(x: number, y: number, dir: 'up' | 'down' | 'right'): void;
-
-  /** Add a manually-managed text/label that should be cleaned up when the
-   *  step exits. Equivalent to TutorialScene.hudLabels.push(...). */
-  trackLabel(obj: Phaser.GameObjects.GameObject): void;
-  /** Set the click-anywhere zone used by game_hud. */
-  setHudClickZone(zone: Phaser.GameObjects.Rectangle | null): void;
-
-  /** Use the raw arrowGfx graphics object to draw bespoke arrows (e.g. the
-   *  per-callout triangles in game_hud). Steps that just need a simple
-   *  arrow should call drawArrow() instead. */
-  arrowGfx: Phaser.GameObjects.Graphics;
-  /** Use the raw overlay graphics object for bespoke dim shapes. */
-  overlay: Phaser.GameObjects.Graphics;
+  drawArrow(x: number, y: number, dir: 'up' | 'down' | 'right'): Phaser.GameObjects.Image;
+  trackObject(obj: Phaser.GameObjects.GameObject): void;
 
   // --- Game control helpers ---
   pauseGame(): void;

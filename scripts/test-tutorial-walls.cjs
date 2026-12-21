@@ -68,12 +68,12 @@ for (const canUpgrade of [true, false]) {
 
 test('the sale card reflects marking, multi-select and canceling a sale before leaving Wall mode', () => {
   const step = new GameSellWallsStep();
-  const ui = { buildHintText: { setText() {} }, btnWall: { getBounds: () => ({ x: 0, y: 0, width: 60, height: 60 }) } };
+  const ui = { buildHintText: { setText() {}, setY() {} }, btnWall: { getBounds: () => ({ centerX: 320, top: 500 }) } };
   const sellTimers = new Map();
   let prompt;
   const ctx = {
     gameScene: { sellTimers }, scene: { scene: { get: () => ui } },
-    overlay: { lineStyle() {}, strokeRoundedRect() {} },
+    drawArrow: (...args) => assert.deepEqual(args, [320, 496, 'down']),
     showPrompt(text) { prompt = text; }, showStep: () => step.render(ctx), p: x => x,
   };
   step.render(ctx);

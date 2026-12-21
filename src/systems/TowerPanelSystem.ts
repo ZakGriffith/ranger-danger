@@ -37,6 +37,8 @@ function tierUnlockInfo(scene: GameScene, t: Tower): { id: UnlockId; required: n
  * lifecycle.
  */
 export class TowerPanelSystem {
+  upgradeButtonBounds!: Phaser.Geom.Rectangle;
+
   constructor(private scene: GameScene) {}
 
   selectTower(t: Tower) {
@@ -172,6 +174,7 @@ export class TowerPanelSystem {
         () => drawMenuButtonCanvas(bw, bh, res, state));
       const img = scene.add.image(cx, cy, texture(idle)).setDisplaySize(bw, bh);
       panel.add(img);
+      if (primary) this.upgradeButtonBounds = img.getBounds();
       text(cx + menuLabelOffset(idle, bw), cy, label, menuButtonTextKind(idle), 12, .5);
       if (!enabled) return;
       const hit = scene.add.rectangle(cx, cy, bw, bh, 0x000000, 0).setInteractive({ useHandCursor: true });

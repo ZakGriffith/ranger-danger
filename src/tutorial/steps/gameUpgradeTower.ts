@@ -5,11 +5,15 @@ export const gameUpgradeTower: Step = {
 
   render(ctx: StepContext) {
     const game = ctx.gameScene;
-    const { x, y, w, h } = game.towerPanelBounds;
-    const camera = game.cameras.main;
-    const left = (x - camera.worldView.x) * camera.zoom;
-    const top = (y - camera.worldView.y) * camera.zoom;
-    ctx.drawDimWithRect(left, top, w * camera.zoom, h * camera.zoom);
+    const { worldView, zoom } = game.cameras.main;
+    const top = (game.towerPanelBounds.y - worldView.y) * zoom;
+    const button = game.towerSelect.upgradeButtonBounds;
+    const left = (button.left - worldView.x) * zoom;
+    if (left > ctx.p(40)) {
+      ctx.drawArrow(left - ctx.p(4), (button.centerY - worldView.y) * zoom, 'right');
+    } else {
+      ctx.drawArrow((button.centerX - worldView.x) * zoom, (button.bottom - worldView.y) * zoom + ctx.p(4), 'up');
+    }
     const promptY = top > ctx.p(165) ? ctx.p(120) : ctx.H - ctx.p(123);
     const verb = ctx.isMobile ? 'Tap' : 'Click';
     ctx.showPrompt(

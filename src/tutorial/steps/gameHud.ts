@@ -1,11 +1,6 @@
 import { tutorialUI } from '../highlight';
 import type { Step, StepContext } from '../Step';
 
-/**
- * Highlights the top HUD bar with HEALTH / WAVE PROGRESS / GOLD callouts
- * and a click-anywhere-to-continue zone. Pauses the world while the
- * tooltip is up.
- */
 export const gameHud: Step = {
   name: 'game_hud',
 
@@ -16,50 +11,24 @@ export const gameHud: Step = {
   render(ctx: StepContext) {
     const { W, H, p, fs } = ctx;
     const { health, wave, gold } = tutorialUI(ctx).tutorialHud;
-    const hudTop = p(4);
-    const hudBottom = Math.max(health.bottom, wave.bottom, gold.bottom) + p(4);
-    // Dim everything below the HUD
-    ctx.overlay.fillStyle(0x000000, 0.55);
-    ctx.overlay.fillRect(0, hudBottom + p(6), W, H - hudBottom - p(6));
-    // Highlight border around top bar
-    ctx.overlay.lineStyle(p(2), 0x4ad96a, 0.8);
-    ctx.overlay.strokeRoundedRect(p(4), hudTop, W - p(8), hudBottom - hudTop + p(4), p(6));
-
-    // HP label — arrow pointing up to HP bar (top-left)
-    const hpLabelY = hudBottom + p(28);
-    const hpCenterX = health.centerX;
-    ctx.drawArrow(hpCenterX, hudBottom + p(10), 'up');
-    const hpLabel = ctx.scene.add.text(hpCenterX, hpLabelY, 'HEALTH', {
-      fontFamily: 'monospace', fontSize: fs(11), color: '#d94a4a',
-      stroke: '#000', strokeThickness: p(2),
-    }).setOrigin(0.5).setDepth(102);
-    ctx.trackLabel(hpLabel);
-
-    // Wave progress label — arrow pointing up to center progress circles
-    const waveCenterX = wave.centerX;
-    ctx.arrowGfx.fillStyle(0x4ad96a, 0.9);
-    const asz = p(10);
-    const ay = hudBottom + p(10);
-    ctx.arrowGfx.fillTriangle(waveCenterX - asz, ay, waveCenterX + asz, ay, waveCenterX, ay - asz * 1.5);
-    const waveLabel = ctx.scene.add.text(waveCenterX, hpLabelY, 'WAVE PROGRESS', {
-      fontFamily: 'monospace', fontSize: fs(11), color: '#7cc4ff',
-      stroke: '#000', strokeThickness: p(2),
-    }).setOrigin(0.5).setDepth(102);
-    ctx.trackLabel(waveLabel);
-
-    // Gold label — arrow pointing up to gold badge (top-right)
-    const goldCenterX = gold.centerX;
-    ctx.arrowGfx.fillTriangle(goldCenterX - asz, ay, goldCenterX + asz, ay, goldCenterX, ay - asz * 1.5);
-    const goldLabel = ctx.scene.add.text(goldCenterX, hpLabelY, 'GOLD', {
-      fontFamily: 'monospace', fontSize: fs(11), color: '#ffd84a',
-      stroke: '#000', strokeThickness: p(2),
-    }).setOrigin(0.5).setDepth(102);
-    ctx.trackLabel(goldLabel);
+    const labelY = Math.max(health.bottom, wave.bottom, gold.bottom) + p(48);
+    for (const [bounds, title, color] of [
+      [health, 'HEALTH', '#ffaaa0'],
+      [wave, 'WAVE PROGRESS', '#a3ddff'],
+      [gold, 'GOLD', '#ffdf81'],
+    ] as const) {
+      ctx.drawArrow(bounds.centerX, bounds.bottom + p(4), 'up');
+      const label = ctx.scene.add.text(bounds.centerX, labelY, title, {
+        fontFamily: 'monospace', fontSize: fs(12), fontStyle: 'bold', color,
+        stroke: '#241b13', strokeThickness: p(3),
+      }).setOrigin(0.5).setDepth(102);
+      ctx.trackObject(label);
+    }
 
     const verb = ctx.isMobile ? 'Tap' : 'Click';
     ctx.showPrompt(
       `The skull marks the boss.\nKeep an eye on your health as you fight your way there.\n\n${verb} anywhere to continue.`,
-      p(180),
+      labelY + p(72),
     );
 
     // Click-anywhere-to-advance zone
@@ -69,6 +38,6 @@ export const gameHud: Step = {
       ctx.resumeGame();
       ctx.advanceTo('game_stand_still');
     });
-    ctx.setHudClickZone(zone);
+    ctx.trackObject(zone);
   },
 };

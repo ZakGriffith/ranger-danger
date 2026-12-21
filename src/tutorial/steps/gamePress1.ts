@@ -1,4 +1,4 @@
-import { highlightSlot } from '../highlight';
+import { pointAtSlot } from '../highlight';
 import type { Step, StepContext } from '../Step';
 
 export const gamePress1: Step = {
@@ -16,7 +16,7 @@ export const gamePress1: Step = {
         : 'Press 1 or click Arrow to build your first tower.',
       H - p(166),
     );
-    highlightSlot(ctx, 'btnTower');
+    pointAtSlot(ctx, 'btnTower');
   },
 
   onBuildMode(ctx: StepContext, _active: boolean, kind: string) {

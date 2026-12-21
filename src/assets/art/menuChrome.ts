@@ -121,6 +121,29 @@ export function drawMenuButtonCanvas(w: number, h: number, sf: number, state: Me
   return c;
 }
 
+export function drawTutorialArrowCanvas(): HTMLCanvasElement {
+  const [canvas, ctx] = canvasOf(128, 128);
+  ctx.scale(4, 4);
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(10, 3); ctx.lineTo(22, 3); ctx.lineTo(22, 13);
+  ctx.lineTo(29, 12); ctx.lineTo(16, 29); ctx.lineTo(3, 12); ctx.lineTo(10, 13);
+  ctx.closePath();
+  ctx.fillStyle = gradient(ctx, 3, 28, '#fff2a4', '#ffb42c');
+  ctx.fill();
+  ctx.strokeStyle = '#382214'; ctx.lineWidth = 3; ctx.stroke();
+
+  ctx.beginPath();
+  ctx.moveTo(16, 5); ctx.lineTo(20.5, 5); ctx.lineTo(20.5, 15);
+  ctx.lineTo(25.5, 14); ctx.lineTo(16, 26.5);
+  ctx.fillStyle = '#db801c'; ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(12, 5.5); ctx.lineTo(12, 15); ctx.lineTo(7.5, 14.5); ctx.lineTo(15.5, 25);
+  ctx.strokeStyle = '#fffbd5'; ctx.lineWidth = 1.8; ctx.stroke();
+  return canvas;
+}
+
 export function drawMenuCloseCanvas(sf: number, hover: boolean): HTMLCanvasElement {
   const [c, ctx] = canvasOf(24 * sf, 24 * sf); ctx.scale(sf, sf);
   if (hover) { round(ctx, 1, 1, 22, 22, 5); ctx.fillStyle = '#e4dbc4'; ctx.fill(); }

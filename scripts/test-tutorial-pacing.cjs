@@ -100,3 +100,38 @@ test('an auto-closed tower skips the extra wait and browsing Ranger upgrades is 
   step.update(ctx);
   assert.deepEqual(ctx.actions, [['game_done']]);
 });
+
+test('the tower pointer follows the camera and leaves room for the instruction card', () => {
+  const { EventEmitter } = require('node:events');
+  const { gameClickTower } = require('../src/tutorial/steps/gameClickTower.ts');
+  const events = new EventEmitter();
+  const arrow = Object.assign(new EventEmitter(), {
+    setAngle(degrees) { this.degrees = degrees; return this; },
+    setPosition(x, y) { this.x = x; this.y = y; return this; },
+    setVisible(visible) { this.visible = visible; return this; },
+  });
+  const worldView = { x: 20, y: 100 };
+  const tower = { x: 520, y: 345, top: { y: 315, displayHeight: 80, originY: 0.5 } };
+  const positions = [];
+  gameClickTower.render({
+    H: 1280, p: value => value * 2, scene: { events },
+    gameScene: { towers: [tower], cameras: { main: { zoom: 2, worldView } } },
+    drawArrow: () => arrow,
+    showPrompt: (text, y) => positions.push(y),
+  });
+  assert.deepEqual([arrow.x, arrow.y], [1000, 350]);
+  assert.deepEqual(positions, [980]);
+  worldView.y = 0;
+  events.emit('prerender');
+  assert.equal(arrow.y, 550);
+  assert.deepEqual(positions, [980, 300]);
+  worldView.y = 40;
+  events.emit('prerender');
+  assert.deepEqual(positions, [980, 300]);
+  worldView.y = 180;
+  events.emit('prerender');
+  assert.equal(arrow.degrees, 180);
+  assert.deepEqual(positions, [980, 300, 980]);
+  arrow.emit('destroy');
+  assert.equal(events.listenerCount('prerender'), 0);
+});

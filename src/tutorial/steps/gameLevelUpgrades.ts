@@ -14,8 +14,7 @@ export class GameLevelUpgradesStep implements Step {
   render(ctx: StepContext) {
     if (this.opened) return;
     const button = tutorialUI(ctx).tutorialHud.upgrades;
-    ctx.drawDimWithRect(button.x, button.y, button.width, button.height);
-    ctx.drawArrow(button.centerX, button.bottom + ctx.p(22), 'up');
+    ctx.drawArrow(button.centerX, button.bottom + ctx.p(4), 'up');
     ctx.showPrompt(
       'Open Level Upgrades to see your Ranger’s bonuses.\nThey last for this run only.',
       ctx.p(157),

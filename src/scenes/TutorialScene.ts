@@ -7,6 +7,7 @@ import { Enemy } from '../entities/Enemy';
 import type { GameScene } from './GameScene';
 import type { Step, StepContext, TutorialStepName } from '../tutorial/Step';
 import { buildStepRegistry } from '../tutorial/registry';
+import { addTutorialArrow } from '../tutorial/arrow';
 import { menuTexture, menuTextStyle, drawMenuPanelCanvas } from '../assets/art/menuChrome';
 
 const STORAGE_KEY = 'td_tutorial_done';
@@ -28,22 +29,13 @@ function getGameScene(scene: Phaser.Scene): GameScene {
   return scene.scene.get('Game') as GameScene;
 }
 
-/**
- * Tutorial driver. The actual per-step content (prompt text, overlay
- * cutouts, advancement logic) lives in `src/tutorial/steps/*.ts`; this
- * scene owns the lifecycle (lifetime of overlay/text/skip-btn graphics,
- * pause/resume of GameScene, listener wiring) and dispatches incoming
- * events / per-frame updates to whichever step is currently active.
- */
 export class TutorialScene extends Phaser.Scene {
   step: TutorialStepName = 'ls_click_meadow';
   pendingStep: TutorialStepName | null = null;
 
-  overlay!: Phaser.GameObjects.Graphics;
   textBg!: Phaser.GameObjects.Graphics;
   promptCard?: Phaser.GameObjects.Image;
   promptText!: Phaser.GameObjects.Text;
-  arrowGfx!: Phaser.GameObjects.Graphics;
   skipBtn!: Phaser.GameObjects.Text;
 
   private sf = 1;
@@ -55,8 +47,7 @@ export class TutorialScene extends Phaser.Scene {
    *  any coordinate that targets a node/panel rendered by LevelSelectScene. */
   private lsP(v: number) { return v * (this.scale.width / CFG.width); }
 
-  hudLabels: Phaser.GameObjects.GameObject[] = [];
-  hudClickZone: Phaser.GameObjects.Rectangle | null = null;
+  private stepObjects: Phaser.GameObjects.GameObject[] = [];
   continueZone: Phaser.GameObjects.Rectangle | null = null;
 
   /** When > 0, the time at which a pending advanceTo() should fire. */
@@ -71,9 +62,6 @@ export class TutorialScene extends Phaser.Scene {
     this.isMobile = !!getRegistry(this.game).get('isMobile');
     const W = this.scale.width;
 
-    // Full-screen dim overlay
-    this.overlay = this.add.graphics().setDepth(100);
-
     // Text prompt background
     this.textBg = this.add.graphics().setDepth(101);
 
@@ -82,9 +70,6 @@ export class TutorialScene extends Phaser.Scene {
       ...menuTextStyle('label', this.fs(15), this.sf),
       align: 'center', wordWrap: { width: W - this.p(100) },
     }).setOrigin(0.5).setDepth(102);
-
-    // Arrow graphic (pulsing pointer)
-    this.arrowGfx = this.add.graphics().setDepth(101);
 
     // Skip button — position depends on orientation, see repositionSkipBtn().
     this.skipBtn = this.add.text(0, 0, 'Skip Tutorial', {
@@ -123,6 +108,8 @@ export class TutorialScene extends Phaser.Scene {
     this.scale.on(Phaser.Scale.Events.RESIZE, onScaleResize);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.detachListeners();
+      this.stepObjects = [];
+      this.continueZone = null;
       this.promptCard = undefined;
       getEvents(this.game.events).off('viewport-changed', onViewportChanged);
       getEvents(this.game.events).off('hud-ready', onScaleResize);
@@ -169,14 +156,12 @@ export class TutorialScene extends Phaser.Scene {
       lsP: (v: number) => this.lsP(v),
       showPrompt: (text, y, anchorY) => this.showPrompt(text, y, anchorY),
       showClickPrompt: (text, y, nextStep, nextDelay) => this.showClickPrompt(text, y, nextStep, nextDelay),
-      drawDimWithHole: (cx, cy, r) => this.drawDimWithHole(cx, cy, r),
-      drawDimWithCutout: (x, y, w, h) => this.drawDimWithCutout(x, y, w, h),
-      drawDimWithRect: (x, y, w, h) => this.drawDimWithRect(x, y, w, h),
-      drawArrow: (x, y, dir) => this.drawArrow(x, y, dir),
-      trackLabel: (obj) => { this.hudLabels.push(obj); },
-      setHudClickZone: (zone) => { this.hudClickZone = zone; },
-      arrowGfx: this.arrowGfx,
-      overlay: this.overlay,
+      drawArrow: (x, y, dir) => {
+        const arrow = addTutorialArrow(this, x, y, dir, this.p(27));
+        this.stepObjects.push(arrow);
+        return arrow;
+      },
+      trackObject: obj => this.stepObjects.push(obj),
       pauseGame: () => this.pauseGame(),
       resumeGame: () => this.resumeGame(),
       spawnTutorialEnemies: (count) => this.spawnTutorialEnemies(getGameScene(this), count),
@@ -251,13 +236,7 @@ export class TutorialScene extends Phaser.Scene {
   advanceTo(step: TutorialStepName, delayMs = 0) {
     if (delayMs > 0) {
       if (this.pendingStep) return; // already waiting
-      // Clear the screen during the delay
-      this.overlay.clear();
-      this.textBg.clear();
-    this.promptCard?.setVisible(false);
-      this.arrowGfx.clear();
-      this.promptText.setText('');
-      this.cleanupHudLabels();
+      this.clearStep();
       this.pendingStep = step;
       this.pendingFireAt = this.time.now + delayMs;
       return;
@@ -287,13 +266,7 @@ export class TutorialScene extends Phaser.Scene {
   }
 
   showStep() {
-    this.promptText.setText('');
-    this.overlay.clear();
-    this.textBg.clear();
-    this.promptCard?.setVisible(false);
-    this.arrowGfx.clear();
-    this.cleanupContinueZone();
-    this.cleanupHudLabels();
+    this.clearStep();
 
     if (this.step === 'complete') {
       this.finish();
@@ -349,10 +322,13 @@ export class TutorialScene extends Phaser.Scene {
     if (this.continueZone) { this.continueZone.destroy(); this.continueZone = null; }
   }
 
-  cleanupHudLabels() {
-    for (const obj of this.hudLabels) obj.destroy();
-    this.hudLabels = [];
-    if (this.hudClickZone) { this.hudClickZone.destroy(); this.hudClickZone = null; }
+  private clearStep() {
+    this.promptText.setText('');
+    this.textBg.clear();
+    this.promptCard?.setVisible(false);
+    this.cleanupContinueZone();
+    for (const obj of this.stepObjects) obj.destroy();
+    this.stepObjects = [];
   }
 
   /**
@@ -409,62 +385,6 @@ export class TutorialScene extends Phaser.Scene {
     const key = menuTexture(this, `menu_card_${bw}x${bh}_${this.sf}`, () => drawMenuPanelCanvas(bw, bh, this.sf, 'neutral', 'card'));
     if (!this.promptCard) this.promptCard = this.add.image(0, 0, key).setDepth(101);
     this.promptCard.setTexture(key).setDisplaySize(cw, ch).setPosition(bounds.x - pad + cw / 2, bounds.y - pad + ch / 2).setVisible(true);
-  }
-
-  drawDimWithHole(cx: number, cy: number, r: number) {
-    const W = this.scale.width;
-    const H = this.scale.height;
-    // Draw 4 rects around the circular hole (approximated as square cutout)
-    const s = r + this.p(6);
-    this.overlay.fillStyle(0x000000, 0.6);
-    this.overlay.fillRect(0, 0, W, cy - s);           // top
-    this.overlay.fillRect(0, cy + s, W, H - cy - s);  // bottom
-    this.overlay.fillRect(0, cy - s, cx - s, s * 2);  // left
-    this.overlay.fillRect(cx + s, cy - s, W - cx - s, s * 2); // right
-    // Pulsing ring around cutout
-    this.overlay.lineStyle(this.p(2), 0x4ad96a, 0.8);
-    this.overlay.strokeCircle(cx, cy, r + this.p(4));
-  }
-
-  drawDimWithCutout(x: number, y: number, w: number, h: number) {
-    const W = this.scale.width;
-    const H = this.scale.height;
-    const pad = this.p(4);
-    this.overlay.fillStyle(0x000000, 0.6);
-    this.overlay.fillRect(0, 0, W, y - pad);                          // top
-    this.overlay.fillRect(0, y + h + pad, W, H - y - h - pad);       // bottom
-    this.overlay.fillRect(0, y - pad, x - pad, h + pad * 2);         // left
-    this.overlay.fillRect(x + w + pad, y - pad, W - x - w - pad, h + pad * 2); // right
-  }
-
-  drawDimWithRect(x: number, y: number, w: number, h: number) {
-    const W = this.scale.width;
-    const H = this.scale.height;
-    const pad = this.p(4);
-    this.overlay.fillStyle(0x000000, 0.6);
-    this.overlay.fillRect(0, 0, W, y - pad);                          // top
-    this.overlay.fillRect(0, y + h + pad, W, H - y - h - pad);       // bottom
-    this.overlay.fillRect(0, y - pad, x - pad, h + pad * 2);         // left
-    this.overlay.fillRect(x + w + pad, y - pad, W - x - w - pad, h + pad * 2); // right
-    // Highlight border
-    this.overlay.lineStyle(this.p(2), 0x4ad96a, 0.8);
-    this.overlay.strokeRoundedRect(x - pad, y - pad, w + pad * 2, h + pad * 2, this.p(4));
-  }
-
-  drawArrow(x: number, y: number, dir: 'down' | 'up' | 'right') {
-    const sz = this.p(10);
-    this.arrowGfx.fillStyle(0x4ad96a, 0.9);
-    if (dir === 'down') {
-      this.arrowGfx.fillTriangle(x - sz, y, x + sz, y, x, y + sz * 1.5);
-    } else if (dir === 'up') {
-      this.arrowGfx.fillTriangle(x - sz, y, x + sz, y, x, y - sz * 1.5);
-    } else {
-      this.arrowGfx.fillTriangle(x, y - sz, x, y + sz, x + sz * 1.5, y);
-    }
-    // Pulse the arrow
-    this.tweens.killTweensOf(this.arrowGfx);
-    this.arrowGfx.setAlpha(1);
-    this.tweens.add({ targets: this.arrowGfx, alpha: 0.4, yoyo: true, repeat: -1, duration: 600 });
   }
 
   spawnTutorialEnemies(gameScene: GameScene, count: number) {

@@ -1,4 +1,4 @@
-import { highlightSlot } from '../highlight';
+import { pointAtSlot } from '../highlight';
 import type { Step, StepContext } from '../Step';
 
 export const gamePress4: Step = {
@@ -16,7 +16,7 @@ export const gamePress4: Step = {
         : 'Use walls to steer enemies toward your tower.\nPress 4 or click Wall.',
       H - p(166),
     );
-    highlightSlot(ctx, 'btnWall');
+    pointAtSlot(ctx, 'btnWall');
   },
 
   onBuildMode(ctx: StepContext, _active: boolean, kind: string) {

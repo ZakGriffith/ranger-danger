@@ -1,5 +1,5 @@
 import { CFG } from '../../config';
-import { tutorialUI } from '../highlight';
+import { pointAtSlot, tutorialUI } from '../highlight';
 import type { Step, StepContext } from '../Step';
 
 export class GameSellWallsStep implements Step {
@@ -19,10 +19,8 @@ export class GameSellWallsStep implements Step {
     ui.buildHintText.setText(ctx.isMobile
       ? 'The sale countdown starts when you resume.'
       : 'Shift-drag to mark several walls • The sale countdown starts when you resume');
-    const button = ui.btnWall.getBounds();
-    const pad = ctx.p(4);
-    ctx.overlay.lineStyle(ctx.p(2), 0x4ad96a, 0.9);
-    ctx.overlay.strokeRoundedRect(button.x - pad, button.y - pad, button.width + 2 * pad, button.height + 2 * pad, pad);
+    ui.buildHintText.setY(ui.btnWall.getBounds().top - ctx.p(42));
+    pointAtSlot(ctx, 'btnWall');
   }
 
   update(ctx: StepContext) {

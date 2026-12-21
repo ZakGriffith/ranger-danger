@@ -14,8 +14,7 @@ export const lsClickMeadow: Step = {
     const verb = ctx.isMobile ? 'Tap' : 'Click';
     ctx.showPrompt(`Welcome, Ranger!\n${verb} Meadow to start your training.`, ctx.p(80));
     const { x, y } = campaignMapPoint(LEVELS[0].id);
-    ctx.drawDimWithHole(ctx.lsP(x), ctx.lsP(y), ctx.lsP(40));
-    ctx.drawArrow(ctx.lsP(x), ctx.lsP(y - 50), 'down');
+    ctx.drawArrow(ctx.lsP(x), ctx.lsP(y - 34), 'down');
   },
 
   onLevelClicked(ctx: StepContext) {

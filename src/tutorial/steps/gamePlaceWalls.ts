@@ -10,7 +10,7 @@ export class GamePlaceWallsStep implements Step {
   }
 
   render(ctx: StepContext) {
-    const { W, H, p } = ctx;
+    const { p } = ctx;
     const remaining = 3 - this.wallsPlaced;
     const controlsHint = ctx.isMobile
       ? 'Tap three open squares to build your walls.'
@@ -21,8 +21,6 @@ export class GamePlaceWallsStep implements Step {
       `${instruction}\nLeave a way through.\nWalls built  ${this.wallsPlaced}/3`,
       p(150),
     );
-    ctx.overlay.fillStyle(0x000000, 0.15);
-    ctx.overlay.fillRect(0, 0, W, H);
   }
 
   onWallPlaced(ctx: StepContext) {

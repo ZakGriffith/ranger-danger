@@ -146,7 +146,7 @@ export class UIScene extends Phaser.Scene {
           ? 'Drag to build • Leave a path for enemies'
           : 'Drag to build • Click a wall to sell or cancel its sale • Shift-drag to sell several • Esc to resume'
         : 'Right-click or press B or Esc to stop building';
-    this.buildHintText.setText(hint).setVisible(active);
+    this.buildHintText.setY(this.btnWall.getBounds().top - this.p(16)).setText(hint).setVisible(active);
     if (!active) this.buildErrorText.setVisible(false);
     this.btnTower.setSelected?.(active && kind === 'tower' && towerKind === 'arrow');
     this.btnCannon.setSelected?.(active && kind === 'tower' && towerKind === 'cannon');

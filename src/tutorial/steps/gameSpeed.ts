@@ -1,4 +1,4 @@
-import { highlightSlot } from '../highlight';
+import { pointAtSlot } from '../highlight';
 import type { Step, StepContext } from '../Step';
 import { getEvents } from '../../core/events';
 
@@ -20,6 +20,6 @@ export const gameSpeed: Step = {
       'game_level_upgrades',
     );
 
-    highlightSlot(ctx, 'btnSpeed');
+    pointAtSlot(ctx, 'btnSpeed');
   },
 };
