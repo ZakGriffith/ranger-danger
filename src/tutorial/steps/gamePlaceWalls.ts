@@ -11,11 +11,14 @@ export class GamePlaceWallsStep implements Step {
 
   render(ctx: StepContext) {
     const { W, H, p } = ctx;
+    const remaining = 3 - this.wallsPlaced;
     const controlsHint = ctx.isMobile
-      ? 'Tap open tiles to build.'
-      : 'Drag across open tiles and release to build.';
+      ? 'Tap three open squares to build your walls.'
+      : 'Drag across three squares, then release.';
+    const instruction = this.wallsPlaced === 0 ? controlsHint
+      : remaining === 1 ? 'Build one more wall.' : 'Build two more walls.';
     ctx.showPrompt(
-      `Build three walls to guide enemies past your tower. (${this.wallsPlaced}/3)\nLeave a path open. ${controlsHint}`,
+      `${instruction}\nLeave a way through.\nWalls built  ${this.wallsPlaced}/3`,
       p(150),
     );
     ctx.overlay.fillStyle(0x000000, 0.15);

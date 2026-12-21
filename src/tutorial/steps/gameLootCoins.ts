@@ -3,7 +3,7 @@ import type { Step, StepContext } from '../Step';
 /**
  * "Enemies drop coins — collect them." Auto-advances after the field is
  * clear: 1.2s read pause if the player actively grabbed at least one
- * coin, or 3s if no kills had landed yet. Hard 6s fallback so the tip
+ * coin, or 3s if the field was already clear. Hard 6s fallback so the tip
  * dismisses even when the player ignores everything.
  */
 export class GameLootCoinsStep implements Step {
@@ -19,7 +19,7 @@ export class GameLootCoinsStep implements Step {
   }
 
   render(ctx: StepContext) {
-    ctx.showPrompt('Enemies drop coins when defeated!\nCollect them by getting close.', ctx.p(150));
+    ctx.showPrompt('Walk near coins to pick them up.\nYou’ll use that gold to build.', ctx.p(150));
   }
 
   update(ctx: StepContext, time: number) {
@@ -32,7 +32,7 @@ export class GameLootCoinsStep implements Step {
     }
     if (this.advanceAt > 0 && time >= this.advanceAt) {
       this.advanceAt = 0;
-      ctx.advanceTo('game_press_1', 2000);
+      ctx.advanceTo('game_press_1', 500);
     }
   }
 

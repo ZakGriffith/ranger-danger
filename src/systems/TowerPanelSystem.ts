@@ -107,7 +107,8 @@ export class TowerPanelSystem {
       : gate && !gate.unlocked ? `Unlock Tier ${t.level + 2} at Ranger rank ${gate.required}`
       : next && scene.player.money < cost ? `Need ${cost - scene.player.money} more gold to upgrade` : '';
     const width = 268;
-    const height = 180 + (current.splashRadius ? 20 : 0) + (message ? 22 : 0);
+    const note = message || (tutorial ? 'You can sell towers after training.' : '');
+    const height = 180 + (current.splashRadius ? 20 : 0) + (note ? 22 : 0);
     const w = width * scale, h = height * scale;
     const margin = 10 * scale;
     const top = view.top + 84 * scale;
@@ -161,7 +162,7 @@ export class TowerPanelSystem {
     stat('Range', s => `${(s.range / CFG.tile).toFixed(1)} tiles`);
     if (current.splashRadius) stat('Blast radius', s => `${(s.splashRadius / CFG.tile).toFixed(1)} tiles`);
     stat('Health', s => `${s === current ? t.hp : Math.ceil(s.hp * (t.hp / t.maxHp))} / ${s.hp}`);
-    if (message) text(width / 2, rowY + 1, message, 'label', 11, .5).setColor('#884329');
+    if (note) text(width / 2, rowY + 1, note, 'label', 11, .5).setColor('#884329');
 
     const button = (x: number, bw: number, label: string, primary: boolean, enabled: boolean, onClick: () => void) => {
       const cx = x + bw / 2, cy = height - 25, bh = 30;

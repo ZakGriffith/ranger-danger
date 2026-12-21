@@ -56,11 +56,9 @@ export const gameHud: Step = {
     }).setOrigin(0.5).setDepth(102);
     ctx.trackLabel(goldLabel);
 
-    // Main prompt below labels
+    const verb = ctx.isMobile ? 'Tap' : 'Click';
     ctx.showPrompt(
-      ctx.isMobile
-        ? 'Keep an eye on your HUD!\nIt shows your health, wave progress, and gold reserves.\n\nTAP anywhere to continue.'
-        : 'Keep an eye on your HUD!\nIt shows your health, wave progress, and gold reserves.\n\nClick anywhere to continue.',
+      `The skull marks the boss.\nKeep an eye on your health as you fight your way there.\n\n${verb} anywhere to continue.`,
       p(180),
     );
 
@@ -69,7 +67,7 @@ export const gameHud: Step = {
       .setInteractive({ useHandCursor: true }).setDepth(100);
     zone.on('pointerdown', () => {
       ctx.resumeGame();
-      ctx.advanceTo('game_stand_still', 2000);
+      ctx.advanceTo('game_stand_still');
     });
     ctx.setHudClickZone(zone);
   },

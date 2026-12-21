@@ -90,13 +90,7 @@ export interface StepContext {
    *  shown in the prompt). */
   showStep(): void;
 
-  /** Read-only access to the active step / pending step. game_kill cares
-   *  about kills counted while it's still pending. */
-  readonly step: TutorialStepName;
   readonly pendingStep: TutorialStepName | null;
-  /** Mutate the pending step directly. Used by onKill to skip game_kill
-   *  if the player ground out 6 kills while the 2s lead-in was running. */
-  setPendingStep(step: TutorialStepName | null): void;
 
   /** GameScene reference for steps that inspect or steer tutorial gameplay. */
   readonly gameScene: GameScene;

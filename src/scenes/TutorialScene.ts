@@ -34,13 +34,6 @@ function getGameScene(scene: Phaser.Scene): GameScene {
  * scene owns the lifecycle (lifetime of overlay/text/skip-btn graphics,
  * pause/resume of GameScene, listener wiring) and dispatches incoming
  * events / per-frame updates to whichever step is currently active.
- *
- * `pendingStep` is non-null while we're between two steps (the screen
- * is blank during a delay). Some steps care about events that fire
- * while they're pending — e.g. game_kill counts kills landed during
- * the 2s lead-in. The dispatcher fires both the active step AND the
- * pending step when one is set so those quirks live entirely inside
- * the step files.
  */
 export class TutorialScene extends Phaser.Scene {
   step: TutorialStepName = 'ls_click_meadow';
@@ -165,12 +158,6 @@ export class TutorialScene extends Phaser.Scene {
     this.showStep();
   }
 
-  /**
-   * Build the read-through context object that steps see. Cheap (small
-   *  object literal); we don't bother caching it. `step` and `pendingStep`
-   *  are snapshots — buildCtx() is called fresh per event / render / frame
-   *  so they reflect the current values at dispatch time.
-   */
   private buildCtx(): StepContext {
     return {
       scene: this,
@@ -195,21 +182,14 @@ export class TutorialScene extends Phaser.Scene {
       spawnTutorialEnemies: (count) => this.spawnTutorialEnemies(getGameScene(this), count),
       advanceTo: (step, delayMs) => this.advanceTo(step, delayMs ?? 0),
       showStep: () => this.showStep(),
-      step: this.step,
       pendingStep: this.pendingStep,
-      setPendingStep: (s) => { this.pendingStep = s; },
       gameScene: getGameScene(this),
     };
   }
 
   // ---------- Event dispatchers ----------
 
-  /**
-   * Forward the event to BOTH the active step AND the pending step (when
-   * one is set). game_kill counts kills landed during the 2s lead-in,
-   * which relies on this dual fire. Stateless steps without the
-   * matching handler simply ignore it.
-   */
+  // A player can act during the short delay before the next card appears.
   private dispatchEvent<K extends keyof Step>(
     method: K,
     invoke: (step: Step) => void,

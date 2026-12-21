@@ -551,14 +551,10 @@ export class BuildSystem {
       scene.ghost.setTint(buildErr ? 0xff8888 : 0x88ff88);
     } else {
       scene.ghost.setPosition(tx * CFG.tile + CFG.tile / 2, ty * CFG.tile + CFG.tile / 2);
-      // Hovering an existing wall? Show a red X — clicking will start
-      // the sell countdown to tear it down. Skip the BFS pathing check
-      // entirely (way cheaper, and there's nothing to validate). Mobile
-      // has no real hover (the pointer stays parked on the last touch),
-      // so suppress the red X there — it would spuriously appear over
-      // the just-placed wall every time the player taps to build. Tap-
-      // to-sell still works through the regular pointer-down handler.
-      const wallHere = this.canSellWalls
+      // The cursor rests on the last wall after a drag. During training
+      // reserve the red X for walls the player has actually marked.
+      const saleLesson = getRegistry(scene.game).get('tutorialStep') === 'game_sell_walls';
+      const wallHere = !saleLesson && this.canSellWalls
         && !getRegistry(scene.game).get('isMobile')
         && this.wallAt({ x: tx, y: ty });
       if (wallHere) {
@@ -572,7 +568,7 @@ export class BuildSystem {
           scene.deleteIcon.setPosition(tx * CFG.tile + CFG.tile / 2, ty * CFG.tile + CFG.tile / 2)
             .setVisible(true);
         }
-      } else if (getRegistry(scene.game).get('tutorialStep') === 'game_sell_walls') {
+      } else if (saleLesson) {
         scene.ghost.setVisible(false);
         scene.deleteIcon.setVisible(false);
       } else {

@@ -102,6 +102,7 @@ export class UIScene extends Phaser.Scene {
     }
   };
   private readonly onTutorialFinished = () => {
+    this.upgradePanel?.close();
     this.onTutorialSpeedUnlocked();
     this.onTutorialUpgradesUnlocked();
   };
@@ -139,12 +140,12 @@ export class UIScene extends Phaser.Scene {
   };
   private readonly onBuildMode = (active: boolean, kind?: string, towerKind?: string) => {
     const hint = this.isMobile
-      ? 'Tap selected item again to leave build menu'
+      ? 'Tap the selected button again to stop building'
       : kind === 'wall'
         ? getRegistry(this.game).get('tutorialActive')
-          ? 'Drag to draw walls • Release to build'
+          ? 'Drag to build • Leave a path for enemies'
           : 'Drag to build • Click to sell or undo • Shift-drag to sell several • Esc starts the sale countdown'
-        : 'Right-click, B, or ESC to leave build menu';
+        : 'Right-click or press B or Esc to stop building';
     this.buildHintText.setText(hint).setVisible(active);
     if (!active) this.buildErrorText.setVisible(false);
     this.btnTower.setSelected?.(active && kind === 'tower' && towerKind === 'arrow');
@@ -363,15 +364,15 @@ export class UIScene extends Phaser.Scene {
 
     const slotX = (i: number) => barCenterX - (slots * slotSize + (slots - 1) * slotGap) / 2 + i * (slotSize + slotGap) + slotSize / 2;
 
-    this.btnTower = this.makeHotbarSlot(slotX(0), hotbarY, slotSize, slotSize, '1', 'arrow', 'ARROW', '$60',
+    this.btnTower = this.makeHotbarSlot(slotX(0), hotbarY, slotSize, slotSize, '1', 'arrow', 'ARROW', `${CFG.tower.kinds.arrow.cost} gold`,
       () => getEvents(this.game.events).emit('ui-build', 'tower', 'arrow'));
     // Cannon is locked on the meadow level (intro) — unlocks from forest on.
     const cannonLocked = this.levelId === 1;
-    this.btnCannon = this.makeHotbarSlot(slotX(1), hotbarY, slotSize, slotSize, '2', 'cannon', 'CANNON', '$60',
+    this.btnCannon = this.makeHotbarSlot(slotX(1), hotbarY, slotSize, slotSize, '2', 'cannon', 'CANNON', `${CFG.tower.kinds.cannon.cost} gold`,
       cannonLocked
         ? () => { /* locked on meadow */ }
         : () => getEvents(this.game.events).emit('ui-build', 'tower', 'cannon'));
-    this.btnMage = this.makeHotbarSlot(slotX(2), hotbarY, slotSize, slotSize, '3', 'mage', 'MAGE', '$80',
+    this.btnMage = this.makeHotbarSlot(slotX(2), hotbarY, slotSize, slotSize, '3', 'mage', 'MAGE', '80 gold',
       () => { /* locked — mage tower not yet implemented */ });
 
     /** Build the padlock + dim overlay used on locked hotbar slots. */
@@ -393,7 +394,7 @@ export class UIScene extends Phaser.Scene {
     };
     this.btnMage.add(buildLockOverlay());
     if (cannonLocked) this.btnCannon.add(buildLockOverlay());
-    this.btnWall = this.makeHotbarSlot(slotX(3), hotbarY, slotSize, slotSize, '4', 'wall', 'WALL', `$${CFG.wall.cost}`,
+    this.btnWall = this.makeHotbarSlot(slotX(3), hotbarY, slotSize, slotSize, '4', 'wall', 'WALL', `${CFG.wall.cost} gold`,
       () => getEvents(this.game.events).emit('ui-build', 'wall'));
     this.btnSpeed = this.makeHotbarSlot(slotX(4), hotbarY, slotSize, slotSize, 'SPC', 'speed', 'SPEED', '',
       () => { if (!this.speedLocked) this.cycleSpeed(); });
@@ -513,14 +514,16 @@ export class UIScene extends Phaser.Scene {
     const hotbarTop = H - this.p(this.isMobile ? 48 : 56) - this.p(32); // matches hotbarY
     this.buildHintText = this.add.text(W / 2, hotbarTop - this.p(18),
       this.isMobile
-        ? 'Tap selected item again to leave build menu'
-        : 'Right-click, B, or ESC to leave build menu',
+        ? 'Tap the selected button again to stop building'
+        : 'Right-click or press B or Esc to stop building',
       this.hudText(11, EQUIPMENT.cream, { backgroundColor: '#303b28ED', padding: { x: Number(this.p(8)), y: Number(this.p(4)) } })
     ).setOrigin(0.5, 1).setDepth(900).setVisible(false);
 
     // Build error message (sits above the cancel hint while hovering invalid tile)
     const errorY = Math.min(H * 0.72, this.buildHintText.y - this.buildHintText.height - this.p(22));
     this.buildErrorText = this.add.text(W / 2, errorY, '', this.hudText(12, '#ff9a8a', { backgroundColor: '#3a1014CC', padding: { x: Number(this.p(10)), y: Number(this.p(4)) } })).setOrigin(0.5, 1).setDepth(900).setVisible(false);
+
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, this.shutdown, this);
 
     // listen for HUD updates
     getEvents(this.game.events).on('hud', this.onHud);
@@ -1513,7 +1516,7 @@ export class UIScene extends Phaser.Scene {
     this.towerIndicators.clear();
     for (const [, ind] of this.bossIndicators) { ind.bg.destroy(); ind.ptr.destroy(); }
     this.bossIndicators.clear();
-    if (this.upgradePanel) { this.upgradePanel.close(); this.upgradePanel = null; }
+    this.upgradePanel?.close();
     getEvents(this.game.events).off('hud', this.onHud);
     getEvents(this.game.events).off('game-end', this.onGameEnd);
     getEvents(this.game.events).off('boss-spawn', this.onBossSpawn);

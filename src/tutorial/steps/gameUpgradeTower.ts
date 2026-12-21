@@ -11,7 +11,11 @@ export const gameUpgradeTower: Step = {
     const top = (y - camera.worldView.y) * camera.zoom;
     ctx.drawDimWithRect(left, top, w * camera.zoom, h * camera.zoom);
     const promptY = top > ctx.p(165) ? ctx.p(120) : ctx.H - ctx.p(123);
-    ctx.showPrompt('Choose Upgrade for more damage, range and speed.\nAfter training, select a tower and choose Sell to remove it.', promptY);
+    const verb = ctx.isMobile ? 'Tap' : 'Click';
+    ctx.showPrompt(
+      `The blue circle shows how far your tower can shoot.\n${verb} Upgrade to hit harder and fire faster.`,
+      promptY,
+    );
   },
 
   onTowerDeselected(ctx: StepContext) {
@@ -19,6 +23,6 @@ export const gameUpgradeTower: Step = {
   },
 
   onTowerUpgraded(ctx: StepContext) {
-    ctx.advanceTo('game_deselect_tower', 1500);
+    ctx.advanceTo('game_deselect_tower', 900);
   },
 };

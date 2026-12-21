@@ -1,11 +1,6 @@
 import { highlightSlot } from '../highlight';
 import type { Step, StepContext } from '../Step';
 
-/**
- * "Walls block enemy paths — select Wall." Highlights hotbar slot 4.
- * Pauses the world. Advances to game_place_walls when build-mode flips
- * to 'wall'.
- */
 export const gamePress4: Step = {
   name: 'game_press_4',
 
@@ -17,8 +12,8 @@ export const gamePress4: Step = {
     const { H, p } = ctx;
     ctx.showPrompt(
       ctx.isMobile
-        ? 'Walls block enemy paths!\nTap the hotbar to select Wall.'
-        : 'Walls block enemy paths!\nPress 4 or click the hotbar to select Wall.',
+        ? 'Use walls to steer enemies toward your tower.\nTap Wall.'
+        : 'Use walls to steer enemies toward your tower.\nPress 4 or click Wall.',
       H - p(166),
     );
     highlightSlot(ctx, 'btnWall');

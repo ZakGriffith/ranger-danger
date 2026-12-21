@@ -8,7 +8,7 @@ export const lsClickStart: Step = {
   render(ctx: StepContext) {
     const { p } = ctx;
     const verb = ctx.isMobile ? 'Tap' : 'Click';
-    ctx.showPrompt(`${verb} START to begin!`, p(80));
+    ctx.showPrompt(`${verb} Start when you’re ready.`, p(80));
     // Read the live position from LevelSelectScene so the highlight
     // tracks any layout change (e.g. adding a difficulty) without us
     // having to mirror the math here.

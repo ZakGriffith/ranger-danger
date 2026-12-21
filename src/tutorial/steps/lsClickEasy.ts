@@ -12,9 +12,9 @@ export const lsClickEasy: Step = {
   render(ctx: StepContext) {
     const { H, p, lsP } = ctx;
     if (ctx.isMobile) {
-      ctx.showPrompt('Tap Easy difficulty to start.', H - p(20), 1);
+      ctx.showPrompt('Tap Easy for training.', H - p(20), 1);
     } else {
-      ctx.showPrompt('Select Easy difficulty to start.', p(80));
+      ctx.showPrompt('Choose Easy for training.', p(80));
     }
     const ls = ctx.scene.scene.get('LevelSelect') as LevelSelectScene | null;
     const easyBtn = ls?.diffButtons.find(b => b.diff === 'easy');

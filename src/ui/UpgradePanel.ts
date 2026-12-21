@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { getRegistry } from '../core/registry';
 import type { UIScene } from '../scenes/UIScene';
 import type { GameScene } from '../scenes/GameScene';
 import { MAX_UPGRADE_LEVEL, UPGRADABLE_STATS, UPGRADE_INFO } from '../state/PlayerUpgradeState';
@@ -19,9 +20,11 @@ export class UpgradePanel {
     const W = uiScene.scale.width;
     const H = uiScene.scale.height;
 
+    const training = getRegistry(uiScene.game).get('tutorialStep') === 'game_level_upgrades';
+    const hintHeight = training ? p(18) : 0;
     const rowH = p(55);
     const panelW = p(304);
-    const panelH = p(78) + rowH * UPGRADABLE_STATS.length;
+    const panelH = p(78) + hintHeight + rowH * UPGRADABLE_STATS.length;
     // Right-align panel with the upgrade button so it reads as a dropdown,
     // then clamp into the viewport with a small margin.
     let panelX = anchor.x + anchor.w - panelW;
@@ -67,10 +70,15 @@ export class UpgradePanel {
     const rule = (y: number, light: boolean) => uiScene.add.image(left + ruleW / 2, y,
       menuTexture(uiScene, `menu_rule_${light ? 'l' : 'h'}_${ruleBw}_${sf}`, () => drawMenuRuleCanvas(ruleBw, sf, light))).setDisplaySize(ruleW, p(4));
     const children: Phaser.GameObjects.GameObject[] = [
-      backdrop, shadow, panelBg, panelHit, title, duration, closeImg, closeHit, rule(panelY + p(60), false),
+      backdrop, shadow, panelBg, panelHit, title, duration, closeImg, closeHit, rule(panelY + p(60) + hintHeight, false),
     ];
 
-    const rowY0 = panelY + p(68);
+    if (training) {
+      const verb = getRegistry(uiScene.game).get('isMobile') ? 'Tap' : 'Click';
+      children.push(uiScene.add.text(left, panelY + p(64), `You can save your gold. ${verb} × to continue.`,
+        menuTextStyle('label', fs(11), sf)).setOrigin(0, 0.5));
+    }
+    const rowY0 = panelY + p(68) + hintHeight;
     const btnW = p(78), btnH = p(30);
     const btnBw = Math.round(btnW / sf), btnBh = Math.round(btnH / sf);
     const buyTex = (state: MenuButtonState) => menuTexture(uiScene, `menu_btn_${state}_${btnBw}x${btnBh}_${sf}`, () => drawMenuButtonCanvas(btnBw, btnBh, sf, state));
@@ -106,7 +114,7 @@ export class UpgradePanel {
         const state: MenuButtonState = cost === undefined ? 'selected'
           : !affordable ? 'disabled' : hover ? 'primaryHover' : 'primary';
         btnBg.setTexture(buyTex(state)).setDisplaySize(btnW, btnH);
-        btnText.setText(cost === undefined ? 'MAX' : `${cost} coins`)
+        btnText.setText(cost === undefined ? 'MAX' : `${cost} gold`)
           .setStyle(menuTextStyle(menuButtonTextKind(state), fs(12), sf));
         if (!affordable) btnHit.disableInteractive();
       };

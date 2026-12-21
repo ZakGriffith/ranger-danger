@@ -1,9 +1,5 @@
 import type { Step, StepContext } from '../Step';
 
-/**
- * "Use WASD/joystick to move." Tracks how far the player has moved and
- * advances once they've covered enough ground.
- */
 export class GameMoveStep implements Step {
   readonly name = 'game_move' as const;
 
@@ -19,7 +15,7 @@ export class GameMoveStep implements Step {
 
   render(ctx: StepContext) {
     ctx.showPrompt(
-      ctx.isMobile ? 'Use the joystick to move.' : 'Use WASD or Arrow Keys to move.',
+      ctx.isMobile ? 'Try moving around with the joystick.' : 'Try moving around with WASD or the arrow keys.',
       ctx.p(150),
     );
   }
@@ -35,7 +31,7 @@ export class GameMoveStep implements Step {
     this.lastPx = px;
     this.lastPy = py;
     if (this.moveDist > 150) {
-      ctx.advanceTo('game_hud', 2000);
+      ctx.advanceTo('game_hud', 700);
     }
   }
 }

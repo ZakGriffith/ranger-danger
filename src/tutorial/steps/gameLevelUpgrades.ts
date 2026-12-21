@@ -7,6 +7,7 @@ export class GameLevelUpgradesStep implements Step {
   private opened = false;
 
   enter(ctx: StepContext) {
+    this.opened = false;
     getEvents(ctx.scene.game.events).emit('tutorial-upgrades-unlocked');
   }
 
@@ -16,7 +17,7 @@ export class GameLevelUpgradesStep implements Step {
     ctx.drawDimWithRect(button.x, button.y, button.width, button.height);
     ctx.drawArrow(button.centerX, button.bottom + ctx.p(22), 'up');
     ctx.showPrompt(
-      'Open Level Upgrades to see your Ranger bonuses.\nSpend coins here for this run only.\nClose the panel to continue. No purchase needed.',
+      'Open Level Upgrades to see your Ranger’s bonuses.\nThey last for this run only.',
       ctx.p(157),
     );
   }

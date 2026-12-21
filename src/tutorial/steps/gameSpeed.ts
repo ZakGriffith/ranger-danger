@@ -14,8 +14,8 @@ export const gameSpeed: Step = {
 
     ctx.showClickPrompt(
       ctx.isMobile
-        ? 'This slot cycles game speed: 1x → 2x → 3x.\nUse it when you want a faster wave.'
-        : 'This slot cycles game speed: 1x → 2x → 3x.\nPress SPACE to try it now.',
+        ? 'Want a faster wave?\nUse Speed to switch between 1×, 2× and 3×.'
+        : 'Want a faster wave?\nPress Space to switch between 1×, 2× and 3×.',
       H - p(182),
       'game_level_upgrades',
     );

@@ -11,7 +11,8 @@ require.extensions['.ts'] = (module, filename) => {
 };
 
 const { GamePlaceWallsStep } = require('../src/tutorial/steps/gamePlaceWalls.ts');
-const { gameSellWalls } = require('../src/tutorial/steps/gameSellWalls.ts');
+const { GameSellWallsStep } = require('../src/tutorial/steps/gameSellWalls.ts');
+const gameSellWalls = new GameSellWallsStep();
 const { CFG } = require('../src/config.ts');
 
 test('placing the third wall opens the optional sale lesson before combat resumes', () => {
@@ -42,3 +43,27 @@ for (const canUpgrade of [true, false]) {
     assert.deepEqual(actions, [6, next]);
   });
 }
+
+test('the sale card reflects marking, multi-select and undo before leaving Wall mode', () => {
+  const step = new GameSellWallsStep();
+  const ui = { buildHintText: { setText() {} }, btnWall: { getBounds: () => ({ x: 0, y: 0, width: 60, height: 60 }) } };
+  const sellTimers = new Map();
+  let prompt;
+  const ctx = {
+    gameScene: { sellTimers }, scene: { scene: { get: () => ui } },
+    overlay: { lineStyle() {}, strokeRoundedRect() {} },
+    showPrompt(text) { prompt = text; }, showStep: () => step.render(ctx), p: x => x,
+  };
+  step.render(ctx);
+  assert.match(prompt, /keep all three/);
+  sellTimers.set(1, {});
+  step.update(ctx);
+  assert.match(prompt, /One wall is marked/);
+  assert.doesNotMatch(prompt, /keep all three/);
+  sellTimers.set(2, {});
+  step.update(ctx);
+  assert.match(prompt, /2 walls are marked/);
+  sellTimers.clear();
+  step.update(ctx);
+  assert.match(prompt, /keep all three/);
+});
