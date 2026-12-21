@@ -15,7 +15,7 @@ export class GameMoveStep implements Step {
 
   render(ctx: StepContext) {
     ctx.showPrompt(
-      ctx.isMobile ? 'Try moving around with the joystick.' : 'Try moving around with WASD or the arrow keys.',
+      ctx.isMobile ? 'Move with the joystick.' : 'Move with WASD or the arrow keys.',
       ctx.p(150),
     );
   }

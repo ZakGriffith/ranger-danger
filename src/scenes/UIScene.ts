@@ -144,7 +144,7 @@ export class UIScene extends Phaser.Scene {
       : kind === 'wall'
         ? getRegistry(this.game).get('tutorialActive')
           ? 'Drag to build • Leave a path for enemies'
-          : 'Drag to build • Click to sell or undo • Shift-drag to sell several • Esc starts the sale countdown'
+          : 'Drag to build • Click a wall to sell or cancel its sale • Shift-drag to sell several • Esc to resume'
         : 'Right-click or press B or Esc to stop building';
     this.buildHintText.setText(hint).setVisible(active);
     if (!active) this.buildErrorText.setVisible(false);

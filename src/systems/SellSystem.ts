@@ -122,9 +122,7 @@ export class SellSystem {
       t.destroyTower();
     } else {
       const w = target;
-      // Walls refund $2 (cost is $3) — slight loss to discourage churn but
-      // not so harsh that re-routing your defenses feels punishing.
-      scene.player.money += 2;
+      scene.player.money += CFG.wall.sellPrice;
       const idx = scene.walls.indexOf(w);
       if (idx >= 0) scene.walls.splice(idx, 1);
       gridSet(scene.grid, w.tileX, w.tileY, 0);

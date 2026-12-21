@@ -47,7 +47,8 @@ export const CFG = {
 
   wall: {
     hp: 80,
-    cost: 3
+    cost: 3,
+    sellPrice: 2
   },
 
   startMoney: 130,
