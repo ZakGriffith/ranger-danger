@@ -17,7 +17,7 @@ export class GamePlaceWallsStep implements Step {
   onWallPlaced(ctx: StepContext) {
     this.wallsPlaced++;
     if (this.wallsPlaced >= 3) {
-      ctx.advanceTo('game_sell_walls');
+      ctx.advanceTo('game_finish_walls');
     } else {
       ctx.showStep();
     }

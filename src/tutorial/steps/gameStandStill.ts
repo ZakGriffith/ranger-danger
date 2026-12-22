@@ -12,7 +12,7 @@ export class GameStandStillStep implements Step {
 
   render(ctx: StepContext) {
     ctx.showPrompt(
-      'Your Ranger aims and fires automatically!\nStand still for a moment to shoot twice as fast.',
+      'Your Ranger aims and fires automatically!\nYou shoot at half speed while moving.',
       ctx.p(150),
     );
   }

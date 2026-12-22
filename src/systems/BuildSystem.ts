@@ -381,7 +381,7 @@ export class BuildSystem {
   private paintWallTiles({ tiles }: WallDraft, candidates: Iterable<Tile>) {
     const scene = this.scene;
     const limit = this.wallPlacementLimit();
-    if (getRegistry(scene.game).get('tutorialStep') === 'game_sell_walls') return;
+    if (getRegistry(scene.game).get('tutorialStep') === 'game_finish_walls') return;
     const pending = Array.from(candidates).filter(({ x, y }) => !tiles.has(gridKey(x, y)));
     if (!pending.length) return;
 
@@ -439,7 +439,7 @@ export class BuildSystem {
 
   private get canSellWalls() {
     const registry = getRegistry(this.scene.game);
-    return !registry.get('tutorialActive') || registry.get('tutorialStep') === 'game_sell_walls';
+    return !registry.get('tutorialActive') || registry.get('tutorialStep') === 'game_finish_walls';
   }
 
   private sellWallAt(tile: Tile): boolean {
@@ -553,8 +553,8 @@ export class BuildSystem {
       scene.ghost.setPosition(tx * CFG.tile + CFG.tile / 2, ty * CFG.tile + CFG.tile / 2);
       // The cursor rests on the last wall after a drag. During training
       // reserve the red X for walls the player has actually marked.
-      const saleLesson = getRegistry(scene.game).get('tutorialStep') === 'game_sell_walls';
-      const wallHere = !saleLesson && this.canSellWalls
+      const finishingWalls = getRegistry(scene.game).get('tutorialStep') === 'game_finish_walls';
+      const wallHere = !finishingWalls && this.canSellWalls
         && !getRegistry(scene.game).get('isMobile')
         && this.wallAt({ x: tx, y: ty });
       if (wallHere) {
@@ -568,7 +568,7 @@ export class BuildSystem {
           scene.deleteIcon.setPosition(tx * CFG.tile + CFG.tile / 2, ty * CFG.tile + CFG.tile / 2)
             .setVisible(true);
         }
-      } else if (saleLesson) {
+      } else if (finishingWalls) {
         scene.ghost.setVisible(false);
         scene.deleteIcon.setVisible(false);
       } else {

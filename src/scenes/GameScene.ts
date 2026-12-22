@@ -592,7 +592,7 @@ export class GameScene extends Phaser.Scene {
     });
     // Key 3 reserved for mage tower (not yet implemented)
     const wallToolAllowed = (step: string) =>
-      step === 'game_press_4' || step === 'game_place_walls' || step === 'game_sell_walls';
+      step === 'game_press_4' || step === 'game_place_walls' || step === 'game_finish_walls';
     this.input.keyboard!.on('keydown-FOUR', () => {
       const ts = getRegistry(this.game).get('tutorialStep');
       if (ts && !wallToolAllowed(ts)) return;
