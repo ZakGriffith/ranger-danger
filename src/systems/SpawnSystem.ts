@@ -161,7 +161,7 @@ function pickKindForBiome(biome: SpawnBiome, heavyChance: number, blockToads = f
     if (r < heavyChance + 0.82) return 'scarab';
     return Math.random() < 0.5 ? 'scorpion' : 'sand_mite';
   }
-  return Math.random() < heavyChance ? 'deer' : 'snake';
+  return Math.random() < heavyChance ? 'badger' : 'snake';
 }
 
 function pickCampaignDesertKind(levelId: number, wave: number, heavyChance: number): EnemyKind {
@@ -971,7 +971,7 @@ export class SpawnSystem {
     } else if (scene.biome === 'desert') {
       kind = pickCampaignDesertKind(scene.levelId, scene.waveState.wave, scene.heavyChance);
     } else {
-      kind = Math.random() < scene.heavyChance ? 'deer' : 'snake';
+      kind = Math.random() < scene.heavyChance ? 'badger' : 'snake';
     }
 
     // Cluster behaviour was originally biome-keyed but enemy kind alone

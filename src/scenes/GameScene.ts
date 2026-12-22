@@ -838,7 +838,7 @@ export class GameScene extends Phaser.Scene {
 
     // Console commands for ad-hoc debugging. From browser DevTools:
     //   debugSpawn('snake')                         random direction, 300px out
-    //   debugSpawn('deer', { distance: 400 })       random direction, 400px out
+    //   debugSpawn('badger', { distance: 400 })       random direction, 400px out
     //   debugSpawn('bear', { angleDeg: 90 })        due south of player, 300px
     //   debugSpawn('rat', { dx: 200, dy: -150 })    explicit offset from player
     //   debugClearEnemies()                         kill all active enemies

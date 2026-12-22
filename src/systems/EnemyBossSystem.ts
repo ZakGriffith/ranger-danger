@@ -583,11 +583,11 @@ export class EnemyBossSystem {
         } else if (e.kind !== 'bear' && e.kind !== 'wolf') {
           e.setFlipX(tx - e.x < 0);
         }
-        const fallsBite = salamander || e.kind === 'river_otter';
-        if (!fallsBite && e.kind !== 'bear' && e.kind !== 'wolf' && e.kind !== 'infected_heavy' && e.anims.currentAnim?.key !== `${prefix}-atk`) e.play(`${prefix}-atk`);
+        const animatePerHit = salamander || e.kind === 'river_otter' || e.kind === 'badger';
+        if (!animatePerHit && e.kind !== 'bear' && e.kind !== 'wolf' && e.kind !== 'infected_heavy' && e.anims.currentAnim?.key !== `${prefix}-atk`) e.play(`${prefix}-atk`);
         if (time > e.attackCd) {
           e.attackCd = time + 800;
-          if (fallsBite) e.play(`${prefix}-atk`);
+          if (animatePerHit) e.play(`${prefix}-atk`);
           if (e.kind === 'bear') this.playBearAttack(e);
           else if (e.kind === 'wolf') this.playWolfAttack(e);
           else if (e.kind === 'infected_heavy') {
@@ -1424,7 +1424,7 @@ export class EnemyBossSystem {
         ? (Math.random() < 0.5 ? 'temple_guardian' : 'scarab')
         : b.animPrefix === 'spboss'
         ? (Math.random() < 0.5 ? 'sun_mote' : 'temple_guardian')
-        : (Math.random() < 0.4 ? 'deer' : 'snake');
+        : (Math.random() < 0.4 ? 'badger' : 'snake');
       const safe = scene.spawn.safeSpawnPos(ex, ey);
       const e = new Enemy(scene, safe.x, safe.y, kind);
       e.noCoinDrop = true;

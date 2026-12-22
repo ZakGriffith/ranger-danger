@@ -68,7 +68,7 @@ const ENTITY_PROC_SCALES: Record<string, number> = {
   snake: MEADOW_ENEMY_ART.snake.spriteScale,
   rat: 0.45,
   castle_rat: 0.45,
-  deer: MEADOW_ENEMY_ART.deer.spriteScale,
+  badger: MEADOW_ENEMY_ART.badger.spriteScale,
   wolf: 0.54,
   bear: FOREST_BEAR_ART.spriteScale,
   spider: 0.40,
@@ -793,7 +793,7 @@ export class DebugGalleryScene extends Phaser.Scene {
     const { folder } = this.selected;
     const artScale = folder === 'boss_meadow' ? MEADOW_RAM_ART.scale
       : folder === 'boss_forest' ? FOREST_WENDIGO_ART.scale
-      : folder === 'snake' || folder === 'deer' ? MEADOW_ENEMY_ART[folder].scale : 1;
+      : folder === 'snake' || folder === 'badger' ? MEADOW_ENEMY_ART[folder].scale : 1;
     const baseScale = this.selected.kind === 'player'
       ? RANGER_SCALE
       : getEntityVisualScale(this, folder, 'move', ENTITY_PROC_SCALES[folder] ?? 0.5, artScale);

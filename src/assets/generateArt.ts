@@ -309,8 +309,8 @@ export function registerAnimations(scene: Phaser.Scene) {
   mk('erat-move', mv('erat'), 20, -1);
   mk('erat-atk',  ak('erat'), 12, -1);
 
-  mk('eder-move', mv('eder'), 12, -1);
-  mk('eder-atk',  ak('eder'), 10, -1);
+  mk('ebdg-move', mv('ebdg'), 12, -1);
+  mk('ebdg-atk',  ak('ebdg'), 10, 0);
 
   registerInfectedAnimations(scene);
   registerForestAnimations(scene);

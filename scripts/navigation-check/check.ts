@@ -13,7 +13,7 @@ import { DesertTerrainSystem } from '../../src/systems/DesertTerrainSystem';
 import type { GameScene } from '../../src/scenes/GameScene';
 
 const status = document.querySelector('#status')!, results = document.querySelector('#results')!;
-const kinds: EnemyKind[] = ['basic','heavy','runner','snake','rat','deer','wolf','bear','spider','infected_basic','infected_heavy','infected_runner','toad','crow','bat','dragonfly','mosquito','skeleton','warlock','golem','shadow_imp','castle_bat','castle_rat','scorpion','boss_scorpion','scarab','sand_mite','cactus_hopper','dune_strider','sand_wraith','temple_guardian','sun_mote','dune_behemoth'];
+const kinds: EnemyKind[] = ['basic','heavy','runner','snake','rat','badger','wolf','bear','spider','infected_basic','infected_heavy','infected_runner','toad','crow','bat','dragonfly','mosquito','skeleton','warlock','golem','shadow_imp','castle_bat','castle_rat','scorpion','boss_scorpion','scarab','sand_mite','cactus_hopper','dune_strider','sand_wraith','temple_guardian','sun_mote','dune_behemoth'];
 const failures: string[] = [], profiles: unknown[] = [];
 let passed = 0;
 class NavigationCheck extends Phaser.Scene {

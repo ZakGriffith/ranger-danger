@@ -2,7 +2,7 @@ import type { MeadowEnemyPose } from './pose';
 import { oval, wash } from '../forestEnemies/paint';
 
 type Brush = string | CanvasGradient;
-type Study = 'silver' | 'earth' | 'honey';
+type BadgerVariant = 'silver' | 'earth' | 'honey';
 const ink = '#231c29';
 const black = '#282330';
 const cream = '#fff0c9';
@@ -53,11 +53,11 @@ const coats = {
   honey: ['#fff3c3','#efc98d','#68505a','#433649','#2a2435'],
 };
 
-export function drawBadger(c: CanvasRenderingContext2D, pose: MeadowEnemyPose, study: Study) {
+export function drawBadger(c: CanvasRenderingContext2D, pose: MeadowEnemyPose, variant: BadgerVariant = 'earth') {
   const { paint, line, grad, dot } = brush(c);
   const { phase, mode, anticipation: wind, strike, lunge, recovery } = pose;
-  const [light, top, mid, shade, dark] = coats[study];
-  const earth = study === 'earth', honey = study === 'honey';
+  const [light, top, mid, shade, dark] = coats[variant];
+  const earth = variant === 'earth', honey = variant === 'honey';
   const walking = mode === 'move';
   const stride = walking ? Math.sin(phase * Math.PI * 2) : 0;
   const bob = walking ? -1.7 * stride ** 2 : 2.8 * wind - 2.6 * lunge + 2 * recovery;
@@ -76,18 +76,19 @@ export function drawBadger(c: CanvasRenderingContext2D, pose: MeadowEnemyPose, s
     const reach = front && near && earth;
     const root = (front ? 9 : -27) + (near ? 0 : 8) + push;
     const ankle = (front ? (near ? 12 : 26) : (near ? -32 : -19)) + step
-      + (front ? (reach ? swipe * 40 - wind * 2 : 11 * lunge - wind * 3) : -2 * lunge);
-    const y = (near ? -.6 : -3.6) - raising - (reach ? wind * 8 + swipe * 6 : front ? 1.5 * lunge : 0);
+      + (front ? (reach ? swipe * 40 - wind * 2 : (earth ? -3 : 11) * lunge - wind * 3) : -2 * lunge);
+    const y = (near ? -.6 : -3.6) - raising - (reach ? wind * 8 + swipe * 9 : front && !earth ? 1.5 * lunge : 0);
     const dx = ankle - root;
     c.save();
     c.translate(root, -23 + bob + (reach ? 4 : 0));
     const dy = y + 23 - bob - (reach ? 4 : 0);
     const elbowX = dx * .45 + (front ? -3 : 5);
     const elbowY = dy * .53 - (reach ? 4 * wind - swipe * 3 : 0);
+    const extension = reach ? swipe : 0;
     const leg = near ? grad(-7, dy, dark, '#332b3b', '#201c29') : '#2b2130';
-    paint(`M -8 -2 Q -12 ${elbowY} ${elbowX-6} ${elbowY+2} L ${dx-6} ${dy-4} Q ${dx-9} ${dy+1} ${dx} ${dy} L ${dx+7} ${dy-1} Q ${dx+8} ${dy-5} ${dx+4} ${dy-6} L ${elbowX+6} ${elbowY+1} Q 12 -1 7 -6 Q 0 -12 -8 -2`, leg, 2.3);
+    paint(`M -8 -2 Q -12 ${elbowY} ${elbowX-6} ${elbowY+2+2*extension} L ${dx-6+4*extension} ${dy-4+4*extension} Q ${dx-9} ${dy+1} ${dx} ${dy} L ${dx+7} ${dy-1} Q ${dx+8} ${dy-5} ${dx+4} ${dy-6-1.5*extension} L ${elbowX+6} ${elbowY+1-8*extension} Q 12 -1 7 -6 Q 0 -12 -8 -2`, leg, 2.3);
     if (near) {
-      paint(`M -8 -2 Q -2 -9 6 -4 Q 6 0 ${elbowX+4} ${elbowY-1} L ${elbowX+3} ${elbowY-4} Q ${elbowX-3} ${elbowY-1} ${dx-4} ${dy-5} Q ${elbowX-6} ${elbowY} -8 -2`, front ? shade : mid);
+      paint(`M -8 -2 Q -2 -9 6 -4 Q 6 0 ${elbowX+4} ${elbowY-1-7*extension} L ${elbowX+3} ${elbowY-4-5*extension} Q ${elbowX-3} ${elbowY-1} ${dx-4} ${dy-5-2*extension} Q ${elbowX-6} ${elbowY} -8 -2`, front ? shade : mid);
       paint(`M -7 -2 Q -2 -8 4 -4 Q 0 -4 -4 2 L -4 0 L -7 3`, front || honey ? mid : top);
       line(`M ${elbowX-4} ${elbowY} Q ${elbowX-3} ${elbowY+2} ${dx-3} ${dy-6}`, '#796178', .9);
     }
@@ -168,13 +169,13 @@ export function drawBadger(c: CanvasRenderingContext2D, pose: MeadowEnemyPose, s
     c.restore();
   }
 
-  function eye(x: number, y: number, size: number, side = 1) {
+  function eye(x: number, y: number, size: number) {
     c.save();
-    c.translate(x,y); c.scale(side * size,size);
+    c.translate(x,y); c.scale(size,size);
     paint('M -5 -2 Q -3 5 2 3 L 4 .5 Q -1 -3 -5 -2','#191621',1);
     paint('M -3.6 -1.1 Q -1 4.8 3.2 .8 Q -.2 -.9 -3.6 -1.1',grad(-1,3,'#f6812f','#ffdf77'));
-    dot(.6,1,.95,1.6,'#231522');
-    dot(-1.3,.55,.78,.75, white);
+    dot(earth ? 1.15 : .6,1,.95,1.6,'#231522');
+    dot(earth ? -.35 : -1.3,.55,.78,.75, white);
     paint('M -7 -3 C -2 -5 1 -.2 5 -1 Q 3 1 1 .2 L -3 -1.3', ink);
     line('M -6 -3 Q -4 -4 -1 -2.6 L 3 -.9',honey ? '#aa8170' : '#75616a',1.15);
     c.restore();
@@ -231,29 +232,34 @@ export function drawBadger(c: CanvasRenderingContext2D, pose: MeadowEnemyPose, s
   }
 
   function broadHead() {
-    ear(12,-15,.85,.56);
-    paint('M -19 -6 L -23 -8 L -18 -13 L -22 -13 Q -11 -24 5 -20 Q 17 -20 20 -9 L 24 -7 L 22 -6 L 26 -1 L 23 -1 L 25 5 L 18 4 L 21 9 L 12 9 Q 9 18 -5 15 L -3 12 L -13 13 L -11 10 L -21 8 L -17 5 L -26 2 L -21 -1 L -25 -3',grad(-20,14,top,mid,shade,dark),2.6);
-    paint('M -19 -8 Q -10 -15 3 -15 Q 16 -19 18 -8 L 22 -5 L 19 -5 L 23 1 L 18 0 L 19 4 Q 12 3 8 11 Q -3 12 -11 6 L -10 8 L -18 4 L -14 3 L -21 2 L -17 -1 L -21 -2',grad(-14,10,cream,'#fbd59c','#ba7960'));
-    paint('M -8 2 Q -2 17 4 16 Q 15 18 18 5 L 10 -1', grad(3,16,'#492334','#2c1c2a','#94545a'), 2);
-    const jaw = 3 * wind + 2 * strike;
-    c.save(); c.translate(0,jaw);
-    paint('M -3 7 Q 3 11 17 7 Q 12 20 4 17 Q -3 17 -3 7',grad(8,17,ink,'#9d5250','#e6b788'),1.8);
-    paint('M 2 13 Q 6 9 11 13 Q 7 16 2 13','#e88773');
-    paint('M -.5 12 L -1 8 L 3 13 M 11 13 L 15 8 L 14 12', cream,.8);
+    const gape = .22 * wind + .13 * strike;
+    ear(6, -16, .72, .3);
+    paint('M -19 -6 L -23 -8 L -18 -13 L -22 -13 Q -13 -21 -7 -20 L -10 -23 Q -3 -23 2 -20 L 1 -22 Q 12 -20 16 -10 Q 18 -5 25 -2 L 28 4 L 19 8 L 13 14 L 4 16 L 5 13 L -11 14 L -8 11 L -20 8 L -16 6 L -25 3 L -20 0 L -25 -2', grad(-20,14,top,mid,shade,dark), 2.6);
+    paint('M -19 -10 Q -8 -16 5 -14 L 13 -6 L 21 5 L 10 11 L -2 9 L 0 11 L -14 6 L -10 5 L -21 2 L -15 0 L -22 -2 L -15 -5',grad(-14,10,cream,'#fbd59c','#b06e53'));
+    c.save();
+    c.translate(5,5);
+    c.rotate(gape);
+    paint('M -4 -2 Q -1 12 9 12 Q 18 12 20 6 Q 21 4 18 3 L 10 -2',grad(4,13,ink,'#6d3841','#daa073'),2.1);
+    paint('M -1 -1 Q 3 11 13 9 Q 17 8 19 5 L 15 1', '#311d2a');
+    paint('M 3 6 Q 8 3 15 8 Q 9 11 3 6', '#e88773');
+    paint('M 13 8 L 17 3 L 17 7 Q 16 9 13 8', cream,.85);
     c.restore();
-    paint('M -16 -11 Q -7 -13 -1 -8 L 6 -2 Q 10 -7 11 -13 L 16 -16 Q 17 -9 21 -4 L 18 -4 L 20 1 L 13 4 L 2 5 L -4 2 L -14 0 L -10 -2 L -18 -5 L -13 -6',grad(-12,7,'#624050','#322635','#201a27'));
-    paint('M -10 -17 L -14 -19 Q -8 -22 -1 -20 L -4 -23 Q 4 -23 7 -19 L 10 -21 L 11 -18 Q 16 -17 15 -10 L 11 -6 L 8 0 L 1 -2 L -2 -9 L -11 -13 L -7 -13',grad(-21,-3,light,mid,shade),1.4);
-    paint('M -2 -20 Q 6 -20 9 -16 L 9 -18 L 12 -17 Q 9 -12 9 -5 L 8 1 L 5 2 Q 6 -9 1 -15 L 4 -14',grad(-20,2,white,cream,'#e2a26c'));
-    paint('M -18 0 L -6 2 L -2 6 L -13 4 L -10 3 M 17 3 L 20 1 L 18 5',cream);
-    ear(-13,-14,.94,-.72);
-    eye(.2,-3.7,1.19);
-    eye(14,-4.4,.95,-1);
-    paint('M -4 4 Q 1 5 4 0 Q 8 -3 11 0 L 15 4 L 18 5 L 16 9 L 10 10 L 7 8 L 3 9 L -2 7',grad(-2,10,white,'#f8da9f','#c28865'),1.6);
-    paint('M -2 6 L 3 9 L 2 13 Q -1 12 -2 6 M 12 9 L 16 7 Q 16 11 13 13',white,1.15);
-    nose(8,3.7,1.21);
-    line('M 8 7 L 7 8.5 M -11 -7 L -6 -5 M -9 -9 L -3 -7',ink,1.25);
-    line('M -8 -9 L -6 -4 M -6 -10 L -4 -6','#cb8371',1);
-    dot(1,6,.7,.6,shade);
-    dot(3,5,.56,.52,shade);
+    paint('M -15 -13 Q -6 -13 5 -9 Q 11 -8 15 -2 L 22 2 L 18 6 L 7 3 L 1 3 L -12 -1 L -9 -2 L -18 -5 L -14 -6 L -20 -9',grad(-10,6,'#624050','#322635','#201a27'));
+    paint('M -16 0 L -5 1 L 2 4 L -5 4 L -1 6 L -11 4 L -9 3',cream);
+    paint('M -15 -15 Q -10 -19 -5 -18 L -7 -21 Q 1 -19 5 -16 L 5 -18 Q 12 -14 15 -8 L 15 -6 Q 10 -9 4 -9 L 6 -11 L -3 -10 L -1 -12 L -14 -11',grad(-20,-9,light,mid,shade));
+    paint('M -6 -20 Q 2 -19 5 -16 L 4 -19 Q 11 -17 16 -7 Q 17 -5 25 0 L 23 4 Q 17 2 13 -4 Q 9 -12 2 -13 L 4 -14 Q 1 -17 -6 -20',grad(-19,4,white,cream,'#e2a26c'));
+    line('M 3 -17 Q 9 -15 12 -10 M 14 -8 L 16 -5',white,1.15);
+    ear(-12,-14,.97,-.64);
+    line('M -9 -7 L -4 -5 M -6 -9 L -2 -7',ink,1.25);
+    line('M -7 -9 L -4 -3 M -4 -10 L -2 -5','#cb8371',1.1);
+    eye(7,-4.4,1.32);
+    paint('M 15 7 L 21 7 Q 20 12 18 13 Q 16 11 15 7',white,1.1);
+    paint('M 1 4 Q 6 5 11 3 L 10 5 Q 15 4 17 0 Q 20 -2 25 0 L 29 4 Q 29 9 22 9 Q 14 9 8 6 L 4 6',grad(0,9,white,'#f8da9f','#c28865'),1.6);
+    paint('M 21 -.3 Q 23 -4 30 -3 Q 33 -2 30 3 Q 29 6 26 5 Q 23 4 21 -.3',grad(-3,5,'#755967',black,'#191621'),1.7);
+    line('M 24 -1 Q 26 -2 29 -1.6','#bea1a1',1.18);
+    dot(25.7,1.3,1.7,.95,'#130f18',.28);
+    dot(19,5,.78,.65,shade);
+    dot(16,6,.55,.52,shade);
+    line('M 17 5 Q 12 3 8 4 M 18 6.7 L 12 7.3','#fff1c1',.44);
   }
 }

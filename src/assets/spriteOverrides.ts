@@ -10,7 +10,7 @@ import { GALECLAW_CANVAS_SIZE } from './art/riverEnemies/griffin';
  *  folder. Keys in the inner arrays match the `folder` field in BUILTIN /
  *  the on-disk src/assets/sprites/<folder>/ directories. */
 const CAMPAIGN_BIOME_FOLDERS: Record<Biome, string[]> = {
-  grasslands: ['basic', 'heavy', 'snake', 'rat', 'deer', 'boss_meadow', 'boss_grasslands'],
+  grasslands: ['basic', 'heavy', 'snake', 'rat', 'badger', 'boss_meadow', 'boss_grasslands'],
   forest:     ['bear', 'spider', 'wolf', 'boss_forest'],
   infected:   ['toad', 'infected_basic', 'infected_heavy', 'infected_runner', 'boss_infected'],
   river:      ['crow', 'river_bat', 'dragonfly', 'mosquito', 'boss_river'],
@@ -63,7 +63,7 @@ export function biomeFolderFilter(biome: Biome, difficulty: Difficulty): Set<str
 //                                procedural keeps its tuned rate).
 //
 // Names that work in OVERRIDES match the sprite-folder names: basic, heavy,
-// snake, rat, deer, wolf, bear, spider, infected_basic, infected_heavy, crow,
+// snake, rat, badger, wolf, bear, spider, infected_basic, infected_heavy, crow,
 // bat, river_bat, dragonfly, mosquito, skeleton, warlock, golem, shadow_imp,
 // toad, scorpion, boss_scorpion, scarab, sand_mite, cactus_hopper, dune_strider,
 // sand_wraith, temple_guardian, sun_mote, plus the bosses (boss_grasslands, boss_meadow,
@@ -189,7 +189,7 @@ const BUILTIN: CharacterSpec[] = [
   { folder: 'snake',          texPrefix: 'esnk',  anims: stdEnemyAnims('esnk') },
   { folder: 'rat',            texPrefix: 'erat',  anims: stdEnemyAnims('erat') },
   { folder: 'castle_rat',     texPrefix: 'ecrat0', anims: stdEnemyAnims('ecrat0') },
-  { folder: 'deer',           texPrefix: 'eder',  anims: stdEnemyAnims('eder') },
+  { folder: 'badger',         texPrefix: 'ebdg',  anims: stdEnemyAnims('ebdg') },
   { folder: 'wolf',           texPrefix: 'ew',    anims: stdEnemyAnims('ew') },
   { folder: 'spider',         texPrefix: 'es',    anims: stdEnemyAnims('es') },
   { folder: 'infected_basic', texPrefix: 'eiblob0', anims: stdEnemyAnims('eiblob0'), proceduralCanvasSize: 112 },

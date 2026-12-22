@@ -436,7 +436,7 @@ export class CombatSystem {
     if (e.hp <= 0) {
       if (!e.noCoinDrop) {
         const tier =
-          e.kind === 'heavy' || e.kind === 'deer' || e.kind === 'bear' || e.kind === 'infected_heavy' ? 'silver' :
+          e.kind === 'heavy' || e.kind === 'badger' || e.kind === 'bear' || e.kind === 'infected_heavy' ? 'silver' :
                                                      'bronze';
         scene.coinSystem.drop(x + Phaser.Math.Between(-4, 4), y + Phaser.Math.Between(-4, 4), tier);
       }

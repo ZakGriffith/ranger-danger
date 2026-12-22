@@ -19,7 +19,7 @@ import {
 } from '../assets/art/riverEnemies/walkers';
 import type { GameScene } from '../scenes/GameScene';
 
-export type EnemyKind = RiverWalkerKind | 'basic' | 'heavy' | 'runner' | 'snake' | 'rat' | 'deer' | 'wolf' | 'bear' | 'spider' | 'infected_basic' | 'infected_heavy' | 'infected_runner' | 'toad' | 'crow' | 'bat' | 'dragonfly' | 'mosquito' | 'skeleton' | 'warlock' | 'golem' | 'shadow_imp' | 'castle_bat' | 'castle_rat' | 'scorpion' | 'boss_scorpion' | 'scarab' | 'sand_mite' | 'cactus_hopper' | 'dune_strider' | 'sand_wraith' | 'temple_guardian' | 'sun_mote' | 'dune_behemoth';
+export type EnemyKind = RiverWalkerKind | 'basic' | 'heavy' | 'runner' | 'snake' | 'rat' | 'badger' | 'wolf' | 'bear' | 'spider' | 'infected_basic' | 'infected_heavy' | 'infected_runner' | 'toad' | 'crow' | 'bat' | 'dragonfly' | 'mosquito' | 'skeleton' | 'warlock' | 'golem' | 'shadow_imp' | 'castle_bat' | 'castle_rat' | 'scorpion' | 'boss_scorpion' | 'scarab' | 'sand_mite' | 'cactus_hopper' | 'dune_strider' | 'sand_wraith' | 'temple_guardian' | 'sun_mote' | 'dune_behemoth';
 
 export class Enemy extends Phaser.Physics.Arcade.Sprite {
   kind: EnemyKind;
@@ -68,7 +68,7 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
   constructor(scene: Phaser.Scene, x: number, y: number, kind: EnemyKind) {
     const dataMap: Record<EnemyKind, typeof CFG.enemy.basic> = {
       basic: CFG.enemy.basic, heavy: CFG.enemy.heavy, runner: CFG.enemy.runner,
-      snake: CFG.enemy.snake, rat: CFG.enemy.rat, deer: CFG.enemy.deer,
+      snake: CFG.enemy.snake, rat: CFG.enemy.rat, badger: CFG.enemy.badger,
       wolf: CFG.enemy.wolf, bear: CFG.enemy.bear, spider: CFG.enemy.spider,
       infected_basic: CFG.enemy.basic, infected_heavy: CFG.enemy.heavy, infected_runner: CFG.enemy.runner, toad: CFG.enemy.toad,
       crow: CFG.enemy.crow, bat: CFG.enemy.bat, dragonfly: CFG.enemy.dragonfly, mosquito: CFG.enemy.mosquito,
@@ -120,9 +120,9 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
         applyEntityVisual(this, 'rat', 'move', 0.45, 38, 16, 18, 35);
         this.play(`${texPrefix}-move`);
         break;
-      case 'deer':
-        applyEntityVisual(this, 'deer', 'move', MEADOW_ENEMY_ART.deer.spriteScale, 36, 32, 8, 28, MEADOW_ENEMY_ART.deer);
-        this.play('eder-move');
+      case 'badger':
+        applyEntityVisual(this, 'badger', 'move', MEADOW_ENEMY_ART.badger.spriteScale, 36, 32, 14, 16, MEADOW_ENEMY_ART.badger);
+        this.play(`${texPrefix}-move`);
         break;
       case 'wolf':
         // 0.45 → 0.54: wolves render 20% larger (hitbox scales with it,
@@ -253,7 +253,7 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
       case 'heavy': return 'eh';
       case 'snake': return 'esnk';
       case 'rat': return 'erat';
-      case 'deer': return 'eder';
+      case 'badger': return 'ebdg';
       case 'infected_basic': return `eiblob${variant}`;
       case 'infected_heavy': return FUNGAL_BRUTE_PREFIX;
       case 'infected_runner': return infectedSpiderTexturePrefix(variant);
@@ -310,7 +310,7 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
   }
 
   get usesContactShadow(): boolean {
-    return this.kind === 'scorpion' || this.kind === 'boss_scorpion' || this.kind === 'sand_mite'
+    return this.kind === 'badger' || this.kind === 'scorpion' || this.kind === 'boss_scorpion' || this.kind === 'sand_mite'
       || this.kind === 'scarab' || this.kind === 'spider' || this.kind === 'infected_runner'
       || this.kind === 'river_otter' || this.kind === 'giant_salamander'
       || this.kind === 'river_crab' || this.kind === 'mink' || this.kind === 'wild_boar';

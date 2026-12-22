@@ -60,7 +60,7 @@ export const CFG = {
     // Meadow enemies (new)
     snake:  { hp: 18, speed: 55,  dmg: 7,  coin: 1, color: 0x4a7a30 },
     rat:    { hp: 10, speed: 130, dmg: 4,  coin: 1, color: 0x7a6a5a },
-    deer:   { hp: 40, speed: 35,  dmg: 12, coin: 2, color: 0x8a6a48 },
+    badger: { hp: 40, speed: 35,  dmg: 12, coin: 2, color: 0x8a6a48 },
     // Forest enemies
     wolf:   { hp: 14, speed: 120, dmg: 6,  coin: 1, color: 0x8a8a8a },
     bear:   { hp: 50, speed: 32,  dmg: 14, coin: 3, color: 0x5a3a1a },

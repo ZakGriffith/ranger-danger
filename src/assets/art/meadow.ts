@@ -3,7 +3,7 @@
 // legacy 32-px Scale2x versions that used to live in enemies.ts.
 //
 // The snake rotates to face its travel direction (Enemy.rotates), so it is
-// drawn top-down facing +x. The deer and rat live in deer.ts and rat.ts.
+// drawn top-down facing +x.
 //
 // Frames: an 8-frame move cycle (move0..7) and a 5-frame attack (atk0..4)
 // built as anticipation → strike → recoil. Hit flash and death are handled

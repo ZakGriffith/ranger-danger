@@ -1,6 +1,6 @@
 import { drawSnake } from '../../src/assets/art/meadowEnemies/snake';
 import { drawRat } from '../../src/assets/art/meadowEnemies/rat';
-import { drawDeer } from '../../src/assets/art/meadowEnemies/deer';
+import { drawBadger } from '../../src/assets/art/meadowEnemies/badger';
 import { MEADOW_ENEMY_ART } from '../../src/assets/art/meadowEnemies/textures';
 import { drawRam, MEADOW_RAM_ART } from '../../src/assets/art/meadowRam';
 import { CFG } from '../../src/config';
@@ -13,7 +13,7 @@ function gameWidth({ frameScale, spriteScale, scale }) {
 export const ENEMIES = [
   { name: 'Snake', move: 'Slither', attack: 'Fanged strike', draw: drawSnake, width: gameWidth(MEADOW_ENEMY_ART.snake), scale: 1.12 },
   { name: 'Rat', move: 'Skitter', attack: 'Lunging bite', draw: drawRat, width: 28, scale: .95 },
-  { name: 'Deer', move: 'Trot', attack: 'Antler jab', draw: drawDeer, width: gameWidth(MEADOW_ENEMY_ART.deer), scale: 1.02 },
+  { name: 'Badger', move: 'Walk', attack: 'Claw swipe', draw: drawBadger, width: gameWidth(MEADOW_ENEMY_ART.badger), scale: 1.02 },
   { name: 'Ancient Ram', move: 'Heavy walk', attack: 'Headbutt', draw: drawRam, width: gameWidth({ ...MEADOW_RAM_ART, spriteScale: CFG.bossScale }), scale: .99 },
 ];
 
