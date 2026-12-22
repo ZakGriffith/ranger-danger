@@ -13,7 +13,7 @@ function gameWidth({ frameScale, spriteScale, scale }) {
 export const ENEMIES = [
   { name: 'Snake', move: 'Slither', attack: 'Fanged strike', draw: drawSnake, width: gameWidth(MEADOW_ENEMY_ART.snake), scale: 1.12 },
   { name: 'Rat', move: 'Skitter', attack: 'Lunging bite', draw: drawRat, width: 28, scale: .95 },
-  { name: 'Badger', move: 'Walk', attack: 'Claw swipe', draw: drawBadger, width: gameWidth(MEADOW_ENEMY_ART.badger), scale: 1.02 },
+  { name: 'Badger', move: 'Gallop', attack: 'Claw swipe', draw: drawBadger, width: gameWidth(MEADOW_ENEMY_ART.badger), scale: 1.02 },
   { name: 'Ancient Ram', move: 'Heavy walk', attack: 'Headbutt', draw: drawRam, width: gameWidth({ ...MEADOW_RAM_ART, spriteScale: CFG.bossScale }), scale: .99 },
 ];
 

@@ -43,6 +43,7 @@ async function makeLoader() {
 async function meadowRows(load, hd) {
   const md = await load('/src/assets/art/meadow.ts');
   const { generateMeadowEnemyTextures } = await load('/src/assets/art/meadowEnemies/textures.ts');
+  const { BADGER_MOVE_FRAMES } = await load('/src/assets/art/meadowEnemies/badger.ts');
   const frames = new Map();
   generateMeadowEnemyTextures({ textures: {
     exists: key => frames.has(key),
@@ -57,7 +58,7 @@ async function meadowRows(load, hd) {
     { label: 'snake   move0-7 | atk0-4 | tongue', frames: enemy(md.drawSnake, md.drawSnake('move0', true)) },
     { label: 'rat     move0-7 | atk0-4 (variant 0)', frames: enemy((f) => rt.drawRat(f, 0)) },
     { label: 'rat palette variants (move0)', frames: Array.from({ length: rt.RAT_VARIANTS }, (_, v) => hd.makeHD(FRAME, rt.drawRat('move0', v))) },
-    { label: 'badger  move0-7 | atk0-4', frames: md.MEADOW_FRAMES.map(f => frames.get(`ebdg_${f}`)) },
+    { label: `badger  move0-${BADGER_MOVE_FRAMES.length - 1} | atk0-4`, frames: [...BADGER_MOVE_FRAMES, ...atks].map(f => frames.get(`ebdg_${f}`)) },
     { label: 'ranger (reference)   idle0-3 | move0-5',
       frames: ['idle0', 'idle1', 'idle2', 'idle3', 'move0', 'move1', 'move2', 'move3', 'move4', 'move5'].map((f) => hd.makeHD(FRAME, pl.drawPlayer(f))) },
   ];

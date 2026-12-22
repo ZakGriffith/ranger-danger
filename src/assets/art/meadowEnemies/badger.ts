@@ -1,5 +1,49 @@
+import { CFG } from '../../../config';
 import type { MeadowEnemyPose } from './pose';
 import { oval, wash } from '../forestEnemies/paint';
+
+export const BADGER_ART = { scale: 1.30, feetY: 48, frameScale: .49, spriteScale: .55 } as const;
+export const BADGER_MOVE_FRAMES = Array.from({ length: 12 }, (_, index) => `move${index}`);
+const STRIDES_PER_SECOND = 2;
+export const BADGER_MOVE_FPS = STRIDES_PER_SECOND * BADGER_MOVE_FRAMES.length;
+
+// A planted paw moves back through the drawing at the same rate the sprite travels forward.
+const strideLength = CFG.enemy.badger.speed /
+  (STRIDES_PER_SECOND * BADGER_ART.frameScale * BADGER_ART.spriteScale * BADGER_ART.scale);
+
+function gallop(phase: number) {
+  const wave = (t: number) => Math.cos(t * 2 * Math.PI);
+  const compression = wave(phase - .32);
+  const extension = wave(phase - .82);
+  const pitch = .095 * wave(phase - .07);
+  const bob = -2.5 + 4.3 * compression;
+  const length = .986 + .061 * extension;
+  const height = .96 + .046 * compression;
+  const surge = .9 * wave(phase - .88);
+  const tail = .28 * wave(phase - .26);
+  const headX = 29 + 3.25 * extension;
+  const headY = -29.6 + .77 * bob + pitch * 19;
+  const headTilt = .095 + .52 * pitch;
+
+  function leg(front: boolean, near: boolean) {
+    const contact = (front ? .005 : .405) + (near ? .062 : -.062);
+    const t = (phase - contact + 1) % 1;
+    const stance = .31;
+    const swing = Math.PI * Math.max(0, (t - stance) / (1 - stance));
+    const air = Math.sin(swing);
+    const half = strideLength * stance / 2;
+    const step = t < stance ? half - strideLength * t : -half * Math.cos(swing) - 13.5 * Math.sin(2 * swing);
+    const tip = (front ? .38 : .72) * air * (.56 + .75 * Math.cos(swing));
+    const offset = (near ? -2 : 3) + step;
+    const ankle = (front ? 15 : -26) + offset;
+    const raised = (front ? 9.7 : 9.3) * air * (1 + .24 * Math.cos(swing));
+    const root = (front ? 10 : -26) * length + (near ? 0 : 5) + surge + (front ? 1 : .88) * offset * .24;
+    const shoulder = (front ? -19 : -23) + bob + pitch * root - (front ? 1.4 : 1.8) * air;
+    return { root, shoulder, ankle, y: (near ? -.75 : -3.4) - raised, tip, air };
+  }
+
+  return { pitch, bob, length, height, surge, tail, headX, headY, headTilt, leg };
+}
 
 type Brush = string | CanvasGradient;
 type BadgerVariant = 'silver' | 'earth' | 'honey';
@@ -58,31 +102,39 @@ export function drawBadger(c: CanvasRenderingContext2D, pose: MeadowEnemyPose, v
   const { phase, mode, anticipation: wind, strike, lunge, recovery } = pose;
   const [light, top, mid, shade, dark] = coats[variant];
   const earth = variant === 'earth', honey = variant === 'honey';
-  const walking = mode === 'move';
+  const run = mode === 'move' && earth ? gallop(phase) : undefined;
+  const walking = mode === 'move' && !earth;
   const stride = walking ? Math.sin(phase * Math.PI * 2) : 0;
-  const bob = walking ? -1.7 * stride ** 2 : 2.8 * wind - 2.6 * lunge + 2 * recovery;
-  const push = (honey ? 10 : 6) * lunge - (honey ? 5 : 3) * wind;
-  const angle = .028 * stride + .065 * wind - .056 * lunge;
+  const bob = run?.bob ?? (walking ? -1.7 * stride ** 2 : 2.8 * wind - 2.6 * lunge + 2 * recovery);
+  const push = run?.surge ?? ((honey ? 10 : 6) * lunge - (honey ? 5 : 3) * wind);
+  const angle = run?.pitch ?? (.028 * stride + .065 * wind - .056 * lunge);
   const lift = earth ? -5 : honey ? -2 : -1.5;
   const swipe = earth ? strike : 0;
   c.save();
   c.lineJoin = c.lineCap = 'round';
 
-  function foot(front: boolean, near: boolean) {
+  function plantedLeg(front: boolean, near: boolean, reach: boolean) {
     const cycle = (phase + (front ? .27 : 0) + (near ? 0 : .5)) % 1;
     const swing = Math.max(0, (cycle - .6) / .4);
     const step = walking ? (swing > 0 ? 2 * swing - 1 : 1 - cycle / .3) * (honey ? 9 : 7) : 0;
     const raising = walking ? 5 * Math.sin(swing * Math.PI) : 0;
-    const reach = front && near && earth;
     const root = (front ? 9 : -27) + (near ? 0 : 8) + push;
     const ankle = (front ? (near ? 12 : 26) : (near ? -32 : -19)) + step
       + (front ? (reach ? swipe * 40 - wind * 2 : (earth ? -3 : 11) * lunge - wind * 3) : -2 * lunge);
     const y = (near ? -.6 : -3.6) - raising - (reach ? wind * 8 + swipe * 9 : front && !earth ? 1.5 * lunge : 0);
+    const shoulder = -23 + bob + (reach ? 4 : 0);
+    const tip = reach ? -.6 * wind - .25 * swipe : 0;
+    return { root, shoulder, ankle, y, tip, air: 0 };
+  }
+
+  function foot(front: boolean, near: boolean) {
+    const reach = front && near && earth;
+    const { root, shoulder, ankle, y, tip, air } = run ? run.leg(front, near) : plantedLeg(front, near, reach);
     const dx = ankle - root;
+    const dy = y - shoulder;
     c.save();
-    c.translate(root, -23 + bob + (reach ? 4 : 0));
-    const dy = y + 23 - bob - (reach ? 4 : 0);
-    const elbowX = dx * .45 + (front ? -3 : 5);
+    c.translate(root, shoulder);
+    const elbowX = dx * .45 + (front ? -3 : 5) + air * (front ? -4 : 3);
     const elbowY = dy * .53 - (reach ? 4 * wind - swipe * 3 : 0);
     const extension = reach ? swipe : 0;
     const leg = near ? grad(-7, dy, dark, '#332b3b', '#201c29') : '#2b2130';
@@ -98,7 +150,7 @@ export function drawBadger(c: CanvasRenderingContext2D, pose: MeadowEnemyPose, v
       line('M -6 5 Q -5 2 -3 2 M -3 6 L 0 3 M 3 3 L 5 2',honey ? '#564556' : shade,1.05);
     }
     c.translate(dx,dy);
-    if (reach) c.rotate(-.6 * wind - .25 * swipe);
+    c.rotate(tip);
     c.scale((front ? (earth ? 1.2 : 1) : .84) * (near ? 1 : .88), near ? 1 : .88);
     paint('M -6 -4 Q -3 -9 0 -6 Q 4 -8 6 -5 Q 12 -5 10 -1 Q 7 1 -3 0 Q -9 0 -6 -4', near ? '#393040' : '#281f2b', 1.85);
     for (let i=2; i>=0; --i) {
@@ -117,9 +169,10 @@ export function drawBadger(c: CanvasRenderingContext2D, pose: MeadowEnemyPose, v
   c.save();
   c.translate(push, bob);
   c.rotate(angle);
+  if (run) c.scale(run.length, run.height);
   c.save();
   c.translate(-36,-24);
-  c.rotate(.13 * stride + .22 * wind);
+  c.rotate(run?.tail ?? (.13 * stride + .22 * wind));
   if (honey) {
     paint('M 1 2 Q -12 1 -18 -15 Q -22 -25 -17 -32 L -16 -27 L -12 -29 Q -14 -17 -6 -14 Q -1 -12 4 -9',grad(-28,1,'#191a28','#443447','#262132'),2.4);
     paint('M -17 -27 Q -18 -14 -4 -10 Q 0 -10 4 -5 L -6 -6 L -4 -4 Q -18 -10 -17 -27',top);
@@ -151,8 +204,13 @@ export function drawBadger(c: CanvasRenderingContext2D, pose: MeadowEnemyPose, v
   foot(false,true);
   if(!earth) foot(true,true);
   c.save();
-  c.translate(28+push+(earth ? -1 : 5)*lunge-2*wind, -27 + bob + lift + (walking ? 1.2*Math.sin(phase*Math.PI*4+.6) : -2*wind+(earth ? -3 : honey ? -1 : 2)*strike+2*recovery));
-  c.rotate(.06 + angle + .025*stride - .22*wind + (earth ? -.09 : honey ? -.08 : .12)*strike);
+  if (run) {
+    c.translate(run.headX, run.headY);
+    c.rotate(run.headTilt);
+  } else {
+    c.translate(28+push+(earth ? -1 : 5)*lunge-2*wind, -27 + bob + lift + (walking ? 1.2*Math.sin(phase*Math.PI*4+.6) : -2*wind+(earth ? -3 : honey ? -1 : 2)*strike+2*recovery));
+    c.rotate(.06 + angle + .025*stride - .22*wind + (earth ? -.09 : honey ? -.08 : .12)*strike);
+  }
   if (earth) broadHead();
   else longHead();
   c.restore();

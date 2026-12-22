@@ -22,6 +22,7 @@ import {
   drawSunBolt,
 } from './art/enemies';
 import { MEADOW_MOVE_FRAMES, MEADOW_ATK_FRAMES } from './art/meadow';
+import { BADGER_MOVE_FRAMES, BADGER_MOVE_FPS } from './art/meadowEnemies/badger';
 import { generateMeadowEnemyTextures } from './art/meadowEnemies/textures';
 import { SPIDER_SMOKE_FRAMES, drawSpiderSmoke } from './art/spiderPoison';
 import { TOAD_SMOKE_FRAMES, drawToadSmoke } from './art/toadPoison';
@@ -309,7 +310,7 @@ export function registerAnimations(scene: Phaser.Scene) {
   mk('erat-move', mv('erat'), 20, -1);
   mk('erat-atk',  ak('erat'), 12, -1);
 
-  mk('ebdg-move', mv('ebdg'), 12, -1);
+  mk('ebdg-move', BADGER_MOVE_FRAMES.map(f => `ebdg_${f}`), BADGER_MOVE_FPS, -1);
   mk('ebdg-atk',  ak('ebdg'), 10, 0);
 
   registerInfectedAnimations(scene);

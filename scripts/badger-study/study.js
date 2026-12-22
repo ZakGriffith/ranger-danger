@@ -1,4 +1,4 @@
-import { drawBadger } from '../../src/assets/art/meadowEnemies/badger';
+import { BADGER_MOVE_FRAMES, drawBadger } from '../../src/assets/art/meadowEnemies/badger';
 import { drawRat } from '../../src/assets/art/meadowEnemies/rat';
 import { drawSnake } from '../../src/assets/art/meadowEnemies/snake';
 import { drawMeadowChunk } from '../../src/assets/art/groundMeadow';
@@ -101,7 +101,10 @@ export function makeSheet(make) {
       c.save();c.scale(1,.15);c.fillStyle=shadow;c.fillRect(-48,-48,96,96);c.restore();
       render(c,pose);
       c.restore();
-      field(c,ctx=>render(ctx,smallPose),x,493,kind === 'bear' ? .59 : .49,1.25*(kind === 'bear' ? .60 : .55*1.30),flip);
+      const fieldPose = kind === 'earth' && mode === 'move'
+        ? meadowEnemyPose(mode, Math.floor(phase * BADGER_MOVE_FRAMES.length) / BADGER_MOVE_FRAMES.length)
+        : smallPose;
+      field(c,ctx=>render(ctx,fieldPose),x,493,kind === 'bear' ? .59 : .49,1.25*(kind === 'bear' ? .60 : .55*1.30),flip);
       const side=meadowEnemyPose('move',.16);
       field(c,ctx=>drawRat(ctx,side),x-100,493,.48,.45*1.25);
       field(c,ctx=>drawSnake(ctx,side),x+100,491,.45,.5*1.25*1.25,true);
