@@ -10,10 +10,9 @@ export class GameSellStructuresStep implements Step {
   }
 
   render(ctx: StepContext) {
+    const verb = ctx.isMobile ? 'tap' : 'click';
     ctx.showPrompt(
-      ctx.isMobile
-        ? 'After training, tap a tower and choose Sell.\nTo sell a wall, select Wall and tap the wall.'
-        : 'After training, hold X and click a wall or tower to sell it.',
+      `Selling after training\nSelect Wall, then ${verb} a wall.\nFor towers, ${verb} the tower, then Sell.`,
       ctx.p(150),
     );
   }

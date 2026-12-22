@@ -1,25 +1,22 @@
+import { getEvents } from '../../core/events';
 import { pointAtSlot } from '../highlight';
 import type { Step, StepContext } from '../Step';
-import { getEvents } from '../../core/events';
 
-export const gameSpeed: Step = {
-  name: 'game_speed',
+export class GameSpeedStep implements Step {
+  readonly name = 'game_speed' as const;
+  private advanceAt = 0;
 
   enter(ctx: StepContext) {
     getEvents(ctx.scene.game.events).emit('tutorial-speed-unlocked');
-  },
+    this.advanceAt = ctx.scene.time.now + 4000;
+  }
 
   render(ctx: StepContext) {
-    const { H, p } = ctx;
-
-    ctx.showClickPrompt(
-      ctx.isMobile
-        ? 'Want a faster wave?\nUse Speed to switch between 1×, 2× and 3×.'
-        : 'Want a faster wave?\nPress Space to switch between 1×, 2× and 3×.',
-      H - p(182),
-      'game_level_upgrades',
-    );
-
+    ctx.showPrompt('This button changes the game speed.', ctx.H - ctx.p(182));
     pointAtSlot(ctx, 'btnSpeed');
-  },
-};
+  }
+
+  update(ctx: StepContext, time: number) {
+    if (time >= this.advanceAt) ctx.advanceTo('game_level_upgrades');
+  }
+}

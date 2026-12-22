@@ -48,7 +48,6 @@ export class TutorialScene extends Phaser.Scene {
   private lsP(v: number) { return v * (this.scale.width / CFG.width); }
 
   private stepObjects: Phaser.GameObjects.GameObject[] = [];
-  continueZone: Phaser.GameObjects.Rectangle | null = null;
 
   /** When > 0, the time at which a pending advanceTo() should fire. */
   private pendingFireAt = 0;
@@ -109,7 +108,6 @@ export class TutorialScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.detachListeners();
       this.stepObjects = [];
-      this.continueZone = null;
       this.promptCard = undefined;
       getEvents(this.game.events).off('viewport-changed', onViewportChanged);
       getEvents(this.game.events).off('hud-ready', onScaleResize);
@@ -155,7 +153,6 @@ export class TutorialScene extends Phaser.Scene {
       fs: (v: number) => this.fs(v),
       lsP: (v: number) => this.lsP(v),
       showPrompt: (text, y, anchorY) => this.showPrompt(text, y, anchorY),
-      showClickPrompt: (text, y, nextStep, nextDelay) => this.showClickPrompt(text, y, nextStep, nextDelay),
       drawArrow: (x, y, dir) => {
         const arrow = addTutorialArrow(this, x, y, dir, this.p(27));
         this.stepObjects.push(arrow);
@@ -304,29 +301,10 @@ export class TutorialScene extends Phaser.Scene {
     if (gameScene.physics.world) gameScene.physics.resume();
   }
 
-  /** Show prompt with "Click/Tap to continue" and advance to nextStep on click */
-  showClickPrompt(text: string, y: number, nextStep: TutorialStepName, nextDelay = 0) {
-    const continueHint = this.isMobile ? '\n\nTap to continue.' : '\n\nClick to continue.';
-    this.showPrompt(text + continueHint, y);
-    const W = this.scale.width;
-    const H = this.scale.height;
-    this.continueZone = this.add.rectangle(W / 2, H / 2, W, H, 0x000000, 0)
-      .setInteractive({ useHandCursor: true }).setDepth(100);
-    this.continueZone.on('pointerdown', () => {
-      this.cleanupContinueZone();
-      this.advanceTo(nextStep, nextDelay);
-    });
-  }
-
-  cleanupContinueZone() {
-    if (this.continueZone) { this.continueZone.destroy(); this.continueZone = null; }
-  }
-
   private clearStep() {
     this.promptText.setText('');
     this.textBg.clear();
     this.promptCard?.setVisible(false);
-    this.cleanupContinueZone();
     for (const obj of this.stepObjects) obj.destroy();
     this.stepObjects = [];
   }
@@ -407,11 +385,8 @@ export class TutorialScene extends Phaser.Scene {
     markTutorialDone();
     getRegistry(this.game).set('tutorialActive', false);
     getRegistry(this.game).set('tutorialStep', null);
-    this.cleanupContinueZone();
     this.resumeGame();
 
-    // Tells UIScene the tutorial just wrapped — it pops the speed-up
-    // unlock toast a couple seconds later and removes the speed slot lock.
     getEvents(this.game.events).emit('tutorial-finished');
 
     // Resume normal spawning in GameScene — skip the standard build break

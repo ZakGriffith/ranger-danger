@@ -21,9 +21,9 @@ const { CFG } = require('../src/config.ts');
 function lesson(step) {
   const ui = { levelUpgradesOpen: false };
   const ctx = {
-    scene: { time: { now: 100 }, scene: { get: () => ui }, game: { events: { emit() {} } } },
+    scene: { time: { now: 100 }, scene: { get: () => ui }, game: { events: { emit: event => ctx.events.push(event) } } },
     gameScene: { player: { money: 0, body: { velocity: { x: 0, y: 0 } } }, enemies: { countActive: () => ctx.active } },
-    active: 0, spawned: 0, ui, actions: [],
+    active: 0, spawned: 0, ui, actions: [], events: [],
     p: x => x,
     showPrompt(text) { ctx.prompt = text; },
     showStep() { step.render(ctx); },
@@ -159,4 +159,35 @@ test('the tower pointer follows the camera and leaves room for the instruction c
   assert.deepEqual(positions, [980, 300, 980]);
   arrow.emit('destroy');
   assert.equal(events.listenerCount('prerender'), 0);
+});
+
+test('speed unlocks immediately and the tip advances without input or a timer reset on redraw', () => {
+  const { GameSpeedStep } = require('../src/tutorial/steps/gameSpeed.ts');
+  const step = new GameSpeedStep();
+  const ctx = lesson(step);
+  assert.deepEqual(ctx.events, ['tutorial-speed-unlocked']);
+  ctx.H = 640;
+  ctx.ui.btnSpeed = { getBounds: () => ({ centerX: 700, top: 560 }) };
+  ctx.drawArrow = (...args) => assert.deepEqual(args, [700, 556, 'down']);
+  ctx.showStep();
+  assert.equal(ctx.prompt, 'This button changes the game speed.');
+  ctx.scene.time.now = 3000;
+  ctx.showStep();
+  step.update(ctx, 4099);
+  assert.deepEqual(ctx.actions, []);
+  step.update(ctx, 4100);
+  assert.deepEqual(ctx.actions, [['game_level_upgrades']]);
+});
+
+test('the Ancient Ram card finishes training after five seconds without a click', () => {
+  const { GameDoneStep } = require('../src/tutorial/steps/gameDone.ts');
+  const step = new GameDoneStep();
+  const ctx = lesson(step);
+  ctx.showStep();
+  assert.match(ctx.prompt, /defeat the Ancient Ram/);
+  assert.doesNotMatch(ctx.prompt, /click|tap|continue/i);
+  step.update(ctx, 5099);
+  assert.deepEqual(ctx.actions, []);
+  step.update(ctx, 5100);
+  assert.deepEqual(ctx.actions, [['complete']]);
 });

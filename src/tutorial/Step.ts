@@ -59,7 +59,6 @@ export interface StepContext {
 
   // --- Drawing helpers ---
   showPrompt(text: string, y: number, anchorY?: number): void;
-  showClickPrompt(text: string, y: number, nextStep: TutorialStepName, nextDelay?: number): void;
   drawArrow(x: number, y: number, dir: 'up' | 'down' | 'right'): Phaser.GameObjects.Image;
   trackObject(obj: Phaser.GameObjects.GameObject): void;
 

@@ -18,9 +18,9 @@ import { gameCollect60 } from './steps/gameCollect60';
 import { gameClickTower } from './steps/gameClickTower';
 import { gameUpgradeTower } from './steps/gameUpgradeTower';
 import { gameDeselectTower } from './steps/gameDeselectTower';
-import { gameSpeed } from './steps/gameSpeed';
+import { GameSpeedStep } from './steps/gameSpeed';
 import { GameLevelUpgradesStep } from './steps/gameLevelUpgrades';
-import { gameDone } from './steps/gameDone';
+import { GameDoneStep } from './steps/gameDone';
 
 /**
  * Build a fresh registry of every tutorial step. Class-based steps
@@ -55,9 +55,9 @@ export function buildStepRegistry(): Map<TutorialStepName, Step> {
   reg.set('game_click_tower', gameClickTower);
   reg.set('game_upgrade_tower', gameUpgradeTower);
   reg.set('game_deselect_tower', gameDeselectTower);
-  reg.set('game_speed', gameSpeed);
+  reg.set('game_speed', new GameSpeedStep());
   reg.set('game_level_upgrades', new GameLevelUpgradesStep());
-  reg.set('game_done', gameDone);
+  reg.set('game_done', new GameDoneStep());
 
   return reg;
 }

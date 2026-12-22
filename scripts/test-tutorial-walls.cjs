@@ -78,12 +78,11 @@ for (const canUpgrade of [true, false]) {
     };
     tip.enter(ctx);
     tip.render(ctx);
-    assert.match(ctx.prompt, /hold X and click a wall or tower to sell it/);
+    assert.match(ctx.prompt, /Select Wall, then click a wall\.\nFor towers, click the tower, then Sell\./);
     ctx.scene.time.now = 3100;
     ctx.isMobile = true;
     tip.render(ctx);
-    assert.match(ctx.prompt, /tap a tower and choose Sell/);
-    assert.match(ctx.prompt, /sell a wall/i);
+    assert.match(ctx.prompt, /Select Wall, then tap a wall\.\nFor towers, tap the tower, then Sell\./);
     assert.doesNotMatch(ctx.prompt, /hold X/);
     if (canUpgrade) ctx.gameScene.player.money = cost;
     tip.update(ctx, 5099);
