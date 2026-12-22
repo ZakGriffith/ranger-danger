@@ -1,3 +1,4 @@
+import { CFG } from '../../../config';
 import type { MeadowEnemyPose } from '../meadowEnemies/pose';
 import { line, oval, shape, wash } from './paint';
 
@@ -14,12 +15,26 @@ interface Paw {
   y: number;
 }
 
-function runningPaw(phase: number, center: number, reach: number, lift: number, ground: number): Paw {
-  const cycle = phase % 1;
-  const stance = .34;
-  if (cycle < stance) return { x: center + reach * (1 - 2 * cycle / stance), y: ground };
-  const swing = (cycle - stance) / (1 - stance);
-  return { x: center - reach * Math.cos(Math.PI * swing), y: ground - lift * Math.sin(Math.PI * swing) };
+export const FOREST_WOLF_ART = { frameScale: .48, spriteScale: .54, stridesPerSecond: 2.25 } as const;
+
+// During stance each paw travels back by the distance the wolf advances, in drawing coordinates.
+const strideLength = CFG.enemy.wolf.speed /
+  (FOREST_WOLF_ART.spriteScale * FOREST_WOLF_ART.frameScale * FOREST_WOLF_ART.stridesPerSecond);
+
+function runningPaw(phase: number, front: boolean, near: boolean) {
+  const contact = (front ? 0 : .465) + (near ? .067 : -.067);
+  const t = (phase + 1 - contact) % 1;
+  const stance = .206;
+  const swing = Math.PI * Math.max(0, (t - stance) / (1 - stance));
+  const air = Math.sin(swing);
+  const half = strideLength * stance / 2;
+  const step = t < stance ? half - t * strideLength : -half * Math.cos(swing) - 11 * Math.sin(2 * swing);
+  const lift = (front ? 12 : 10) * air * (1 + .28 * Math.cos(swing)) + 4 * air * Math.abs(Math.sin(2 * swing));
+  return {
+    x: (front ? 14 : -23) + (near ? -1.8 : 2.7) + step,
+    y: (near ? -.6 : -3.7) - lift,
+    air,
+  };
 }
 
 function tail(ctx: CanvasRenderingContext2D, x: number, y: number, angle: number) {
@@ -242,35 +257,60 @@ function head(ctx: CanvasRenderingContext2D, x: number, y: number, tilt: number,
   ctx.restore();
 }
 
-export function drawForestWolf(ctx: CanvasRenderingContext2D, pose: MeadowEnemyPose) {
-  const running = pose.mode === 'move';
-  const { phase, anticipation, lunge, strike, recovery } = pose;
-  const cycle = phase * Math.PI * 2;
-  const stretch = running ? Math.cos(cycle) : lunge * 1.8 - anticipation;
-  const bob = running ? Math.sin(cycle) * 2.7 : anticipation * 4 - lunge * 2 + recovery;
+function drawLongLope(ctx: CanvasRenderingContext2D, phase: number) {
+  const wave = (t: number) => Math.cos(2 * Math.PI * t);
+  const extension = wave(phase - .86);
+  const arc = wave(phase - .82);
+  const pitch = .11 * wave(phase - .1);
+  const bob = -2 - 3.5 * arc - 1.55 * wave(phase * 2 - .66);
+  const hind = -24 - 5.1 * extension;
+  const chest = 13 + 5.1 * extension;
+  const bodyY = (x: number, y: number) => bob + y + pitch * x;
+
+  function runningLeg(x: number, y: number, rear: boolean, far: boolean) {
+    const paw = runningPaw(phase, !rear, !far);
+    const root = x + .16 * (paw.x - x);
+    leg(ctx, root, bodyY(root, y) - paw.air * 1.8, paw, rear, far);
+  }
+
+  tail(ctx, hind - 5, bodyY(hind - 5, -33), .13 + .21 * wave(phase - .21));
+  runningLeg(hind + 4, -26, true, true);
+  runningLeg(chest + 5, -29, false, true);
+  ctx.save();
+  ctx.translate(0, bob);
+  ctx.transform(1, pitch, 0, 1, 0, 0);
+  torso(ctx, hind, chest, 0, extension * 3.8);
+  ctx.restore();
+  runningLeg(hind, -25, true, false);
+  runningLeg(chest, -26, false, false);
+  head(ctx, chest + 13.6, -33 + .69 * bob + pitch * 19, .019 + .54 * pitch, .085 + .055 * arc);
+}
+
+function drawBite(ctx: CanvasRenderingContext2D, { anticipation, lunge, strike, recovery }: MeadowEnemyPose) {
+  const stretch = lunge * 1.8 - anticipation;
+  const bob = anticipation * 4 - lunge * 2 + recovery;
   const hind = -24 - stretch * 2 - anticipation * 2;
   const chest = 13 + stretch * 2 + lunge * 2 - anticipation * 2.5;
+  const nearHind = { x: -26 - lunge * 12 + anticipation * 3, y: 0 };
+  const farHind = { x: -19 - lunge * 5, y: -3.5 };
+  const nearFront = { x: 17 + lunge * 16 - anticipation * 6, y: -lunge * 4 };
+  const farFront = { x: 24 + lunge * 8, y: -3.5 - anticipation * 2 };
 
-  const nearHind = running ? runningPaw(phase + .63, -25, 13, 12, 0)
-    : { x: -26 - lunge * 12 + anticipation * 3, y: 0 };
-  const farHind = running ? runningPaw(phase + .53, -22, 12, 10, -3.5)
-    : { x: -19 - lunge * 5, y: -3.5 };
-  const nearFront = running ? runningPaw(phase + .13, 17, 15, 13, 0)
-    : { x: 17 + lunge * 16 - anticipation * 6, y: -lunge * 4 };
-  const farFront = running ? runningPaw(phase, 20, 14, 12, -3.5)
-    : { x: 24 + lunge * 8, y: -3.5 - anticipation * 2 };
-
-  ctx.save();
-  ctx.lineJoin = 'round';
-  ctx.lineCap = 'round';
-  tail(ctx, hind - 5, -33 + bob, running ? Math.sin(cycle - 1) * .14 : anticipation * -.19 + lunge * .17);
+  tail(ctx, hind - 5, -33 + bob, anticipation * -.19 + lunge * .17);
   leg(ctx, hind + 4, -26 + bob, farHind, true, true);
   leg(ctx, chest + 5, -29 + bob, farFront, false, true);
   torso(ctx, hind, chest, bob, stretch);
   leg(ctx, hind, -25 + bob, nearHind, true, false);
   leg(ctx, chest, -26 + bob, nearFront, false, false);
   head(ctx, chest + 12 + lunge * 4, -36 + bob - anticipation * 1.5,
-    running ? -.065 + Math.sin(cycle + .7) * .075 : anticipation * -.14 + strike * .14,
-    running ? 0 : anticipation * .78 + lunge * (1 - .8 * strike) + recovery * .12);
+    anticipation * -.14 + strike * .14, anticipation * .78 + lunge * (1 - .8 * strike) + recovery * .12);
+}
+
+export function drawForestWolf(ctx: CanvasRenderingContext2D, pose: MeadowEnemyPose) {
+  ctx.save();
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  if (pose.mode === 'move') drawLongLope(ctx, pose.phase);
+  else drawBite(ctx, pose);
   ctx.restore();
 }

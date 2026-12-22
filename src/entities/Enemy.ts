@@ -10,6 +10,7 @@ import { FUNGAL_BRUTE_ORIGIN_Y, FUNGAL_BRUTE_PREFIX } from '../assets/art/infect
 import { TOAD_ART, TOAD_VARIANTS, toadTexturePrefix } from '../assets/art/toad';
 import { MEADOW_ENEMY_ART } from '../assets/art/meadowEnemies/textures';
 import { FOREST_BEAR_ART } from '../assets/art/forestEnemies/bear';
+import { FOREST_WOLF_ART } from '../assets/art/forestEnemies/wolf';
 import {
   RIVER_BAT_COUNT, RIVER_DRAGONFLY_COUNT, RIVER_FLIER_ART, RIVER_FLIER_SIZE,
   riverBatTexturePrefix, riverDragonflyTexturePrefix,
@@ -127,7 +128,7 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
       case 'wolf':
         // 0.45 → 0.54: wolves render 20% larger (hitbox scales with it,
         // same as every other enemy — still well under a tile).
-        applyEntityVisual(this, 'wolf', 'move', 0.54, 22, 18, 21, 26);
+        applyEntityVisual(this, 'wolf', 'move', FOREST_WOLF_ART.spriteScale, 22, 18, 21, 26);
         this.play('ew-move');
         break;
       case 'bear':

@@ -6,6 +6,7 @@ import { WALL_ART_SCALE, WALL_TEXTURE_SIZE, wallTextureKey } from '../assets/art
 import { MEADOW_ENEMY_ART } from '../assets/art/meadowEnemies/textures';
 import { MEADOW_RAM_ART } from '../assets/art/meadowRam';
 import { FOREST_BEAR_ART } from '../assets/art/forestEnemies/bear';
+import { FOREST_WOLF_ART } from '../assets/art/forestEnemies/wolf';
 import { registerForestAnimations } from '../assets/art/forestEnemies/textures';
 import { registerInfectedAnimations } from '../assets/art/infectedEnemies/textures';
 import { BLOB_SPRITE_SCALE } from '../assets/art/infectedBlob';
@@ -69,7 +70,7 @@ const ENTITY_PROC_SCALES: Record<string, number> = {
   rat: 0.45,
   castle_rat: 0.45,
   badger: MEADOW_ENEMY_ART.badger.spriteScale,
-  wolf: 0.54,
+  wolf: FOREST_WOLF_ART.spriteScale,
   bear: FOREST_BEAR_ART.spriteScale,
   spider: 0.40,
   infected_basic: BLOB_SPRITE_SCALE,
