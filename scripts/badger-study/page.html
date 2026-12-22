@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Meadow badgers · Ranger Danger</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse at 50% 0%,#384334,#19241f 86%);color:#f6edd3;font-family:system-ui,sans-serif;min-height:100vh;display:grid;place-items:center}
+main{width:min(1200px,95vw);padding:24px 0}
+header,nav,.controls,.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header,.controls{justify-content:space-between}
+h1{font:normal clamp(26px,3vw,38px) Georgia,serif;line-height:1.1;margin:5px 0}
+small{font:bold 11px system-ui;letter-spacing:.2em;text-transform:uppercase;color:#dabd85}
+button,select{cursor:pointer;font:600 14px system-ui;background:#29332b;border:1px solid #81795d;color:#f7ecd5;padding:9px 15px;border-radius:5px}
+button:hover,select:hover{border-color:#efcf8e;background:#424b37}
+button[aria-pressed=true]{background:#f4e9ce;color:#34271f}
+canvas{width:100%;height:auto;display:block;border-radius:5px;box-shadow:0 4px 16px #0c110f77;outline:2px solid #a88957;margin:20px 0 18px}
+input{accent-color:#f5d293;width:clamp(110px,20vw,300px)}
+label{font:500 13px system-ui;color:#e7d7ac}
+#toggle{width:86px}
+footer{color:#cecab2;font-size:13px;line-height:1.5;margin-top:16px}
+@media(max-width:650px){main{width:96vw}button,select{font-size:12px;padding:8px}nav,.row{gap:5px}footer{font-size:12px}}
+</style>
+</head>
+<body>
+<main>
+<header><div><small>Ranger Danger &nbsp; / &nbsp; Meadow</small><h1>Badger studies</h1></div>
+<nav aria-label="Animation">
+<button data-clip="move" aria-pressed="true">Walk</button><button data-clip="attack" aria-pressed="false">Attack</button>
+<button id="flip" aria-pressed="false">Flip</button>
+</nav></header>
+<canvas width="2400" height="1060" aria-label="Three animated badger concepts, enlarged and shown between a rat and snake at Meadow scale"></canvas>
+<div class="controls">
+<div class="row">
+<button id="toggle">Pause</button>
+<input type="range" id="scrub" min="0" max="1000" value="0" aria-label="Animation position">
+<select id="speed" aria-label="Playback speed"><option value=".25">¼ speed</option><option value=".5">½ speed</option><option value="1" selected>1× speed</option></select>
+</div>
+<div class="row">
+<label for="ref">Compare</label>
+<select id="ref"><option value="012">All badgers</option><option value="013">A + B + Forest bear</option><option value="023">A + C + Forest bear</option><option value="123">B + C + Forest bear</option></select>
+</div>
+</div>
+<footer>Each badger uses the deer’s scale. Compare it with the rat and snake on either side, or swap in the Forest bear for reference.</footer>
+</main>
+<script type="module">
+import { makeSheet } from './study.js';
+const find = id => document.getElementById(id);
+const canvas=document.querySelector('canvas');
+const ctx=canvas.getContext('2d');
+ctx.scale(2,2);
+const paint=makeSheet((w,h)=>{
+  const surface=document.createElement('canvas');
+  surface.width=w;
+  surface.height=h;
+  return surface;
+});
+let mode='move',phase=.04,playing=!matchMedia('(prefers-reduced-motion: reduce)').matches,flip=false;
+let indices=[0,1,2];
+function redraw(){
+  paint(ctx,mode,phase,indices,flip);
+  find('scrub').value=Math.round(phase*1000);
+  find('toggle').textContent=playing?'Pause':'Play';
+}
+const clips=document.querySelectorAll('[data-clip]');
+for (const button of clips) button.onclick=()=>{
+  mode=button.dataset.clip;
+  phase=mode === 'move' ? .04 : (playing ? 0 : .56);
+  for (const b of clips) b.setAttribute('aria-pressed',String(button===b));
+  redraw();
+};
+find('toggle').onclick=()=>{playing=!playing;redraw()};
+find('flip').onclick=()=>{flip=!flip;find('flip').setAttribute('aria-pressed',String(flip));redraw()};
+find('scrub').oninput=event=>{playing=false;phase=Math.min(.9999,Number(event.target.value)/1000);redraw()};
+find('ref').onchange=event=>{indices=Array.from(event.target.value,Number);redraw()};
+let last=performance.now();
+function frame(now) {
+  const dt=Math.min(80,now-last);
+  if(dt>=1000/48){
+    last=now;
+    if(playing){
+      phase=(phase+dt*Number(find('speed').value)/(mode==='move'?960:1320))%1;
+      redraw();
+    }
+  }
+  requestAnimationFrame(frame);
+}
+redraw();
+requestAnimationFrame(frame);
+</script>
+</body></html>
