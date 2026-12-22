@@ -8,7 +8,7 @@ import { SFX } from '../audio/sfx';
 import { computeViewport } from '../viewport';
 import {
   previousLevel, campaignPosition, CHAPTER_LABELS, LEVELS, LevelDef, Difficulty, DIFFICULTY_ORDER, DIFFICULTY_LABELS, BIOME_LABELS, BIOME_NOTES,
-  MEDAL_COLORS, BIOME_COLORS, loadMedals, totalMedals, hasMedal, isLevelUnlocked, MedalStore, STONEBRIDGE_ID
+  MEDAL_COLORS, BIOME_COLORS, loadMedals, totalMedals, isLevelUnlocked, MedalStore, STONEBRIDGE_ID
 } from '../levels';
 import { isTutorialNeeded, markTutorialDone } from './TutorialScene';
 import { drawRangerPortrait } from '../assets/art/ranger/portrait';
@@ -477,7 +477,6 @@ export class LevelSelectScene extends Phaser.Scene {
   }
 
   drawNodes(revealed: ReadonlySet<number>) {
-    const next = LEVELS.find(level => level.implemented && revealed.has(level.id) && !hasMedal(this.medalStore, level.id));
     const isMobile = !!getRegistry(this.game).get('isMobile');
     const markerScale = this.sf * (isMobile ? 1.08 : 1.14);
     const px = (v: number) => markerScale * v;
@@ -572,8 +571,7 @@ export class LevelSelectScene extends Phaser.Scene {
       // Hover glow: a gold outline round the shield
       if (unlocked) {
         const glowKey = this.canvasTexture(`level_shield_glow_${level.boss ?? 'plain'}`, () => drawShieldGlowCanvas(markerScale, level.boss));
-        const restingGlow = next === level ? 1 : 0;
-        const glow = this.add.image(ox, oy, glowKey).setOrigin(0).setDisplaySize(fw, fh).setAlpha(restingGlow).setDepth(2);
+        const glow = this.add.image(ox, oy, glowKey).setOrigin(0).setDisplaySize(fw, fh).setAlpha(0).setDepth(2);
 
         hitZone.on('pointerover', () => {
           SFX.play('hover');
@@ -584,7 +582,7 @@ export class LevelSelectScene extends Phaser.Scene {
         });
         hitZone.on('pointerout', () => {
           this.tweens.killTweensOf(glow);
-          glow.setAlpha(restingGlow);
+          glow.setAlpha(0);
         });
       } else {
         hitZone.on('pointerover', () => {
