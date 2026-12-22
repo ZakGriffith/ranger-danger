@@ -662,10 +662,8 @@ export class SpawnSystem {
     }
 
     if (isBossWave && scene.waveState.waveSpawned >= waveSize) {
-      const live = this.liveEnemyCount();
-      const left = Math.max(live, waveSize - scene.waveState.waveKills);
-      if (left > 0) {
-        scene.hud.syncCountdown(`KILL THE STRAGGLERS — ${left} LEFT`, '#ff9a4a');
+      if (scene.waveState.waveKills < waveSize || this.liveEnemyCount() > 0) {
+        scene.hud.syncCountdown('');
       } else {
         if (scene.waveState.bossCountdownUntil === 0) {
           scene.waveState.startBossPrep(time, CFG.boss.prepTime);

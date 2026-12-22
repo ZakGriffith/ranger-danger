@@ -128,6 +128,25 @@ test('Forest and Deepwood end after the last wave, without spawning another wave
   }
 });
 
+test('Meadow keeps wave progress visible until the last enemy falls', () => {
+  const scene = finalWave(1, 1);
+  scene.waveState.waveKills = scene.levelWaveSize - 1;
+  scene.hud.syncCountdown = message => { scene.countdownMsg = message; };
+  scene.spawn.updateSpawning(1000, 16);
+  assert.equal(scene.countdownMsg, '');
+  assert.equal(scene.waveState.bossCountdownUntil, 0);
+
+  scene.waveState.recordKill();
+  scene.spawn.updateSpawning(1016, 16);
+  assert.equal(scene.countdownMsg, '');
+  assert.equal(scene.waveState.bossCountdownUntil, 0);
+
+  scene.enemies.children.iterate = () => {};
+  scene.spawn.updateSpawning(1032, 16);
+  assert.match(scene.countdownMsg, /ANCIENT RAM SPAWNING IN/);
+  assert.ok(scene.waveState.bossCountdownUntil > 1032);
+});
+
 test('Meadow requires the grasslands boss after the last wave', () => {
   const scene = finalWave(1);
   const spawns = [];
