@@ -4,7 +4,7 @@ export type MenuMood = 'neutral' | 'win' | 'lose';
 export type MenuButtonState = 'idle' | 'hover' | 'primary' | 'primaryHover' | 'disabled' | 'selected';
 export type MenuTextKind = 'title' | 'label' | 'value' | 'muted' | 'onButton' | 'onPrimary' | 'onButtonDisabled';
 
-export const MENU_INSET = { l: 28, t: 16, r: 16, b: 16 };
+export const JOURNAL_MARGIN = 22;
 export const MENU_FONT = 'Georgia, Times New Roman, serif';
 export const INK = '#302d24';
 export const MENU_ACCENT = '#435c3c';
@@ -47,51 +47,46 @@ function gradient(ctx: CanvasRenderingContext2D, y: number, h: number, top: stri
   return g;
 }
 
-function paper(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, mood: MenuMood) {
-  round(ctx, x, y, w, h, 4);
-  ctx.fillStyle = gradient(ctx, y, h, mood === 'win' ? '#fff9e4' : '#fbf6e6', '#eee6cf'); ctx.fill();
-  ctx.strokeStyle = '#d5c9a9'; ctx.lineWidth = 0.8; ctx.stroke();
-  ctx.save(); ctx.clip();
-  const fold = ctx.createLinearGradient(x, 0, x + 18, 0);
-  fold.addColorStop(0, 'rgba(83,69,40,0.12)'); fold.addColorStop(1, 'rgba(83,69,40,0)');
-  ctx.fillStyle = fold; ctx.fillRect(x, y, 18, h);
-  if (mood === 'lose') {
-    ctx.fillStyle = gradient(ctx, y, 75, 'rgba(141,71,54,0.08)', 'rgba(141,71,54,0)'); ctx.fillRect(x, y, w, 75);
-  }
-  ctx.restore();
+// The binding sits outside the content box. Slice the 2x study around its
+// brass corners, bookmark and victory laurels so they never stretch with the page.
+export function journalPanel(
+  scene: Phaser.Scene, cx: number, cy: number, w: number, h: number, sf: number, victory = false,
+) {
+  const width = Math.round(w + 2 * JOURNAL_MARGIN * sf);
+  const height = Math.round(h + 2 * JOURNAL_MARGIN * sf);
+  const source = victory ? 'journal_victory' : 'journal';
+  const key = menuTexture(scene, `${source}_${width}x${height}_${sf}`, () => {
+    const art = scene.textures.get(source).getSourceImage() as HTMLImageElement;
+    const [canvas, ctx] = canvasOf(width, height);
+    const sx = [0, 120, art.width - 192, art.width];
+    const sy = [0, 192, art.height - 120, art.height];
+    const dx = [0, Math.round(60 * sf), width - Math.round(96 * sf), width];
+    const dy = [0, Math.round(96 * sf), height - Math.round(60 * sf), height];
+    for (let row = 0; row < 3; row++) {
+      for (let col = 0; col < 3; col++) {
+        ctx.drawImage(art,
+          sx[col], sy[row], sx[col + 1] - sx[col], sy[row + 1] - sy[row],
+          dx[col], dy[row], dx[col + 1] - dx[col], dy[row + 1] - dy[row]);
+      }
+    }
+    return canvas;
+  });
+  return scene.add.image(cx, cy, key);
 }
 
-export function drawMenuPanelCanvas(w: number, h: number, sf: number, mood: MenuMood = 'neutral', variant: 'panel' | 'card' = 'panel'): HTMLCanvasElement {
-  const [c, ctx] = canvasOf(w * sf, h * sf);
-  ctx.scale(sf, sf);
-  if (variant === 'card') {
-    paper(ctx, 0.5, 0.5, w - 1, h - 1, mood);
-    return c;
-  }
-  round(ctx, 1, 1, w - 2, h - 2, 7);
-  ctx.fillStyle = gradient(ctx, 0, h, '#62704c', '#39452f'); ctx.fill();
-  ctx.strokeStyle = '#2c3525'; ctx.lineWidth = 1.5; ctx.stroke();
-  ctx.save(); ctx.clip();
-  for (let y = 3; y < h; y += 3) {
-    ctx.fillStyle = 'rgba(255,255,232,0.035)'; ctx.fillRect(0, y, w, 0.5);
-  }
-  for (let x = 2; x < w; x += 4) {
-    ctx.fillStyle = 'rgba(0,0,0,0.035)'; ctx.fillRect(x, 0, 0.5, h);
-  }
-  ctx.fillStyle = gradient(ctx, 0, h, '#65513a', '#3d3025'); ctx.fillRect(0, 0, 15, h);
-  ctx.fillStyle = 'rgba(0,0,0,0.18)'; ctx.fillRect(13, 0, 3, h);
-  ctx.setLineDash([2, 3]); ctx.strokeStyle = '#9d8762'; ctx.lineWidth = 0.7;
-  ctx.beginPath(); ctx.moveTo(5, 8); ctx.lineTo(5, h - 8); ctx.stroke(); ctx.setLineDash([]);
-  ctx.restore();
-  round(ctx, 20, 10, w - 27, h - 16, 4); ctx.fillStyle = '#b7ab8c'; ctx.fill();
-  round(ctx, 20, 9, w - 28, h - 17, 4); ctx.fillStyle = '#e0d8c0'; ctx.fill();
-  paper(ctx, 20, 7, w - 30, h - 18, mood);
-  ctx.fillStyle = '#753f3d'; ctx.beginPath();
-  ctx.moveTo(w - 57, 7); ctx.lineTo(w - 45, 7); ctx.lineTo(w - 45, 25);
-  ctx.lineTo(w - 51, 21); ctx.lineTo(w - 57, 25); ctx.closePath(); ctx.fill();
-  ctx.strokeStyle = 'rgba(255,231,196,0.22)'; ctx.lineWidth = 0.7;
-  ctx.beginPath(); ctx.moveTo(w - 54, 8); ctx.lineTo(w - 54, 19); ctx.stroke();
-  return c;
+export function journalCard(scene: Phaser.Scene, w: number, h: number, sf: number): string {
+  return menuTexture(scene, `menu_card_${w}x${h}_${sf}`, () => {
+    const [canvas, ctx] = canvasOf(w * sf, h * sf);
+    const paper = scene.textures.get('journal_paper').getSourceImage() as HTMLImageElement;
+    ctx.scale(sf, sf);
+    round(ctx, .5, .5, w - 1, h - 1, 4);
+    ctx.clip();
+    ctx.drawImage(paper, 0, 0, w, h);
+    ctx.strokeStyle = '#ae8956';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    return canvas;
+  });
 }
 
 export function drawMenuButtonCanvas(w: number, h: number, sf: number, state: MenuButtonState): HTMLCanvasElement {

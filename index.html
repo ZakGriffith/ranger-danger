@@ -56,7 +56,7 @@
         touch-action: none;          /* canvas owns gestures; no browser panning */
       }
 
-      /* ---- Landing overlay: the scroll, same art as the level select ---- */
+      /* ---- Landing overlay ---- */
       #overlay {
         position:fixed; inset:0; z-index:10;
         display:flex;
@@ -87,17 +87,20 @@
       #muteButton .mute-cross, #muteButton[aria-pressed="true"] .sound-waves { display: none; }
       #muteButton[aria-pressed="true"] .mute-cross { display: inline; }
 
+      .scroll, .journal {
+        border-image: url(/landing/journal.webp) 120 192 120 120 fill / 60px 96px 60px 60px;
+      }
       .scroll {
         position:relative;
-        /* 3:2 like the in-game scroll; the 150vh term keeps the whole sheet
-         * on screen on short laptop viewports instead of scrolling. */
+        display:grid; align-content:center;
+        /* Cap the 3:2 journal by height on short laptop screens. */
         width:min(1240px, 100vw, 150vh);
         aspect-ratio:3 / 2;
-        background:url(/landing/scroll.jpg) center / 100% 100% no-repeat;
-        padding:5.5% 9% 6%;
+        border-image-width:90px 144px 90px 90px;
+        padding:58px min(9vw, 112px);
         text-align:center;
       }
-      .landing { max-width:760px; margin:0 auto; }
+      .landing { width:100%; max-width:760px; margin:0 auto; }
 
       /* ---- Title ---- */
       .title {
@@ -213,49 +216,14 @@
         position:relative;
         width:min(560px, 100%);
         margin:16px;
-        padding:7px 10px 11px 20px;
-        border:1.5px solid #2c3525;
-        border-radius:7px;
-        background:
-          repeating-linear-gradient(180deg, rgba(255,255,232,0.035) 0 0.5px, transparent 0.5px 3px),
-          repeating-linear-gradient(90deg, rgba(0,0,0,0.035) 0 0.5px, transparent 0.5px 4px),
-          linear-gradient(#62704c, #39452f);
-        box-shadow:4px 6px 0 rgba(0,0,0,0.45);
+        padding:20px 30px;
         text-align:left;
       }
-      .journal-spine {
-        position:absolute; left:0; top:0; bottom:0; width:15px;
-        border-radius:6px 0 0 6px;
-        background:linear-gradient(#65513a, #3d3025);
-        box-shadow:inset -3px 0 0 rgba(0,0,0,0.18);
-      }
-      .journal-spine:after {
-        content:""; position:absolute; left:4.5px; top:8px; bottom:8px;
-        border-left:1px dashed #9d8762;
-      }
       .journal-page {
-        position:relative;
         min-height:380px;
-        padding:34px 36px 24px 40px;
+        padding:30px 26px;
         display:flex; flex-direction:column;
-        border:1px solid #d5c9a9;
-        border-radius:4px;
-        background:linear-gradient(#fbf6e6, #eee6cf);
-        box-shadow:0 1px 0 #e0d8c0, 0 2px 0 #b7ab8c;
         color:#302d24;
-      }
-      .journal-page:before {
-        content:""; position:absolute; inset:0; width:18px; border-radius:4px 0 0 4px; pointer-events:none;
-        background:linear-gradient(90deg, rgba(83,69,40,0.12), rgba(83,69,40,0));
-      }
-      .journal-ribbon {
-        position:absolute; right:35px; top:-1px; width:12px; height:18px;
-        background:#753f3d;
-        clip-path:polygon(0 0, 100% 0, 100% 100%, 50% 78%, 0 100%);
-      }
-      .journal-ribbon:after {
-        content:""; position:absolute; left:2.5px; top:1px; height:11px;
-        border-left:0.7px solid rgba(255,231,196,0.22);
       }
       .journal-sans { font-family:system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
       .journal-entry { font-size:11px; font-weight:650; letter-spacing:0.14em; text-transform:uppercase; color:#807760; }
@@ -289,8 +257,8 @@
       }
 
       /* ---- Short viewports: tighten the stack so the sheet still holds it ---- */
-      @media (min-width: 761px) and (max-height: 800px) {
-        .scroll { padding:4.5% 9% 5%; }
+      @media (min-width: 761px) and (max-height: 860px) {
+        .scroll { padding:40px min(9vw, 112px); }
         .title { font-size:clamp(40px, 5.2vw, 54px); }
         .ribbon { margin-top:10px; padding:7px 40px; }
         .play-btn { margin-top:12px; padding:6px 52px; font-size:clamp(24px, 3vw, 32px); }
@@ -303,15 +271,13 @@
         .footer { margin-top:6px; }
       }
 
-      /* ---- Responsive: on a phone the rods go and the parchment fills the screen ---- */
+      /* ---- Compact journal ---- */
       @media (max-width: 760px) {
         .scroll {
           aspect-ratio:auto;
           min-height:100%;
-          background:url(/landing/sheet.jpg) center / cover;
-          border-left:10px solid #6b4526;
-          border-right:10px solid #6b4526;
-          padding: calc(env(safe-area-inset-top, 0px) + 28px) 18px calc(env(safe-area-inset-bottom, 0px) + 28px);
+          border-image-width:48px 77px 48px 48px;
+          padding: calc(env(safe-area-inset-top, 0px) + 38px) 34px calc(env(safe-area-inset-bottom, 0px) + 38px);
         }
         .play-btn { padding:10px 44px; }
         .ribbon { font-size:10px; letter-spacing:2.5px; padding:8px 26px; }
@@ -393,9 +359,7 @@
       </div>
 
       <div class="journal" id="loadingPanel" aria-live="polite">
-        <div class="journal-spine"></div>
         <div class="journal-page">
-          <span class="journal-ribbon"></span>
           <div class="journal-sans journal-entry" id="loadEntry">Field journal</div>
           <h2 class="journal-name" id="loadName">Meadow</h2>
           <div class="journal-sans journal-sub" id="loadSub">Grasslands</div>

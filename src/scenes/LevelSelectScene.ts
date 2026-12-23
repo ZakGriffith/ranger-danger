@@ -8,15 +8,15 @@ import { SFX } from '../audio/sfx';
 import { computeViewport } from '../viewport';
 import {
   previousLevel, campaignPosition, CHAPTER_LABELS, LEVELS, LevelDef, Difficulty, DIFFICULTY_ORDER, DIFFICULTY_LABELS, BIOME_LABELS, BIOME_NOTES,
-  MEDAL_COLORS, BIOME_COLORS, loadMedals, totalMedals, isLevelUnlocked, MedalStore, STONEBRIDGE_ID
+  MEDAL_COLORS, loadMedals, totalMedals, isLevelUnlocked, MedalStore, STONEBRIDGE_ID
 } from '../levels';
 import { isTutorialNeeded, markTutorialDone } from './TutorialScene';
 import { drawRangerPortrait } from '../assets/art/ranger/portrait';
 import { PlayerProfilePanel } from '../ui/PlayerProfilePanel';
-import { menuTexture, menuTextStyle, menuLabelOffset, MENU_ACCENT, INK as MENU_INK, MENU_INSET, drawMenuPanelCanvas, drawMenuButtonCanvas, drawMenuCloseCanvas, drawMenuMedalCanvas, drawMenuRuleCanvas, type MenuButtonState } from '../assets/art/menuChrome';
+import { menuTexture, menuTextStyle, menuLabelOffset, MENU_ACCENT, INK as MENU_INK, JOURNAL_MARGIN, journalPanel, drawMenuButtonCanvas, drawMenuCloseCanvas, drawMenuMedalCanvas, drawMenuRuleCanvas, type MenuButtonState } from '../assets/art/menuChrome';
 import {
   MAP_FRAME, INK, PARCHMENT_LIGHT, SHIELD_R, shieldLayout,
-  drawScrollFrameCanvas, drawMapInsetCanvas, drawMedalIconCanvas,
+  drawMapInsetCanvas, drawMedalIconCanvas,
   drawCompassCanvas, drawShieldCanvas, drawShieldGlowCanvas, drawEmberGlowCanvas,
   drawMedalCheckCanvas,
 } from '../assets/art/levelMap';
@@ -168,7 +168,8 @@ export class LevelSelectScene extends Phaser.Scene {
     const W = nativeW;
     const H = nativeH;
 
-    this.add.image(0, 0, this.canvasTexture('level_scroll', () => drawScrollFrameCanvas(W, H, this.sf))).setOrigin(0);
+    this.textures.get('level_scroll').setFilter(Phaser.Textures.FilterMode.LINEAR);
+    this.add.image(0, 0, 'level_scroll').setOrigin(0).setDisplaySize(W, H);
     const fx0 = this.p(MAP_FRAME.x0), fy0 = this.p(MAP_FRAME.y0);
     const fw = this.p(MAP_FRAME.x1 - MAP_FRAME.x0), fh = this.p(MAP_FRAME.y1 - MAP_FRAME.y0);
     this.textures.get('campaign_map').setFilter(Phaser.Textures.FilterMode.LINEAR);
@@ -645,7 +646,7 @@ export class LevelSelectScene extends Phaser.Scene {
     const isMobile = !!getRegistry(this.game).get('isMobile');
     // On mobile the panel fills almost the entire canvas vertically so the
     // buttons are tap-friendly. Desktop keeps the original compact size.
-    const pw = isMobile ? Math.min(this.p(560), W * 0.92) : this.p(300);
+    const pw = isMobile ? Math.min(this.p(560), W - this.p(2 * JOURNAL_MARGIN + 8)) : this.p(300);
     // Panel height is content-driven: header + button block + start
     // button + small bottom margin. Sized to wrap the contents so we
     // don't leave a big void below the START button when the difficulty
@@ -661,7 +662,7 @@ export class LevelSelectScene extends Phaser.Scene {
     const _startBtnH = isMobile ? this.p(56) : this.p(36);
     const _bottomMargin = isMobile ? this.p(24) : this.p(20);
     const phContent = _headerH + _blockTopGap + _btnBlockH + _gapToStart + _startBtnH + _bottomMargin;
-    const ph = isMobile ? Math.min(phContent, H * 0.92) : phContent;
+    const ph = isMobile ? Math.min(phContent, H - this.p(2 * JOURNAL_MARGIN + 8)) : phContent;
     const px = W / 2, py = H / 2;
 
     // Backdrop
@@ -672,27 +673,10 @@ export class LevelSelectScene extends Phaser.Scene {
       this.closeDifficultyPanel();
     });
 
-    // Transparent interactive rect sized to the modal box — sits above the
-    // backdrop so missed clicks inside the panel (between buttons) don't fall
-    // through and close the panel. Clicks outside the modal still hit the
-    // backdrop and close it.
-    const panelBlocker = this.add.rectangle(0, 0, pw + this.p(6), ph + this.p(6), 0x000000, 0)
-      .setInteractive();
-
-    // The panel, title and difficulty rows come from the menu chrome kit,
-    // drawn in base units so they scale with the screen like the scroll does.
     const bs = this.sf;
-    const inset = MENU_INSET;
-    const bw = Math.round(pw / bs), bh = Math.round(ph / bs);
-    const shadow = this.add.graphics();
-    shadow.fillStyle(0x000000, 0.45);
-    shadow.fillRoundedRect(-pw / 2 + this.p(4), -ph / 2 + this.p(6), pw, ph, this.p(7));
-    const board = this.add.image(0, 0, menuTexture(this, `menu_panel_neutral_${bw}x${bh}_${bs}`, () => drawMenuPanelCanvas(bw, bh, bs))).setDisplaySize(pw, ph);
-
-    const biome = BIOME_COLORS[level.biome];
-    const contentCx = this.p((inset.l - inset.r) / 2);
-    const title = this.add.text(contentCx, -ph / 2 + this.p(isMobile ? 40 : 30), level.name, menuTextStyle('title', this.fs(24), bs)).setOrigin(0.5);
-    const tag = this.add.text(contentCx, -ph / 2 + this.p(isMobile ? 66 : 50), CHAPTER_LABELS[level.chapter].toUpperCase(), menuTextStyle('muted', this.fs(isMobile ? 12 : 10), bs)).setOrigin(0.5);
+    const board = journalPanel(this, 0, 0, pw, ph, bs).setInteractive();
+    const title = this.add.text(0, -ph / 2 + this.p(isMobile ? 40 : 30), level.name, menuTextStyle('title', this.fs(24), bs)).setOrigin(0.5);
+    const tag = this.add.text(0, -ph / 2 + this.p(isMobile ? 66 : 50), CHAPTER_LABELS[level.chapter].toUpperCase(), menuTextStyle('muted', this.fs(isMobile ? 12 : 10), bs)).setOrigin(0.5);
 
     const dividerY = -ph / 2 + this.p(isMobile ? 92 : 68);
 
@@ -710,8 +694,8 @@ export class LevelSelectScene extends Phaser.Scene {
     const btnStartY = dividerY + blockTopGap + btnH / 2;
     const lastBtnBottom = btnStartY + (btnCount - 1) * (btnH + btnGap) + btnH / 2;
     const ruleBw = Math.round(btnW / bs);
-    const divider = this.add.image(contentCx, dividerY, menuTexture(this, `menu_rule_h_${ruleBw}_${bs}`, () => drawMenuRuleCanvas(ruleBw, bs))).setDisplaySize(btnW, this.p(4));
-    const items: Phaser.GameObjects.GameObject[] = [backdrop, panelBlocker, shadow, board, title, tag, divider];
+    const divider = this.add.image(0, dividerY, menuTexture(this, `menu_rule_h_${ruleBw}_${bs}`, () => drawMenuRuleCanvas(ruleBw, bs))).setDisplaySize(btnW, this.p(4));
+    const items: Phaser.GameObjects.GameObject[] = [backdrop, board, title, tag, divider];
 
     const btnBw = Math.round(btnW / bs), btnBh = Math.round(btnH / bs);
     const tabKey = (state: MenuButtonState) => menuTexture(this, `menu_btn_${state}_${btnBw}x${btnBh}_${bs}`, () => drawMenuButtonCanvas(btnBw, btnBh, bs, state));
@@ -724,11 +708,11 @@ export class LevelSelectScene extends Phaser.Scene {
       const diff = DIFFICULTY_ORDER[i];
       const by = btnStartY + i * (btnH + btnGap);
 
-      const btnBg = this.add.image(contentCx, by, tabKey('idle')).setDisplaySize(btnW, btnH);
-      const hitRect = this.add.rectangle(contentCx, by, btnW, btnH, 0x000000, 0)
+      const btnBg = this.add.image(0, by, tabKey('idle')).setDisplaySize(btnW, btnH);
+      const hitRect = this.add.rectangle(0, by, btnW, btnH, 0x000000, 0)
         .setInteractive({ useHandCursor: true });
 
-      const label = this.add.text(contentCx - btnW / 2 + this.p(22), by + this.p(0.5), DIFFICULTY_LABELS[diff], menuTextStyle('onButton', this.fs(isMobile ? 18 : 13), bs)).setOrigin(0, 0.5);
+      const label = this.add.text(-btnW / 2 + this.p(22), by + this.p(0.5), DIFFICULTY_LABELS[diff], menuTextStyle('onButton', this.fs(isMobile ? 18 : 13), bs)).setOrigin(0, 0.5);
       const btn = { bg: btnBg, text: label, diff };
 
       hitRect.on('pointerover', () => {
@@ -758,7 +742,7 @@ export class LevelSelectScene extends Phaser.Scene {
       const earned = medals?.[diff] ?? false;
       const chkSize = this.p(isMobile ? 26 : 20);
       const chkKey = menuTexture(this, `menu_medal_${earned ? 'earned' : 'none'}_${bs}`, () => drawMenuMedalCanvas(bs, earned));
-      items.push(this.add.image(contentCx + btnW / 2 - this.p(20), by, chkKey).setDisplaySize(chkSize, chkSize));
+      items.push(this.add.image(btnW / 2 - this.p(20), by, chkKey).setDisplaySize(chkSize, chkSize));
     }
 
     // START: disabled until a difficulty is chosen, then the primary button.
@@ -769,17 +753,16 @@ export class LevelSelectScene extends Phaser.Scene {
     const sBw = Math.round(startBtnW / bs), sBh = Math.round(startBtnH / bs);
     for (const state of ['primary', 'primaryHover', 'disabled'] as const) menuTexture(this, `menu_btn_${state}_${sBw}x${sBh}_${bs}`, () => drawMenuButtonCanvas(sBw, sBh, bs, state));
     this.startTexKey = (state) => `menu_btn_${state}_${sBw}x${sBh}_${bs}`;
-    this.startBtnG = this.add.image(contentCx, this.startBtnY + startBtnH / 2, this.startTexKey('disabled')).setDisplaySize(startBtnW, startBtnH);
-    this.startText = this.add.text(contentCx, this.startBtnY + startBtnH / 2 + this.p(0.5), 'START', menuTextStyle('onButtonDisabled', this.fs(isMobile ? 20 : 13), bs)).setOrigin(0.5);
-    this.startHit = this.add.rectangle(contentCx, this.startBtnY + startBtnH / 2, startBtnW, startBtnH, 0x000000, 0);
+    this.startBtnG = this.add.image(0, this.startBtnY + startBtnH / 2, this.startTexKey('disabled')).setDisplaySize(startBtnW, startBtnH);
+    this.startText = this.add.text(0, this.startBtnY + startBtnH / 2 + this.p(0.5), 'START', menuTextStyle('onButtonDisabled', this.fs(isMobile ? 20 : 13), bs)).setOrigin(0.5);
+    this.startHit = this.add.rectangle(0, this.startBtnY + startBtnH / 2, startBtnW, startBtnH, 0x000000, 0);
     this.startBtnW = startBtnW;
     this.startBtnH = startBtnH;
-    this.startCx = contentCx;
     items.push(this.startBtnG, this.startText, this.startHit);
 
     // Close button in the top-right corner
-    const closeCx = pw / 2 - this.p(isMobile ? 30 : inset.r + 8);
-    const closeCy = -ph / 2 + this.p(isMobile ? 36 : inset.t + 10);
+    const closeCx = pw / 2 - this.p(isMobile ? 30 : 24);
+    const closeCy = -ph / 2 + this.p(isMobile ? 36 : 26);
     const closeIdle = menuTexture(this, `menu_close_idle_${bs}`, () => drawMenuCloseCanvas(bs, false));
     const closeHover = menuTexture(this, `menu_close_hover_${bs}`, () => drawMenuCloseCanvas(bs, true));
     const clSize = this.p(isMobile ? 34 : 24);
@@ -805,7 +788,6 @@ export class LevelSelectScene extends Phaser.Scene {
   startBtnY = 0;
   startBtnW = 0;
   startBtnH = 0;
-  startCx = 0;
 
   updateStartButton() {
     if (!this.startBtnG || !this.startHit || !this.startText) return;
@@ -816,7 +798,7 @@ export class LevelSelectScene extends Phaser.Scene {
     const isMobile = !!getRegistry(this.game).get('isMobile');
     const show = (state: 'primary' | 'primaryHover' | 'disabled') => {
       plate.setTexture(this.startTexKey(state)).setDisplaySize(bw, bh);
-      text.setX(this.startCx + this.p(menuLabelOffset(state, bw / this.sf)));
+      text.setX(this.p(menuLabelOffset(state, bw / this.sf)));
     };
 
     if (this.selectedDiff) {

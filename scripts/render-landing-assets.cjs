@@ -1,6 +1,6 @@
 // Renders the landing page's backgrounds and sprites from the game's own art
 // modules into public/landing, so the HTML page matches the scroll in game.
-const { createCanvas, registerFont } = require('canvas');
+const { createCanvas, registerFont, loadImage } = require('canvas');
 const fs = require('fs');
 const path = require('path');
 globalThis.document = { createElement: () => createCanvas(1, 1) };
@@ -22,13 +22,7 @@ async function main() {
   const out = path.join(root, 'public', 'landing');
   fs.mkdirSync(out, { recursive: true });
   const png = (name, c) => { fs.writeFileSync(path.join(out, name), c.toBuffer('image/png')); console.log(name, c.width, c.height); };
-  const jpg = (name, c) => { fs.writeFileSync(path.join(out, name), c.toBuffer('image/jpeg', { quality: 0.86 })); console.log(name, c.width, c.height); };
-
-  const scroll = map.drawScrollFrameCanvas(1920, 1280, 2);
-  jpg('scroll.jpg', scroll);
-  const sheet = createCanvas(1320, 900);
-  sheet.getContext('2d').drawImage(scroll, 300, 200, 1320, 900, 0, 0, 1320, 900);
-  jpg('sheet.jpg', sheet);
+  const scroll = await loadImage(path.join(out, 'scroll.jpg'));
   png('ribbon.png', map.drawRibbonCanvas(320, 40, 3));
   png('brass.png', map.drawBrassPlateCanvas(220, 54, 3, 'lit'));
   png('brass-hover.png', map.drawBrassPlateCanvas(220, 54, 3, 'hover'));

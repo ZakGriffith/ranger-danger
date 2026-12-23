@@ -59,11 +59,11 @@ Continue the Fissures ink-and-paint treatment with warmer golden sand, broad sof
 
 Continue the painted desert palette with cooler worn limestone paving, faded sage mosaics, settled sand, turquoise column bands, broken walls, and occasional sealed stone entrances. Keep the indoor chambers broad and visibly connected, with dry floors throughout and no quicksand. Flame grates glow and vent dust before firing. Sun pedestals telegraph quick half-circle beam sweeps with a countdown, charging ring, starting ray, and curved direction arrow; dormant guides are faint sage and active beams are bright warm gold. Carved stone dart ports use small bronze openings, turquoise accents, and rust-colored dashed warning lanes with direction arrows. Stonework and towers provide cover from beams and darts. Avoid modern neon or metallic sci-fi styling. Art lives in `src/assets/art/desertTemple/`.
 
-## Menus — Illustrated Field Journal
+## Menus and mission map
 
-The user selected **A, Illustrated Field Journal**, from `scripts/journal-menu-study/` for the game menus. Keep olive cloth binding, a leather spine, clean ivory pages, a small burgundy ribbon, Georgia titles, and readable sans-serif labels. Use forest green primary actions, pale green selected rows, and restrained bronze achievement marks; avoid stained parchment, repeated wax seals, and heavy double borders.
+Use the Ranger’s Journal for menus and loading. Keep the saddle stitching, chestnut leather, brass corners, ivory paper and arrow bookmark. Victory adds olive sprigs beside the heading. Use loose journal paper for tower and tutorial cards. Keep Georgia titles, readable sans-serif labels, forest green primary actions and restrained bronze achievement marks.
 
-The shared implementation is `src/assets/art/menuChrome.ts`, used by mission, profile, pause, controls, upgrade, tower, results, and tutorial panels. Sample menu textures smoothly even though gameplay sprites use nearest-neighbor filtering. Compact action buttons omit navigation arrows to preserve label space.
+Use the Frontier Scroll on the mission map. Preserve the worn parchment, turned wood rollers and brass bands around the existing map inset. The frame textures live in `public/landing/`. The shared journal layout in `src/assets/art/menuChrome.ts` keeps corners and trim at their intended scale. Sample menu textures smoothly even though gameplay sprites use nearest-neighbor filtering.
 
 ## In-game HUD — ranger equipment
 

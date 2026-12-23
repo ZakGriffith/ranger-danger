@@ -12,6 +12,10 @@ export class BootScene extends Phaser.Scene {
     // textures used by generateAllArt() are deferred to GameScene.preload
     // so the player sees the map ASAP after clicking PLAY.
     this.load.image('campaign_map', campaignMapImage);
+    this.load.image('level_scroll', '/landing/scroll.jpg');
+    this.load.image('journal', '/landing/journal.webp');
+    this.load.image('journal_victory', '/landing/victory.webp');
+    this.load.image('journal_paper', '/landing/sheet.jpg');
     this.load.image('green_check', greenCheckImg);
   }
 

@@ -6,7 +6,7 @@ import { SFX } from '../audio/sfx';
 import { UNLOCKS, type UnlockId } from '../state/unlocks';
 import type { GameScene } from '../scenes/GameScene';
 import type { TowerKind } from '../entities/Tower';
-import { menuTexture, menuTextStyle, menuLabelOffset, menuButtonTextKind, drawMenuPanelCanvas, drawMenuButtonCanvas, type MenuButtonState, type MenuTextKind } from '../assets/art/menuChrome';
+import { menuTexture, menuTextStyle, menuLabelOffset, menuButtonTextKind, journalCard, drawMenuButtonCanvas, type MenuButtonState, type MenuTextKind } from '../assets/art/menuChrome';
 
 /** Lookup table: which player-level unlock gates the NEXT upgrade for
  *  a tower of the given kind sitting at the given level. Absent
@@ -130,8 +130,7 @@ export class TowerPanelSystem {
     scene.towerPanelBounds = { x, y, w, h };
 
     const res = scene.sf;
-    const paper = menuTexture(scene, `menu_card_${width}x${height}_${res}`,
-      () => drawMenuPanelCanvas(width, height, res, 'neutral', 'card'));
+    const paper = journalCard(scene, width, height, res);
     panel.add([
       scene.add.rectangle(3, 4, width, height, 0x000000, 0.3).setOrigin(0),
       scene.add.image(0, 0, paper).setOrigin(0).setDisplaySize(width, height),

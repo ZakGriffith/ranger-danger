@@ -13,15 +13,9 @@ export const BASE_W = 960, BASE_H = 640;
 export const MAP_FRAME = { x0: 58, y0: 50, x1: 902, y1: 600 };
 /** The painted interior of level_map_bg.jpg (1024x764), inside its own baked-in parchment border. */
 export const MAP_CROP = { x: 56, y: 50, w: 914, h: 660 };
-const ROD_L = 40, ROD_R = 920, PX0 = ROD_L + 4, PX1 = ROD_R - 4, PY0 = 16, PY1 = 624;
-
 export const INK = '#2b1d12';
 export const PARCHMENT_LIGHT = '#e8d6ac';
 
-type Rgb = [number, number, number];
-const hex = (h: string): Rgb => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
-const mix = (a: Rgb, b: Rgb, t: number): Rgb => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
-const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 function hash2(x: number, y: number, seed = 0): number {
   let h = (Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263) + Math.imul(seed | 0, 1274126177)) | 0;
   h = Math.imul(h ^ (h >>> 13), 1103515245) | 0;
@@ -46,88 +40,6 @@ function canvasOf(w: number, h: number): [HTMLCanvasElement, CanvasRenderingCont
   const c = document.createElement('canvas');
   c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h));
   return [c, c.getContext('2d')!];
-}
-
-const tornTop = (bx: number) => (fbm(bx, 7, 38, 91) - 0.5) * 9 + (hash2(bx | 0, 1, 5) - 0.5) * 1.5;
-const tornBot = (bx: number) => (fbm(bx, 99, 38, 92) - 0.5) * 9 + (hash2(bx | 0, 2, 6) - 0.5) * 1.5;
-const insideSheet = (bx: number, by: number) => bx >= PX0 && bx <= PX1 && by >= PY0 + tornTop(bx) && by <= PY1 + tornBot(bx);
-
-/** The parchment sheet at base resolution; the frame scales it up, which suits its soft grain. */
-function drawSheet(): HTMLCanvasElement {
-  const [c, ctx] = canvasOf(BASE_W, BASE_H);
-  const img = ctx.createImageData(BASE_W, BASE_H);
-  const d = img.data;
-  const PARCH = hex('#dcc69a'), PARCH_D = hex('#c3a773'), PARCH_DD = hex('#9d7d4f'), BURN = hex('#5a4026'), CURL = hex('#4a3420'), LIGHT = hex('#f1e2bd');
-  const stains: [number, number, number, number][] = [[210, 560, 60, 0.35], [700, 90, 48, 0.3], [860, 580, 70, 0.4], [480, 40, 36, 0.25], [90, 140, 40, 0.22], [600, 610, 44, 0.3]];
-  for (let y = 0; y < BASE_H; y++) for (let x = 0; x < BASE_W; x++) {
-    const i = (y * BASE_W + x) * 4;
-    if (!insideSheet(x, y)) {
-      if (insideSheet(x - 5, y - 7)) { d[i + 3] = 140; }
-      continue;
-    }
-    const n = fbm(x, y, 160, 11, 3), f = fbm(x * 0.35, y * 4, 24, 12), sp = hash2(x, y, 13);
-    let col = mix(PARCH, PARCH_D, clamp(n * 1.3 - 0.2, 0, 1));
-    col = mix(col, PARCH_DD, clamp((f - 0.62) * 1.2, 0, 0.35));
-    if (sp > 0.985) col = mix(col, PARCH_DD, 0.35);
-    for (const [cx, cy, r, a] of stains) {
-      const dd = Math.hypot(x - cx, y - cy) / (r * (0.8 + 0.4 * fbm(x, y, 30, 14)));
-      if (dd < 1) col = mix(col, PARCH_DD, a * (1 - dd) ** 1.5 * (0.6 + 0.4 * fbm(x, y, 9, 15)));
-    }
-    const e = Math.min(y - (PY0 + tornTop(x)), (PY1 + tornBot(x)) - y);
-    if (e < 26) col = mix(col, PARCH_DD, (1 - e / 26) ** 2 * 0.75);
-    if (e < 3) col = mix(col, BURN, (1 - e / 3) * 0.7);
-    const rd = Math.min(x - PX0, PX1 - x);
-    if (rd < 34) col = mix(col, CURL, (1 - rd / 34) ** 2.2 * 0.6);
-    if (rd > 34 && rd < 40) col = mix(col, LIGHT, 0.25 * (1 - Math.abs(rd - 37) / 3));
-    d[i] = col[0]; d[i + 1] = col[1]; d[i + 2] = col[2]; d[i + 3] = 255;
-  }
-  ctx.putImageData(img, 0, 0);
-  return c;
-}
-
-function drawRods(ctx: CanvasRenderingContext2D) {
-  const bands: [number, string][] = [[-13, '#3a2414'], [-10, '#5a3a22'], [-6, '#7d5131'], [-2, '#9a6a40'], [2, '#7d5131'], [7, '#5a3a22'], [10, '#3a2414']];
-  for (const rx of [ROD_L, ROD_R]) {
-    ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(rx - 15, 4, 32, BASE_H - 6);
-    for (let i = 0; i < bands.length; i++) {
-      const x0 = rx + bands[i][0], x1 = i + 1 < bands.length ? rx + bands[i + 1][0] : rx + 13;
-      ctx.fillStyle = bands[i][1]; ctx.fillRect(x0, 8, x1 - x0, BASE_H - 16);
-    }
-    for (let y = 8; y < BASE_H - 8; y++) {
-      if (hash2(rx, y, 21) < 0.08) { ctx.fillStyle = 'rgba(0,0,0,0.18)'; ctx.fillRect(rx - 9 + hash2(rx, y, 22) * 14, y, 3 + hash2(rx, y, 23) * 6, 1); }
-    }
-    for (const [cy, dir] of [[8, -1], [BASE_H - 8, 1]] as [number, number][]) {
-      ctx.fillStyle = '#2d1a0e'; ctx.beginPath(); ctx.ellipse(rx, cy + dir * 2, 15, 5, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#6b4526'; ctx.beginPath(); ctx.ellipse(rx, cy + dir, 14, 4, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#b9893c'; ctx.fillRect(rx - 13, cy + (dir < 0 ? 3 : -6), 26, 3);
-      ctx.fillStyle = '#e6c06a'; ctx.fillRect(rx - 13, cy + (dir < 0 ? 3 : -6), 26, 1);
-      ctx.fillStyle = '#4a2f18'; ctx.beginPath(); ctx.ellipse(rx, cy + dir * 6, 7, 4, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#8a5a30'; ctx.beginPath(); ctx.ellipse(rx, cy + dir * 5, 5, 2.5, 0, 0, Math.PI * 2); ctx.fill();
-    }
-  }
-}
-
-/** The table, the sheet, the rods and the ink frame the map sits in, at canvas size w x h with scale sf. */
-export function drawScrollFrameCanvas(w: number, h: number, sf: number): HTMLCanvasElement {
-  const [c, ctx] = canvasOf(w, h);
-  ctx.fillStyle = '#0e1117'; ctx.fillRect(0, 0, w, h);
-  const g = ctx.createRadialGradient(w / 2, h / 2, h * 0.2, w / 2, h / 2, h * 0.9);
-  g.addColorStop(0, 'rgba(40,46,60,0.35)'); g.addColorStop(1, 'rgba(0,0,0,0)');
-  ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
-  for (let i = 0; i < 90; i++) {
-    ctx.fillStyle = `rgba(120,200,140,${0.15 + 0.3 * hash2(i, 3, 77)})`;
-    ctx.fillRect(Math.round(hash2(i, 1, 77) * w), Math.round(hash2(i, 2, 77) * h), 2, 2);
-  }
-  ctx.imageSmoothingEnabled = true;
-  ctx.drawImage(drawSheet(), 0, 0, w, h);
-  ctx.save(); ctx.scale(sf, sf);
-  // a lighter panel under the map, then the ink frame around it
-  ctx.fillStyle = 'rgba(232,215,173,0.3)'; ctx.fillRect(MAP_FRAME.x0, MAP_FRAME.y0, MAP_FRAME.x1 - MAP_FRAME.x0, MAP_FRAME.y1 - MAP_FRAME.y0);
-  ctx.lineWidth = 1.4; ctx.strokeStyle = INK; ctx.strokeRect(MAP_FRAME.x0, MAP_FRAME.y0, MAP_FRAME.x1 - MAP_FRAME.x0, MAP_FRAME.y1 - MAP_FRAME.y0);
-  ctx.lineWidth = 0.6; ctx.strokeRect(MAP_FRAME.x0 - 3, MAP_FRAME.y0 - 3, MAP_FRAME.x1 - MAP_FRAME.x0 + 6, MAP_FRAME.y1 - MAP_FRAME.y0 + 6);
-  drawRods(ctx);
-  ctx.restore();
-  return c;
 }
 
 /** Inner shadow over the map so it reads as set into the sheet. Drawn as a separate layer above the map image. */

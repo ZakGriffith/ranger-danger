@@ -8,7 +8,7 @@ import { SFX } from '../audio/sfx';
 import { drawRangerPortrait } from '../assets/art/ranger/portrait';
 import {
   menuTexture, menuTextStyle, menuButtonTextKind, menuLabelOffset, drawMenuProgressCanvas,
-  drawMenuPanelCanvas, drawMenuCloseCanvas, drawMenuRuleCanvas, drawMenuButtonCanvas,
+  journalPanel, drawMenuCloseCanvas, drawMenuRuleCanvas, drawMenuButtonCanvas,
   type MenuTextKind, type MenuButtonState,
 } from '../assets/art/menuChrome';
 
@@ -65,8 +65,7 @@ export class PlayerProfilePanel {
     };
     const backdrop = scene.add.rectangle(-x, -y, scene.scale.width, scene.scale.height, 0x000000, .55)
       .setOrigin(0).setInteractive().on('pointerdown', () => this.close());
-    items.push(backdrop, scene.add.rectangle(0, 0, p(w), p(h), 0, 0).setOrigin(0).setInteractive());
-    image(w / 2, h / 2, texture('profile_book', () => drawMenuPanelCanvas(w, h, sf)), w, h);
+    items.push(backdrop, journalPanel(scene, p(w / 2), p(h / 2), p(w), p(h), sf).setInteractive());
     const close = (hot: boolean) => texture('profile_close_' + hot, () => drawMenuCloseCanvas(sf, hot));
     const cross = image(375, 28, close(false), 22, 22);
     items.push(scene.add.rectangle(p(375), p(28), p(32), p(32), 0, 0).setInteractive({ useHandCursor: true })

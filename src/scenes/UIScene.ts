@@ -16,7 +16,7 @@ import type { GameEndState } from '../core/registry';
 import type { Biome, Difficulty } from '../levels';
 import type { BossHpPayload, BossSpawnPayload, HudState, LevelUpPayload } from '../core/events';
 import { EQUIPMENT, EQUIPMENT_INT, HUD_FONT, drawEquipmentPaneCanvas, drawEquipmentKeyCanvas, drawWaveMarkerCanvas, drawGoldCoinCanvas, drawHotbarIconCanvas, type HotbarIcon } from '../assets/art/equipmentChrome';
-import { menuTexture, menuTextStyle, menuLabelOffset, menuButtonTextKind, drawMenuPanelCanvas, drawMenuButtonCanvas, drawMenuRuleCanvas, type MenuMood, type MenuTextKind, type MenuButtonState } from '../assets/art/menuChrome';
+import { menuTexture, menuTextStyle, menuLabelOffset, menuButtonTextKind, journalPanel, JOURNAL_MARGIN, drawMenuButtonCanvas, drawMenuRuleCanvas, type MenuMood, type MenuTextKind, type MenuButtonState } from '../assets/art/menuChrome';
 
 const COUNTDOWN_TINT: Record<string, string> = { '#7cc4ff': EQUIPMENT.cream, '#ffd84a': EQUIPMENT.gold, '#ff6a6a': '#ff9a8a', '#7cf29a': '#9fe3ad' };
 
@@ -750,15 +750,6 @@ export class UIScene extends Phaser.Scene {
     return c;
   }
 
-  /** A journal page with its drop shadow; x, y, w, h in canvas px. */
-  private menuPanel(x: number, y: number, w: number, h: number, mood: MenuMood = 'neutral'): Phaser.GameObjects.GameObject[] {
-    const shadow = this.add.graphics();
-    shadow.fillStyle(0x000000, 0.45); shadow.fillRoundedRect(x + this.p(4), y + this.p(6), w, h, this.p(7));
-    const bw = Math.round(w / this.sf), bh = Math.round(h / this.sf);
-    const key = menuTexture(this, `menu_panel_${mood}_${bw}x${bh}_${this.sf}`, () => drawMenuPanelCanvas(bw, bh, this.sf, mood));
-    return [shadow, this.add.image(x + w / 2, y + h / 2, key).setDisplaySize(w, h)];
-  }
-
   private menuText(x: number, y: number, s: string, kind: MenuTextKind, size: number, mood: MenuMood = 'neutral', extra: Phaser.Types.GameObjects.Text.TextStyle = {}) {
     return this.add.text(x, y, s, { ...menuTextStyle(kind, this.fs(size), this.sf, mood), ...extra });
   }
@@ -796,11 +787,10 @@ export class UIScene extends Phaser.Scene {
     const W = this.scale.width;
     const H = this.scale.height;
     const bg = this.add.rectangle(0, 0, W, H, 0x000000, 0.55).setOrigin(0);
-    const boxW = Math.min(this.p(360), W - this.p(32));
+    const boxW = Math.min(this.p(360), W - this.p(2 * JOURNAL_MARGIN + 8));
     const boxH = this.p(282);
-    const boxX = W / 2 - boxW / 2;
     const boxY = H / 2 - boxH / 2;
-    const items: Phaser.GameObjects.GameObject[] = [bg, ...this.menuPanel(boxX, boxY, boxW, boxH)];
+    const items: Phaser.GameObjects.GameObject[] = [bg, journalPanel(this, W / 2, H / 2, boxW, boxH, this.sf)];
     items.push(this.menuText(W / 2, boxY + this.p(44), 'PAUSED', 'title', 26).setOrigin(0.5));
     const btnW = Math.min(this.p(190), boxW - this.p(52));
     const btnH = this.p(40);
@@ -821,11 +811,11 @@ export class UIScene extends Phaser.Scene {
     const W = this.scale.width;
     const H = this.scale.height;
     const bg = this.add.rectangle(0, 0, W, H, 0x000000, 0.55).setOrigin(0);
-    const boxW = Math.min(this.p(this.isMobile ? 500 : 560), W - this.p(32));
-    const boxH = Math.min(this.p(this.isMobile ? 340 : 370), H - this.p(36));
+    const boxW = Math.min(this.p(this.isMobile ? 500 : 560), W - this.p(2 * JOURNAL_MARGIN + 8));
+    const boxH = Math.min(this.p(this.isMobile ? 340 : 370), H - this.p(2 * JOURNAL_MARGIN + 8));
     const boxX = W / 2 - boxW / 2;
     const boxY = H / 2 - boxH / 2;
-    const items: Phaser.GameObjects.GameObject[] = [bg, ...this.menuPanel(boxX, boxY, boxW, boxH)];
+    const items: Phaser.GameObjects.GameObject[] = [bg, journalPanel(this, W / 2, H / 2, boxW, boxH, this.sf)];
     items.push(this.menuText(W / 2, boxY + this.p(38), 'CONTROLS', 'title', 22).setOrigin(0.5));
     const controls = this.isMobile
       ? [
@@ -1408,7 +1398,8 @@ export class UIScene extends Phaser.Scene {
 
   private placeResults(items: Phaser.GameObjects.GameObject[], bg: Phaser.GameObjects.Rectangle, w: number, h: number) {
     const { width, height } = this.scale;
-    const scale = Math.min(1, width / (w + this.p(10)), height / (h + this.p(10)));
+    const margin = this.p(2 * JOURNAL_MARGIN + 10);
+    const scale = Math.min(1, width / (w + margin), height / (h + margin));
     const x = width * (1 - scale) / 2, y = height * (1 - scale) / 2;
     bg.setPosition(-x / scale, -y / scale).setDisplaySize(width / scale, height / scale);
     this.endPanel = this.add.container(x, y, items).setScale(scale).setDepth(1000);
@@ -1424,8 +1415,8 @@ export class UIScene extends Phaser.Scene {
     const mood: MenuMood = s.win ? 'win' : 'lose';
     const bg = this.add.rectangle(0, 0, W, H, 0x000000, 0.68).setOrigin(0).setInteractive();
     const boxW = this.p(394), boxH = this.p(168 + tallyHeight(s));
-    const boxX = (W - boxW) / 2, boxY = (H - boxH) / 2, cx = W / 2 + this.p(6);
-    const items: Phaser.GameObjects.GameObject[] = [bg, ...this.menuPanel(boxX, boxY, boxW, boxH, mood)];
+    const boxY = (H - boxH) / 2, cx = W / 2;
+    const items: Phaser.GameObjects.GameObject[] = [bg, journalPanel(this, cx, H / 2, boxW, boxH, this.sf, s.win)];
     const mission = LEVELS.find(level => level.id === this.levelId)!;
     const subtitle = mission.name + '  ·  ' + DIFFICULTY_LABELS[this.difficulty];
     items.push(this.menuText(cx, boxY + this.p(29), subtitle, 'muted', 12).setOrigin(.5));
@@ -1466,7 +1457,7 @@ export class UIScene extends Phaser.Scene {
     const xpBlockH = this.p(tallyHeight(s));
     const boxW = this.p(440), boxH = this.p(410) + xpBlockH;
     const boxX = W / 2 - boxW / 2, boxY = H / 2 - boxH / 2;
-    const items: Phaser.GameObjects.GameObject[] = [bg, ...this.menuPanel(boxX, boxY, boxW, boxH, 'lose')];
+    const items: Phaser.GameObjects.GameObject[] = [bg, journalPanel(this, W / 2, H / 2, boxW, boxH, this.sf)];
     items.push(this.menuText(W / 2, boxY + this.p(32), 'RUN ENDED', 'title', 24, 'lose').setOrigin(0.5));
 
     const formatTime = (ms: number) => {

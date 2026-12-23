@@ -8,7 +8,7 @@ import type { GameScene } from './GameScene';
 import type { Step, StepContext, TutorialStepName } from '../tutorial/Step';
 import { buildStepRegistry } from '../tutorial/registry';
 import { addTutorialArrow } from '../tutorial/arrow';
-import { menuTexture, menuTextStyle, drawMenuPanelCanvas } from '../assets/art/menuChrome';
+import { menuTextStyle, journalCard } from '../assets/art/menuChrome';
 
 const STORAGE_KEY = 'td_tutorial_done';
 
@@ -362,7 +362,7 @@ export class TutorialScene extends Phaser.Scene {
     this.textBg.fillStyle(0x000000, 0.4);
     this.textBg.fillRoundedRect(bounds.x - pad + this.p(3), bounds.y - pad + this.p(4), cw, ch, this.p(4));
     const bw = Math.round(cw / this.sf), bh = Math.round(ch / this.sf);
-    const key = menuTexture(this, `menu_card_${bw}x${bh}_${this.sf}`, () => drawMenuPanelCanvas(bw, bh, this.sf, 'neutral', 'card'));
+    const key = journalCard(this, bw, bh, this.sf);
     if (!this.promptCard) this.promptCard = this.add.image(0, 0, key).setDepth(101);
     this.promptCard.setTexture(key).setDisplaySize(cw, ch).setPosition(bounds.x - pad + cw / 2, bounds.y - pad + ch / 2).setVisible(true);
   }

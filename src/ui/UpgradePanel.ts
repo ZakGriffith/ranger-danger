@@ -3,7 +3,7 @@ import { getRegistry } from '../core/registry';
 import type { UIScene } from '../scenes/UIScene';
 import type { GameScene } from '../scenes/GameScene';
 import { MAX_UPGRADE_LEVEL, UPGRADABLE_STATS, UPGRADE_INFO } from '../state/PlayerUpgradeState';
-import { menuTexture, menuTextStyle, menuButtonTextKind, MENU_INSET, drawMenuPanelCanvas, drawMenuButtonCanvas, drawMenuCloseCanvas, drawMenuRuleCanvas, drawMenuProgressCanvas, type MenuButtonState } from '../assets/art/menuChrome';
+import { menuTexture, menuTextStyle, menuButtonTextKind, JOURNAL_MARGIN, journalPanel, drawMenuButtonCanvas, drawMenuCloseCanvas, drawMenuRuleCanvas, drawMenuProgressCanvas, type MenuButtonState } from '../assets/art/menuChrome';
 
 export class UpgradePanel {
   private root: Phaser.GameObjects.Container;
@@ -27,9 +27,9 @@ export class UpgradePanel {
     const panelH = p(78) + hintHeight + rowH * UPGRADABLE_STATS.length;
     // Right-align panel with the upgrade button so it reads as a dropdown,
     // then clamp into the viewport with a small margin.
-    let panelX = anchor.x + anchor.w - panelW;
-    let panelY = anchor.y + anchor.h + p(6);
-    const margin = p(8);
+    let panelX = anchor.x + anchor.w - panelW - p(JOURNAL_MARGIN);
+    let panelY = anchor.y + anchor.h + p(6 + JOURNAL_MARGIN);
+    const margin = p(8 + JOURNAL_MARGIN);
     if (panelX < margin) panelX = margin;
     if (panelX + panelW > W - margin) panelX = W - margin - panelW;
     if (panelY + panelH > H - margin) panelY = Math.max(margin, H - margin - panelH);
@@ -39,24 +39,14 @@ export class UpgradePanel {
       .setInteractive();
     backdrop.on('pointerdown', () => this.close());
 
-    const sf = uiScene.uiScale, inset = MENU_INSET;
-    const bw = Math.round(panelW / sf), bh = Math.round(panelH / sf);
-    const shadow = uiScene.add.graphics();
-    shadow.fillStyle(0x000000, 0.45); shadow.fillRoundedRect(panelX + p(4), panelY + p(6), panelW, panelH, p(7));
-    const panelBg = uiScene.add.image(panelX + panelW / 2, panelY + panelH / 2,
-      menuTexture(uiScene, `menu_panel_neutral_${bw}x${bh}_${sf}`, () => drawMenuPanelCanvas(bw, bh, sf))).setDisplaySize(panelW, panelH);
-    // Eat clicks anywhere on the panel body so empty space inside it
-    // doesn't fall through to the backdrop's close handler.
-    const panelHit = uiScene.add.rectangle(panelX, panelY, panelW, panelH, 0x000000, 0)
-      .setOrigin(0, 0)
-      .setInteractive();
-
-    const left = panelX + p(inset.l), right = panelX + panelW - p(inset.r);
+    const sf = uiScene.uiScale;
+    const panelBg = journalPanel(uiScene, panelX + panelW / 2, panelY + panelH / 2, panelW, panelH, sf).setInteractive();
+    const left = panelX + p(22), right = panelX + panelW - p(22);
     const title = uiScene.add.text(left, panelY + p(26), 'Level Upgrades', menuTextStyle('title', fs(20), sf)).setOrigin(0, 0.5);
 
     const duration = uiScene.add.text(left, panelY + p(46), 'These Ranger bonuses reset after this run.',
       menuTextStyle('value', fs(11), sf)).setOrigin(0, 0.5);
-    const closeCx = panelX + panelW - p(inset.r) - p(6), closeCy = panelY + p(26);
+    const closeCx = right - p(6), closeCy = panelY + p(26);
     const closeIdle = menuTexture(uiScene, `menu_close_idle_${sf}`, () => drawMenuCloseCanvas(sf, false));
     const closeHot = menuTexture(uiScene, `menu_close_hover_${sf}`, () => drawMenuCloseCanvas(sf, true));
     const closeImg = uiScene.add.image(closeCx, closeCy, closeIdle).setDisplaySize(p(24), p(24));
@@ -70,7 +60,7 @@ export class UpgradePanel {
     const rule = (y: number, light: boolean) => uiScene.add.image(left + ruleW / 2, y,
       menuTexture(uiScene, `menu_rule_${light ? 'l' : 'h'}_${ruleBw}_${sf}`, () => drawMenuRuleCanvas(ruleBw, sf, light))).setDisplaySize(ruleW, p(4));
     const children: Phaser.GameObjects.GameObject[] = [
-      backdrop, shadow, panelBg, panelHit, title, duration, closeImg, closeHit, rule(panelY + p(60) + hintHeight, false),
+      backdrop, panelBg, title, duration, closeImg, closeHit, rule(panelY + p(60) + hintHeight, false),
     ];
 
     if (training) {
