@@ -61,7 +61,7 @@ Continue the painted desert palette with cooler worn limestone paving, faded sag
 
 ## Menus and mission map
 
-Use the Ranger’s Journal for menus and loading. Keep the saddle stitching, chestnut leather, brass corners, ivory paper and arrow bookmark. Victory adds olive sprigs beside the heading. Use loose journal paper for tower and tutorial cards. Keep Georgia titles, readable sans-serif labels, forest green primary actions and restrained bronze achievement marks.
+Use the Ranger’s Journal for menus and loading. Keep the saddle stitching, chestnut leather, brass corners, ivory paper and arrow bookmark. Victory adds olive sprigs beside the heading. Use loose journal paper for tower and tutorial cards. Keep Georgia titles, readable sans-serif labels, forest green primary actions and restrained bronze achievement marks. Use Gilded Enamel for menu buttons, with scalloped gilt edges, ivory secondary actions and deep spruce primary actions. Reserve the gold arrow and leaf flourishes for buttons with room beside the label.
 
 Use the Frontier Scroll on the mission map. Preserve the worn parchment, turned wood rollers and brass bands around the existing map inset. The frame textures live in `public/landing/`. The shared journal layout in `src/assets/art/menuChrome.ts` keeps corners and trim at their intended scale. Sample menu textures smoothly even though gameplay sprites use nearest-neighbor filtering.
 

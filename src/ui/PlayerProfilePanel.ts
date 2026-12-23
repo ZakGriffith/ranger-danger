@@ -7,7 +7,7 @@ import { POINT_CAP, POINT_PERCENT, POINTS_PER_STAT, UPGRADABLE_STATS, UPGRADE_IN
 import { SFX } from '../audio/sfx';
 import { drawRangerPortrait } from '../assets/art/ranger/portrait';
 import {
-  menuTexture, menuTextStyle, menuButtonTextKind, menuLabelOffset, drawMenuProgressCanvas,
+  menuTexture, menuTextStyle, menuButtonTextKind, drawMenuProgressCanvas,
   journalPanel, drawMenuCloseCanvas, drawMenuRuleCanvas, drawMenuButtonCanvas,
   type MenuTextKind, type MenuButtonState,
 } from '../assets/art/menuChrome';
@@ -42,15 +42,14 @@ export class PlayerProfilePanel {
       const tex = (state: MenuButtonState) => texture('profile_btn_' + state + width,
         () => drawMenuButtonCanvas(width, 32, sf, state));
       const bg = image(cx, cy, tex('idle'), width, 32);
-      const caption = text(cx, cy, label, width < 40 ? 18 : 12, 'onButton', .5);
+      const caption = text(cx, cy - 1.25, label, width < 40 ? 18 : 12, 'onButton', .5);
       const hit = scene.add.rectangle(p(cx), p(cy), p(width), p(32), 0, 0).setInteractive({ useHandCursor: true });
       let hover = false;
       const paint = () => {
         const state: MenuButtonState = !enabled() ? 'disabled' :
           primary ? (hover ? 'primaryHover' : 'primary') : (hover ? 'hover' : 'idle');
         bg.setTexture(tex(state)).setDisplaySize(p(width), p(32));
-        caption.setX(p(cx + menuLabelOffset(state, width)))
-          .setStyle(menuTextStyle(menuButtonTextKind(state), scene.fs(width < 40 ? 18 : 12), sf));
+        caption.setStyle(menuTextStyle(menuButtonTextKind(state), scene.fs(width < 40 ? 18 : 12), sf));
         hit.input!.cursor = enabled() ? 'pointer' : 'default';
       };
       hit.on('pointerover', () => { hover = true; paint(); });

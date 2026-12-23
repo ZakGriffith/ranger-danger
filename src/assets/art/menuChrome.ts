@@ -10,7 +10,7 @@ export const INK = '#302d24';
 export const MENU_ACCENT = '#435c3c';
 const PALETTE: Record<MenuTextKind, string> = {
   title: INK, label: INK, value: MENU_ACCENT, muted: '#807760',
-  onButton: INK, onPrimary: '#fff5da', onButtonDisabled: '#a09a87',
+  onButton: INK, onPrimary: '#fff5da', onButtonDisabled: '#776d56',
 };
 
 export function menuTextStyle(kind: MenuTextKind, fontSize: string | number, sf: number, mood: MenuMood = 'neutral'): Phaser.Types.GameObjects.Text.TextStyle {
@@ -25,10 +25,6 @@ export function menuTextStyle(kind: MenuTextKind, fontSize: string | number, sf:
 
 export function menuButtonTextKind(state: MenuButtonState): MenuTextKind {
   return state === 'disabled' ? 'onButtonDisabled' : state === 'primary' || state === 'primaryHover' ? 'onPrimary' : 'onButton';
-}
-
-export function menuLabelOffset(state: MenuButtonState, width: number): number {
-  return width >= 100 && (state === 'primary' || state === 'primaryHover') ? -5 : 0;
 }
 
 function canvasOf(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
@@ -89,32 +85,114 @@ export function journalCard(scene: Phaser.Scene, w: number, h: number, sf: numbe
   });
 }
 
-export function drawMenuButtonCanvas(w: number, h: number, sf: number, state: MenuButtonState): HTMLCanvasElement {
-  const [c, ctx] = canvasOf(w * sf, h * sf);
+function scallopedPlate(w: number, h: number, inset: number, radius: number): Path2D {
+  const path = new Path2D();
+  const right = w - inset, bottom = h - inset;
+  path.moveTo(inset + radius, inset);
+  path.lineTo(right - radius, inset);
+  path.arc(right, inset, radius, Math.PI, Math.PI / 2, true);
+  path.lineTo(right, bottom - radius);
+  path.arc(right, bottom, radius, -Math.PI / 2, -Math.PI, true);
+  path.lineTo(inset + radius, bottom);
+  path.arc(inset, bottom, radius, 0, -Math.PI / 2, true);
+  path.lineTo(inset, inset + radius);
+  path.arc(inset, inset, radius, Math.PI / 2, 0, true);
+  path.closePath();
+  return path;
+}
+
+function enamelGrain(ctx: CanvasRenderingContext2D, face: Path2D, w: number, h: number) {
+  // The flecks stay in place through hover and selection changes.
+  let seed = 1319 + w * 78 + h * 17;
+  const random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
+  ctx.save();
+  ctx.clip(face);
+  for (let i = 0; i < w * h * .35; i++) {
+    const x = random() * w, y = random() * h, r = .08 + random() * .6;
+    ctx.fillStyle = random() > .48 ? '#ffffff18' : '#29110619';
+    ctx.beginPath();
+    ctx.ellipse(x, y, r, r * .55, random() - .5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+export function drawMenuButtonCanvas(w: number, h: number, sf: number, state: MenuButtonState, ornaments = true): HTMLCanvasElement {
+  const [canvas, ctx] = canvasOf(w * sf, h * sf);
   ctx.scale(sf, sf);
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
   const primary = state === 'primary' || state === 'primaryHover';
   const hover = state === 'hover' || state === 'primaryHover';
   const selected = state === 'selected';
   const disabled = state === 'disabled';
-  round(ctx, 0.75, 0.75, w - 1.5, h - 1.5, 4);
-  ctx.fillStyle = primary
-    ? gradient(ctx, 0, h, hover ? '#61764c' : '#526844', hover ? '#435b39' : '#354d30')
-    : selected ? '#e2e8d6' : disabled ? '#e8e3d4' : hover ? '#f4eedc' : '#faf5e6';
-  ctx.fill(); ctx.lineWidth = 1;
-  ctx.strokeStyle = primary ? '#33482d' : selected ? '#83936b' : disabled ? '#d4cdbb' : '#c5b99a'; ctx.stroke();
-  if (selected) {
-    ctx.save(); ctx.clip(); ctx.fillStyle = MENU_ACCENT; ctx.fillRect(0, 0, 4, h); ctx.restore();
+  const tiny = w < 52 || h < 25;
+  const height = h - (tiny ? 1.3 : 2.5), cy = height / 2;
+  const radius = tiny ? 2.3 : 5.45;
+  const shape = scallopedPlate(w, height, 1, radius);
+  const face = scallopedPlate(w, height, 2.95, radius * .94);
+
+  function paint(path: Path2D, fill: string | CanvasGradient | null, stroke?: string, width = .75) {
+    if (fill) { ctx.fillStyle = fill; ctx.fill(path); }
+    if (stroke) { ctx.lineWidth = width; ctx.strokeStyle = stroke; ctx.stroke(path); }
   }
-  if (primary) {
-    ctx.strokeStyle = 'rgba(255,255,220,0.18)'; ctx.beginPath(); ctx.moveTo(5, 2.5); ctx.lineTo(w - 5, 2.5); ctx.stroke();
+  function blend(x: number, ...colors: string[]) {
+    const g = ctx.createLinearGradient(0, 0, x, height);
+    colors.forEach((color, i) => g.addColorStop(i / (colors.length - 1), color));
+    return g;
   }
-  if (primary && w >= 100) {
-    ctx.strokeStyle = '#e3e9cf'; ctx.lineWidth = 1.3; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-    ctx.beginPath(); ctx.moveTo(w - 18, h / 2); ctx.lineTo(w - 11, h / 2);
-    ctx.moveTo(w - 14, h / 2 - 3); ctx.lineTo(w - 11, h / 2); ctx.lineTo(w - 14, h / 2 + 3); ctx.stroke();
+
+  ctx.save();
+  ctx.translate(0, tiny ? 1 : 2);
+  paint(shape, disabled ? '#aa9e85' : '#674219', disabled ? '#b7a88a' : '#372811', 1.1);
+  ctx.restore();
+  const metal = blend(w * .8, '#a26621', '#ffe39a', '#bc8134', '#e8bb62', '#895022', '#ffe5a3');
+  const outer = disabled ? '#a99c80' : selected ? '#32462d' : hover ? '#714412' : '#392210';
+  paint(shape, disabled ? '#b5a98b' : hover ? '#ffd780' : metal, outer, 1.08);
+
+  let enamel: CanvasGradient;
+  if (disabled) enamel = blend(0, '#e5dfcb', '#d5cebb');
+  else if (selected) enamel = blend(0, '#e1e8c1', '#a5c09a');
+  else if (primary) enamel = hover ? blend(0, '#438268', '#286049', '#173e33') : blend(0, '#305e4a', '#174234', '#0c3027');
+  else enamel = hover ? blend(0, '#fffbdd', '#ffe6ac') : blend(0, '#fff9e2', '#f5e5bd', '#e9d4a5');
+  paint(face, enamel, disabled ? '#b9ae91' : primary ? '#12281e' : '#784919', .92);
+  enamelGrain(ctx, face, w, height);
+  const trim = disabled ? '#bfb398' : primary ? '#f0cb77' : selected ? '#59734c' : '#b48335';
+  if (!tiny) paint(scallopedPlate(w, height, 5, radius * .95), null, trim, .68);
+
+  if (ornaments && !disabled && w >= 140 && h >= 28) {
+    for (const side of [1, -1]) {
+      ctx.save();
+      ctx.translate(side === 1 ? 0 : w, cy);
+      ctx.scale(side, 1);
+      if (primary && side === -1) {
+        ctx.translate(20, 0);
+        ctx.scale(-1, 1);
+        ctx.shadowColor = '#112415';
+        ctx.shadowBlur = sf * .5;
+        ctx.shadowOffsetY = .7 * sf;
+        paint(new Path2D('M-7 0 H4'), null, '#ffe2a1', 1.55);
+        paint(new Path2D('M-1 -4.2 L7 0 L-1 4.2 L1 0Z M-4 -2.7 L-1 0 L-4 2.7 H-7 L-5 0 L-7 -2.7Z'), '#ffdf90', '#fff2bd', .26);
+      } else {
+        paint(new Path2D('M5 -7 L9 0 L5 7 L2 0 Z'), primary ? '#1b4936' : '#fcf0ca', trim, .84);
+        paint(new Path2D('M5 -3 L7 0 L5 3 L3 0 Z'), trim);
+        if (!selected && w < 210) {
+          paint(new Path2D('M12 0 Q17 -1 22 -5 Q19 0 12 0 M12 0 Q17 1 22 5 Q19 0 12 0'), trim);
+          ctx.beginPath();
+          ctx.arc(23, 0, 1, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      ctx.restore();
+    }
   }
-  return c;
+  if (selected && !tiny) {
+    ctx.translate(16.5, cy);
+    paint(new Path2D('M-3.2 0 l2.4 2.4 l4.4 -5.6'), null, '#29462b', 1.9);
+  }
+  return canvas;
 }
+
 
 export function drawTutorialArrowCanvas(): HTMLCanvasElement {
   const [canvas, ctx] = canvasOf(128, 128);

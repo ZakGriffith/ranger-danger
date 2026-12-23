@@ -16,7 +16,7 @@ import type { GameEndState } from '../core/registry';
 import type { Biome, Difficulty } from '../levels';
 import type { BossHpPayload, BossSpawnPayload, HudState, LevelUpPayload } from '../core/events';
 import { EQUIPMENT, EQUIPMENT_INT, HUD_FONT, drawEquipmentPaneCanvas, drawEquipmentKeyCanvas, drawWaveMarkerCanvas, drawGoldCoinCanvas, drawHotbarIconCanvas, type HotbarIcon } from '../assets/art/equipmentChrome';
-import { menuTexture, menuTextStyle, menuLabelOffset, menuButtonTextKind, journalPanel, JOURNAL_MARGIN, drawMenuButtonCanvas, drawMenuRuleCanvas, type MenuMood, type MenuTextKind, type MenuButtonState } from '../assets/art/menuChrome';
+import { menuTexture, menuTextStyle, menuButtonTextKind, journalPanel, JOURNAL_MARGIN, drawMenuButtonCanvas, drawMenuRuleCanvas, type MenuMood, type MenuTextKind, type MenuButtonState } from '../assets/art/menuChrome';
 
 const COUNTDOWN_TINT: Record<string, string> = { '#7cc4ff': EQUIPMENT.cream, '#ffd84a': EQUIPMENT.gold, '#ff6a6a': '#ff9a8a', '#7cf29a': '#9fe3ad' };
 
@@ -766,7 +766,7 @@ export class UIScene extends Phaser.Scene {
     const idle: MenuButtonState = opts.disabled ? 'disabled' : opts.primary ? 'primary' : 'idle';
     const hot: MenuButtonState = opts.disabled ? 'disabled' : opts.primary ? 'primaryHover' : 'hover';
     const g = this.add.image(cx, cy, tex(idle)).setDisplaySize(w, h);
-    const text = this.menuText(cx + this.p(menuLabelOffset(idle, bw)), cy + this.p(0.5), label, menuButtonTextKind(idle), opts.size ?? 13).setOrigin(0.5);
+    const text = this.menuText(cx, cy - this.p(1.25), label, menuButtonTextKind(idle), opts.size ?? 13).setOrigin(0.5);
     const hit = this.add.rectangle(cx, cy, w, h, 0x000000, 0);
     if (!opts.disabled) {
       hit.setInteractive({ useHandCursor: true });

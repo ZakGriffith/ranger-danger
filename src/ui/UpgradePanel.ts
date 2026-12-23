@@ -89,7 +89,7 @@ export class UpgradePanel {
       const btnCx = right - btnW / 2;
       const btnCy = rowY + p(22);
       const btnBg = uiScene.add.image(btnCx, btnCy, buyTex('disabled'));
-      const btnText = uiScene.add.text(btnCx, btnCy, '', menuTextStyle('onButton', fs(12), sf)).setOrigin(0.5);
+      const btnText = uiScene.add.text(btnCx, btnCy - p(1.25), '', menuTextStyle('onButton', fs(12), sf)).setOrigin(0.5);
       const btnHit = uiScene.add.rectangle(btnCx, btnCy, btnW, btnH, 0x000000, 0)
         .setInteractive({ useHandCursor: true });
 

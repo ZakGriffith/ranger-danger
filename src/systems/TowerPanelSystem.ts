@@ -6,7 +6,7 @@ import { SFX } from '../audio/sfx';
 import { UNLOCKS, type UnlockId } from '../state/unlocks';
 import type { GameScene } from '../scenes/GameScene';
 import type { TowerKind } from '../entities/Tower';
-import { menuTexture, menuTextStyle, menuLabelOffset, menuButtonTextKind, journalCard, drawMenuButtonCanvas, type MenuButtonState, type MenuTextKind } from '../assets/art/menuChrome';
+import { menuTexture, menuTextStyle, menuButtonTextKind, journalCard, drawMenuButtonCanvas, type MenuButtonState, type MenuTextKind } from '../assets/art/menuChrome';
 
 /** Lookup table: which player-level unlock gates the NEXT upgrade for
  *  a tower of the given kind sitting at the given level. Absent
@@ -173,7 +173,7 @@ export class TowerPanelSystem {
       const img = scene.add.image(cx, cy, texture(idle)).setDisplaySize(bw, bh);
       panel.add(img);
       if (primary) this.upgradeButtonBounds = img.getBounds();
-      text(cx + menuLabelOffset(idle, bw), cy, label, menuButtonTextKind(idle), 12, .5);
+      text(cx, cy - 1.25, label, menuButtonTextKind(idle), 12, .5);
       if (!enabled) return;
       const hit = scene.add.rectangle(cx, cy, bw, bh, 0x000000, 0).setInteractive({ useHandCursor: true });
       hit.on('pointerdown', (_p: Phaser.Input.Pointer, _lx: number, _ly: number, ev: Phaser.Types.Input.EventData) => {

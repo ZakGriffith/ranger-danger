@@ -13,7 +13,7 @@ import {
 import { isTutorialNeeded, markTutorialDone } from './TutorialScene';
 import { drawRangerPortrait } from '../assets/art/ranger/portrait';
 import { PlayerProfilePanel } from '../ui/PlayerProfilePanel';
-import { menuTexture, menuTextStyle, menuLabelOffset, MENU_ACCENT, INK as MENU_INK, JOURNAL_MARGIN, journalPanel, drawMenuButtonCanvas, drawMenuCloseCanvas, drawMenuMedalCanvas, drawMenuRuleCanvas, type MenuButtonState } from '../assets/art/menuChrome';
+import { menuTexture, menuTextStyle, INK as MENU_INK, JOURNAL_MARGIN, journalPanel, drawMenuButtonCanvas, drawMenuCloseCanvas, drawMenuMedalCanvas, drawMenuRuleCanvas, type MenuButtonState } from '../assets/art/menuChrome';
 import {
   MAP_FRAME, INK, PARCHMENT_LIGHT, SHIELD_R, shieldLayout,
   drawMapInsetCanvas, drawMedalIconCanvas,
@@ -364,22 +364,22 @@ export class LevelSelectScene extends Phaser.Scene {
     const lvl = progress.level;
     const inLvl = progress.xpInCurrentLevel;
     const need = progress.xpToNextLevel;
-    const tagW = 168, tagH = 36;
-    const tagIdle = menuTexture(this, `menu_btn_idle_${tagW}x${tagH}_${this.sf}`, () => drawMenuButtonCanvas(tagW, tagH, this.sf, 'idle'));
-    const tagHover = menuTexture(this, `menu_btn_hover_${tagW}x${tagH}_${this.sf}`, () => drawMenuButtonCanvas(tagW, tagH, this.sf, 'hover'));
+    const tagW = 168, tagH = 44;
+    const tagIdle = menuTexture(this, `ranger_badge_idle_${tagW}x${tagH}_${this.sf}`, () => drawMenuButtonCanvas(tagW, tagH, this.sf, 'idle', false));
+    const tagHover = menuTexture(this, `ranger_badge_hover_${tagW}x${tagH}_${this.sf}`, () => drawMenuButtonCanvas(tagW, tagH, this.sf, 'hover', false));
     const tag = this.add.image(tagX, tagY, tagIdle).setOrigin(0).setDisplaySize(this.p(tagW), this.p(tagH)).setDepth(2);
-    this.add.image(tagX + this.p(20), tagY + this.p(18),
+    this.add.image(tagX + this.p(20), tagY + this.p(21),
       menuTexture(this, 'ranger_portrait_' + this.sf, () => drawRangerPortrait(this.sf)))
       .setDisplaySize(this.p(32), this.p(32)).setDepth(2);
-    this.pointBadge = this.add.text(tagX + this.p(159), tagY + this.p(10), '', {
+    this.pointBadge = this.add.text(tagX + this.p(159), tagY + this.p(13), '', {
       ...menuTextStyle('label', this.fs(9), this.sf), color: '#4d3218', backgroundColor: '#edc978',
       padding: { x: this.p(4), y: this.p(1) },
     }).setOrigin(1, .5).setDepth(2);
     this.refreshPointBadge();
-    this.add.text(tagX + this.p(40), tagY + this.p(11), `Ranger  ·  Rank ${lvl}`, menuTextStyle('label', this.fs(10.5), this.sf)).setOrigin(0, 0.5).setDepth(2);
+    this.add.text(tagX + this.p(40), tagY + this.p(13), `Ranger  ·  Rank ${lvl}`, menuTextStyle('label', this.fs(10.5), this.sf)).setOrigin(0, 0.5).setDepth(2);
     // XP bar inside the tag, ruled in ink
     const g = this.add.graphics().setDepth(2);
-    const barX = tagX + this.p(40), barY = tagY + this.p(20), barW = this.p(119), barH = this.p(6);
+    const barX = tagX + this.p(40), barY = tagY + this.p(21), barW = this.p(119), barH = this.p(6);
     g.fillStyle(0x2b1d12, 0.15);
     g.fillRect(barX, barY, barW, barH);
     const pct = Math.max(0, Math.min(1, inLvl / need));
@@ -387,7 +387,7 @@ export class LevelSelectScene extends Phaser.Scene {
     g.fillRect(barX, barY, barW * pct, barH);
     g.lineStyle(this.p(0.8), 0x2b1d12, 1);
     g.strokeRect(barX, barY, barW, barH);
-    this.add.text(barX + barW, tagY + this.p(30), `${inLvl} / ${need} XP`, menuTextStyle('muted', this.fs(7.5), this.sf)).setOrigin(1, 0.5).setDepth(2);
+    this.add.text(barX + barW, tagY + this.p(31), `${inLvl} / ${need} XP`, menuTextStyle('muted', this.fs(7.5), this.sf)).setOrigin(1, 0.5).setDepth(2);
     // Click tag → open player profile modal. Hover lifts the tag a touch.
     const hit = this.add.rectangle(tagX, tagY, this.p(tagW), this.p(tagH), 0x000000, 0)
       .setOrigin(0, 0)
@@ -701,7 +701,7 @@ export class LevelSelectScene extends Phaser.Scene {
     const tabKey = (state: MenuButtonState) => menuTexture(this, `menu_btn_${state}_${btnBw}x${btnBh}_${bs}`, () => drawMenuButtonCanvas(btnBw, btnBh, bs, state));
     const setTab = (btn: { bg: Phaser.GameObjects.Image; text: Phaser.GameObjects.Text; diff: Difficulty }, state: 'idle' | 'hover' | 'selected') => {
       btn.bg.setTexture(tabKey(state)).setDisplaySize(btnW, btnH);
-      btn.text.setColor(state === 'selected' ? MENU_ACCENT : MENU_INK);
+      btn.text.setColor(state === 'selected' ? '#274121' : MENU_INK);
     };
 
     for (let i = 0; i < DIFFICULTY_ORDER.length; i++) {
@@ -712,7 +712,7 @@ export class LevelSelectScene extends Phaser.Scene {
       const hitRect = this.add.rectangle(0, by, btnW, btnH, 0x000000, 0)
         .setInteractive({ useHandCursor: true });
 
-      const label = this.add.text(-btnW / 2 + this.p(22), by + this.p(0.5), DIFFICULTY_LABELS[diff], menuTextStyle('onButton', this.fs(isMobile ? 18 : 13), bs)).setOrigin(0, 0.5);
+      const label = this.add.text(-btnW / 2 + this.p(26), by - this.p(1.25), DIFFICULTY_LABELS[diff], menuTextStyle('onButton', this.fs(isMobile ? 18 : 13), bs)).setOrigin(0, 0.5);
       const btn = { bg: btnBg, text: label, diff };
 
       hitRect.on('pointerover', () => {
@@ -742,7 +742,7 @@ export class LevelSelectScene extends Phaser.Scene {
       const earned = medals?.[diff] ?? false;
       const chkSize = this.p(isMobile ? 26 : 20);
       const chkKey = menuTexture(this, `menu_medal_${earned ? 'earned' : 'none'}_${bs}`, () => drawMenuMedalCanvas(bs, earned));
-      items.push(this.add.image(btnW / 2 - this.p(20), by, chkKey).setDisplaySize(chkSize, chkSize));
+      items.push(this.add.image(btnW / 2 - this.p(21), by - this.p(1.25), chkKey).setDisplaySize(chkSize, chkSize));
     }
 
     // START: disabled until a difficulty is chosen, then the primary button.
@@ -754,7 +754,7 @@ export class LevelSelectScene extends Phaser.Scene {
     for (const state of ['primary', 'primaryHover', 'disabled'] as const) menuTexture(this, `menu_btn_${state}_${sBw}x${sBh}_${bs}`, () => drawMenuButtonCanvas(sBw, sBh, bs, state));
     this.startTexKey = (state) => `menu_btn_${state}_${sBw}x${sBh}_${bs}`;
     this.startBtnG = this.add.image(0, this.startBtnY + startBtnH / 2, this.startTexKey('disabled')).setDisplaySize(startBtnW, startBtnH);
-    this.startText = this.add.text(0, this.startBtnY + startBtnH / 2 + this.p(0.5), 'START', menuTextStyle('onButtonDisabled', this.fs(isMobile ? 20 : 13), bs)).setOrigin(0.5);
+    this.startText = this.add.text(0, this.startBtnY + startBtnH / 2 - this.p(1.25), 'START', menuTextStyle('onButtonDisabled', this.fs(isMobile ? 20 : 13), bs)).setOrigin(0.5);
     this.startHit = this.add.rectangle(0, this.startBtnY + startBtnH / 2, startBtnW, startBtnH, 0x000000, 0);
     this.startBtnW = startBtnW;
     this.startBtnH = startBtnH;
@@ -798,7 +798,6 @@ export class LevelSelectScene extends Phaser.Scene {
     const isMobile = !!getRegistry(this.game).get('isMobile');
     const show = (state: 'primary' | 'primaryHover' | 'disabled') => {
       plate.setTexture(this.startTexKey(state)).setDisplaySize(bw, bh);
-      text.setX(this.p(menuLabelOffset(state, bw / this.sf)));
     };
 
     if (this.selectedDiff) {
