@@ -50,7 +50,7 @@ export function drawRewardTally(scene: UIScene, s: GameEndState, cx: number, top
   const medal = scene.add.image(left + p(23), top + p(cy),
     menuTexture(scene, 'tally_rank_' + sf, () => drawMenuRankCanvas(22, sf))).setDisplaySize(p(48), p(48));
   items.push(medal);
-  const numeral = text(left + p(23), cy, '', 'title', 22, .5);
+  const numeral = text(medal.x, cy, '', 'title', 22, .5).setLetterSpacing(0);
   const rank = text(left + p(57), cy - 9, '', 'label', 12);
   const xp = text(right, cy - 9, '', 'value', 11, 1);
   const trackWidth = width - p(57);
@@ -95,7 +95,16 @@ export function drawRewardTally(scene: UIScene, s: GameEndState, cx: number, top
     }
     sum.setText('+' + earned + ' XP');
     const { level, current, needed } = rankProgress(startXp + earned);
-    numeral.setText(String(level));
+    if (numeral.text !== String(level)) {
+      numeral.setText(String(level));
+      // Georgia's digits have different ascenders and descenders. Center the
+      // visible glyphs so the rank-up animation also scales around their center.
+      const bounds = numeral.context.measureText(numeral.text);
+      numeral.setDisplayOrigin(
+        (bounds.actualBoundingBoxRight - bounds.actualBoundingBoxLeft) / 2,
+        numeral.getTextMetrics().ascent + (bounds.actualBoundingBoxDescent - bounds.actualBoundingBoxAscent) / 2,
+      );
+    }
     rank.setText('Ranger rank ' + level);
     xp.setText(current + ' / ' + needed + ' XP');
     fill.setCrop(0, 0, fill.width * current / needed, fill.height);

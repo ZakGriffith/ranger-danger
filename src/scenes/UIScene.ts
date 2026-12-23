@@ -1396,12 +1396,11 @@ export class UIScene extends Phaser.Scene {
   }
 
   private resultButtons(cx: number, y: number) {
-    const points = getRegistry(this.game).get('playerProgress').availablePoints;
     return [
-      ...this.menuBtn(cx - this.p(82), y, this.p(150), this.p(36), 'Return to map',
-        () => this.returnToMap(false), { primary: !points }),
-      ...this.menuBtn(cx + this.p(82), y, this.p(150), this.p(36), points ? 'Spend points' : 'Ranger card',
-        () => this.returnToMap(true), { primary: !!points }),
+      ...this.menuBtn(cx - this.p(82), y, this.p(150), this.p(36), 'Buy Upgrades',
+        () => this.returnToMap(true)),
+      ...this.menuBtn(cx + this.p(82), y, this.p(150), this.p(36), 'Continue',
+        () => this.returnToMap(false), { primary: true }),
     ];
   }
 
