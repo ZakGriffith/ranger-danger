@@ -2,10 +2,10 @@ import type { Step, StepContext } from '../Step';
 
 export class GameDoneStep implements Step {
   readonly name = 'game_done' as const;
-  private advanceAt = 0;
+  tipEndsAt = 0;
 
   enter(ctx: StepContext) {
-    this.advanceAt = ctx.scene.time.now + 5000;
+    this.tipEndsAt = ctx.scene.time.now + 5000;
   }
 
   render(ctx: StepContext) {
@@ -16,6 +16,6 @@ export class GameDoneStep implements Step {
   }
 
   update(ctx: StepContext, time: number) {
-    if (time >= this.advanceAt) ctx.advanceTo('complete');
+    if (time >= this.tipEndsAt) ctx.advanceTo('complete');
   }
 }

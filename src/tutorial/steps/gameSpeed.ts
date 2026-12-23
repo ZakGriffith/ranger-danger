@@ -4,11 +4,11 @@ import type { Step, StepContext } from '../Step';
 
 export class GameSpeedStep implements Step {
   readonly name = 'game_speed' as const;
-  private advanceAt = 0;
+  tipEndsAt = 0;
 
   enter(ctx: StepContext) {
     getEvents(ctx.scene.game.events).emit('tutorial-speed-unlocked');
-    this.advanceAt = ctx.scene.time.now + 4000;
+    this.tipEndsAt = ctx.scene.time.now + 4000;
   }
 
   render(ctx: StepContext) {
@@ -17,6 +17,6 @@ export class GameSpeedStep implements Step {
   }
 
   update(ctx: StepContext, time: number) {
-    if (time >= this.advanceAt) ctx.advanceTo('game_level_upgrades');
+    if (time >= this.tipEndsAt) ctx.advanceTo('game_level_upgrades');
   }
 }

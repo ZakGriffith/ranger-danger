@@ -11,11 +11,11 @@ export class GameLootCoinsStep implements Step {
 
   private coinsCollected = 0;
   /** Real-time timestamp at which the step should auto-advance. */
-  private advanceAt = 0;
+  tipEndsAt = 0;
 
   enter(ctx: StepContext) {
     this.coinsCollected = 0;
-    this.advanceAt = ctx.scene.time.now + 6000;
+    this.tipEndsAt = ctx.scene.time.now + 6000;
   }
 
   render(ctx: StepContext) {
@@ -28,10 +28,10 @@ export class GameLootCoinsStep implements Step {
       const tighter = this.coinsCollected >= 1
         ? time + 1200
         : time + 3000;
-      if (this.advanceAt > tighter) this.advanceAt = tighter;
+      if (this.tipEndsAt > tighter) this.tipEndsAt = tighter;
     }
-    if (this.advanceAt > 0 && time >= this.advanceAt) {
-      this.advanceAt = 0;
+    if (this.tipEndsAt > 0 && time >= this.tipEndsAt) {
+      this.tipEndsAt = 0;
       ctx.advanceTo('game_press_1', 500);
     }
   }

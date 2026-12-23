@@ -6,6 +6,7 @@ import { loadMedals, totalMedals } from '../levels';
 import { Enemy } from '../entities/Enemy';
 import type { GameScene } from './GameScene';
 import type { Step, StepContext, TutorialStepName } from '../tutorial/Step';
+import { TipCountdown } from '../tutorial/TipCountdown';
 import { buildStepRegistry } from '../tutorial/registry';
 import { addTutorialArrow } from '../tutorial/arrow';
 import { menuTextStyle, journalCard } from '../assets/art/menuChrome';
@@ -35,6 +36,7 @@ export class TutorialScene extends Phaser.Scene {
 
   textBg!: Phaser.GameObjects.Graphics;
   promptCard?: Phaser.GameObjects.Image;
+  private tipCountdown!: TipCountdown;
   promptText!: Phaser.GameObjects.Text;
   skipBtn!: Phaser.GameObjects.Text;
 
@@ -131,6 +133,7 @@ export class TutorialScene extends Phaser.Scene {
     // Build a fresh registry every create() so step-local counters start
     // clean on tutorial restart.
     this.steps = buildStepRegistry();
+    this.tipCountdown = new TipCountdown(this);
 
     this.step = 'ls_click_meadow';
     this.pendingStep = null;
@@ -257,6 +260,7 @@ export class TutorialScene extends Phaser.Scene {
       return;
     }
 
+    this.tipCountdown.start(this.time.now);
     const next = this.steps.get(step);
     next?.enter?.(this.buildCtx());
     this.showStep();
@@ -287,6 +291,7 @@ export class TutorialScene extends Phaser.Scene {
     // Step-specific update logic
     const active = this.steps.get(this.step);
     active?.update?.(this.buildCtx(), this.time.now, this.game.loop.delta);
+    this.tipCountdown.update(this.time.now);
   }
 
   // ---------- Helpers exposed via StepContext ----------
@@ -305,6 +310,7 @@ export class TutorialScene extends Phaser.Scene {
     this.promptText.setText('');
     this.textBg.clear();
     this.promptCard?.setVisible(false);
+    this.tipCountdown.hide();
     for (const obj of this.stepObjects) obj.destroy();
     this.stepObjects = [];
   }
@@ -365,6 +371,8 @@ export class TutorialScene extends Phaser.Scene {
     const key = journalCard(this, bw, bh, this.sf);
     if (!this.promptCard) this.promptCard = this.add.image(0, 0, key).setDepth(101);
     this.promptCard.setTexture(key).setDisplaySize(cw, ch).setPosition(bounds.x - pad + cw / 2, bounds.y - pad + ch / 2).setVisible(true);
+    const step = this.steps.get(this.step);
+    if (step?.tipEndsAt !== undefined) this.tipCountdown.show(step, this.promptCard, this.sf);
   }
 
   spawnTutorialEnemies(gameScene: GameScene, count: number) {

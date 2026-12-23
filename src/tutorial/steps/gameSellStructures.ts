@@ -3,10 +3,10 @@ import type { Step, StepContext } from '../Step';
 
 export class GameSellStructuresStep implements Step {
   readonly name = 'game_sell_structures' as const;
-  private advanceAt = 0;
+  tipEndsAt = 0;
 
   enter(ctx: StepContext) {
-    this.advanceAt = ctx.scene.time.now + 5000;
+    this.tipEndsAt = ctx.scene.time.now + 5000;
   }
 
   render(ctx: StepContext) {
@@ -18,7 +18,7 @@ export class GameSellStructuresStep implements Step {
   }
 
   update(ctx: StepContext, time: number) {
-    if (time < this.advanceAt) return;
+    if (time < this.tipEndsAt) return;
     const cost = CFG.tower.kinds.arrow.levels[0].upgradeCost;
     ctx.advanceTo(ctx.gameScene.player.money >= cost ? 'game_click_tower' : 'game_collect_60');
   }

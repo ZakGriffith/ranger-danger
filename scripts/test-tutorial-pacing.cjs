@@ -10,6 +10,11 @@ require.extensions['.ts'] = (module, filename) => {
   module._compile(outputText, filename);
 };
 
+const { TipCountdown } = require('../src/tutorial/TipCountdown.ts');
+const { GameLootCoinsStep } = require('../src/tutorial/steps/gameLootCoins.ts');
+const { GameSellStructuresStep } = require('../src/tutorial/steps/gameSellStructures.ts');
+const { GameSpeedStep } = require('../src/tutorial/steps/gameSpeed.ts');
+const { GameDoneStep } = require('../src/tutorial/steps/gameDone.ts');
 const { GameStandStillStep } = require('../src/tutorial/steps/gameStandStill.ts');
 const { GameKillStep } = require('../src/tutorial/steps/gameKill.ts');
 const { GameWatchTowerStep } = require('../src/tutorial/steps/gameWatchTower.ts');
@@ -34,6 +39,51 @@ function lesson(step) {
   step.enter?.(ctx);
   return ctx;
 }
+
+test('only auto-dismiss tips expose countdown deadlines', () => {
+  for (const [step, duration] of [
+    [new GameStandStillStep(), 6000], [new GameLootCoinsStep(), 6000],
+    [new GameSpeedStep(), 4000], [new GameSellStructuresStep(), 5000], [new GameDoneStep(), 5000],
+  ]) {
+    const ctx = lesson(step);
+    assert.equal(step.tipEndsAt, ctx.scene.time.now + duration);
+  }
+  assert.equal(new GameKillStep().tipEndsAt, undefined);
+  assert.equal(new GameLevelUpgradesStep().tipEndsAt, undefined);
+});
+
+test('the countdown survives a redraw and follows the shortened coin deadline', () => {
+  const tip = new GameLootCoinsStep();
+  const ctx = lesson(tip);
+  const bars = [];
+  ctx.scene.add = { rectangle() {
+    const bar = {
+      setOrigin() { return this; }, setDepth() { return this; }, setPosition() { return this; },
+      setVisible(v) { this.visible = v; return this; },
+      setDisplaySize(w) { this.displayWidth = w; return this; },
+    };
+    bars.push(bar);
+    return bar;
+  } };
+  const timer = new TipCountdown(ctx.scene);
+  const [track, fill] = bars;
+  const card = { x: 300, y: 100, displayWidth: 224, displayHeight: 60 };
+  timer.start(ctx.scene.time.now);
+  timer.show(tip, card, 1);
+  assert.equal(fill.displayWidth, 200);
+  ctx.scene.time.now += 3000;
+  timer.show(tip, card, 1);
+  assert.equal(fill.displayWidth, 100);
+  tip.onCoinCollected();
+  tip.update(ctx, ctx.scene.time.now);
+  assert.equal(tip.tipEndsAt, ctx.scene.time.now + 1200);
+  timer.update(tip.tipEndsAt - 420);
+  assert.equal(fill.displayWidth, 20);
+  timer.update(tip.tipEndsAt);
+  assert.equal(fill.displayWidth, 0);
+  timer.hide();
+  assert.ok(!track.visible && !fill.visible);
+});
 
 test('the firing tip goes straight into a counted encounter, including rapid kills', () => {
   const tip = new GameStandStillStep();

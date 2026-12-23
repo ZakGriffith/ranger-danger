@@ -91,6 +91,8 @@ export interface StepContext {
  */
 export interface Step {
   readonly name: TutorialStepName;
+  /** Live auto-dismiss deadline on the tutorial scene clock. */
+  readonly tipEndsAt?: number;
 
   /** One-shot setup when the step becomes active. Reset counters here. */
   enter?(ctx: StepContext): void;
