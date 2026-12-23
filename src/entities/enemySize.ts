@@ -1,6 +1,6 @@
 import type Phaser from 'phaser';
 
-const SIZE_VARIATION = 0.08;
+const SIZE_VARIATION = 0.15;
 
 export function randomEnemySize(): number {
   return 1 + (Math.random() * 2 - 1) * SIZE_VARIATION;

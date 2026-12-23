@@ -6,7 +6,6 @@ import { MEADOW_RAM_ART } from '../assets/art/meadowRam';
 import { FOREST_WENDIGO_ART } from '../assets/art/forestEnemies/wendigo';
 import { GALECLAW_CANVAS_SIZE } from '../assets/art/riverEnemies/griffin';
 import { Shadow } from './Shadow';
-import { applyEnemySize, randomEnemySize } from './enemySize';
 import { measureOpaqueBounds } from './spriteBounds';
 import { SFX } from '../audio/sfx';
 import { DEBUG } from '../debug.config';
@@ -57,7 +56,7 @@ export class Boss extends Phaser.Physics.Arcade.Sprite {
 
   bossKind: BossKind = '';
 
-  constructor(scene: Phaser.Scene, x: number, y: number, biome: Biome = 'grasslands', bossKind: BossKind = '', readonly sizeFactor = randomEnemySize()) {
+  constructor(scene: Phaser.Scene, x: number, y: number, biome: Biome = 'grasslands', bossKind: BossKind = '') {
     const prefix = bossKind === 'queen' ? 'cqboss'
                  : bossKind === 'dragon' ? 'cdboss'
                  : bossKind === 'fissure_burrower' ? 'dfboss'
@@ -103,7 +102,6 @@ export class Boss extends Phaser.Physics.Arcade.Sprite {
       griffin ? bodyCenterOffset : Math.round(96 - bw),
       prefix === 'ram' ? MEADOW_RAM_ART : prefix === 'fboss' ? FOREST_WENDIGO_ART : undefined,
     );
-    applyEnemySize(this, sizeFactor);
     if ((scene as GameScene).biome === 'castle' && !this.flying) (scene as GameScene).castleNavigation.alignSpawn(this);
     this.play(`${prefix}-idle`);
 

@@ -1,5 +1,4 @@
 import { Enemy, type EnemyKind } from '../entities/Enemy';
-import { applyEnemySize, randomEnemySize } from '../entities/enemySize';
 import { Coin } from '../entities/Coin';
 import { Shadow } from '../entities/Shadow';
 import { DesertFinaleState } from '../state/DesertFinaleState';
@@ -57,7 +56,6 @@ export class DesertEncounterSystem {
       const body = enemy.body as Phaser.Physics.Arcade.Body;
       const bodyCenterY = champion.kind === 'scarab' ? 48 : 60;
       body.setSize(28 / enemy.scaleX, 24 / enemy.scaleY).setOffset(48 - 14 / enemy.scaleX, bodyCenterY - 12 / enemy.scaleY);
-      applyEnemySize(enemy, randomEnemySize());
       if (!this.repositionGuardian(enemy, scene.vTime)) {
         enemy.destroy();
         this.nextSpawnAttemptAt = scene.vTime + 750;
