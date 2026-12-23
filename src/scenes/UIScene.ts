@@ -1396,12 +1396,14 @@ export class UIScene extends Phaser.Scene {
   }
 
   private resultButtons(cx: number, y: number) {
-    return [
-      ...this.menuBtn(cx - this.p(82), y, this.p(150), this.p(36), 'Buy Upgrades',
-        () => this.returnToMap(true)),
-      ...this.menuBtn(cx + this.p(82), y, this.p(150), this.p(36), 'Continue',
-        () => this.returnToMap(false), { primary: true }),
-    ];
+    const canUpgrade = getRegistry(this.game).get('playerProgress').availablePoints > 0;
+    const w = this.p(150), h = this.p(36);
+    const offset = canUpgrade ? this.p(82) : 0;
+    const buttons = canUpgrade
+      ? this.menuBtn(cx - offset, y, w, h, 'Buy Upgrades', () => this.returnToMap(true))
+      : [];
+    buttons.push(...this.menuBtn(cx + offset, y, w, h, 'Continue', () => this.returnToMap(false), { primary: true }));
+    return buttons;
   }
 
   private placeResults(items: Phaser.GameObjects.GameObject[], bg: Phaser.GameObjects.Rectangle, w: number, h: number) {
