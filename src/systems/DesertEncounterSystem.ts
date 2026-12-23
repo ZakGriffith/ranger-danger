@@ -1,4 +1,5 @@
 import { Enemy, type EnemyKind } from '../entities/Enemy';
+import { applyEnemySize, randomEnemySize } from '../entities/enemySize';
 import { Coin } from '../entities/Coin';
 import { Shadow } from '../entities/Shadow';
 import { DesertFinaleState } from '../state/DesertFinaleState';
@@ -42,7 +43,7 @@ export class DesertEncounterSystem {
       if (live || scene.vTime < this.nextSpawnAttemptAt) return true;
       const ordinaryWave = scene.waveState.wave - Math.floor((scene.waveState.wave + 1) / 3);
       const champion = CHAMPIONS[(ordinaryWave + scene.levelId - 6) % CHAMPIONS.length];
-      const enemy = new Enemy(scene, scene.player.x, scene.player.y, champion.kind);
+      const enemy = new Enemy(scene, scene.player.x, scene.player.y, champion.kind, 1);
       scene.spawn.applyEnemyDifficulty(enemy);
       const growth = 1 + scene.waveState.wave * .13 + Math.max(0, scene.levelId - 6) * .2;
       enemy.hp = enemy.maxHp = Math.round(champion.hp * growth * scene.enemyHpMult);
@@ -56,6 +57,7 @@ export class DesertEncounterSystem {
       const body = enemy.body as Phaser.Physics.Arcade.Body;
       const bodyCenterY = champion.kind === 'scarab' ? 48 : 60;
       body.setSize(28 / enemy.scaleX, 24 / enemy.scaleY).setOffset(48 - 14 / enemy.scaleX, bodyCenterY - 12 / enemy.scaleY);
+      applyEnemySize(enemy, randomEnemySize());
       if (!this.repositionGuardian(enemy, scene.vTime)) {
         enemy.destroy();
         this.nextSpawnAttemptAt = scene.vTime + 750;

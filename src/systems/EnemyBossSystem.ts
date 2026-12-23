@@ -1007,7 +1007,7 @@ export class EnemyBossSystem {
     for (let i = -1; i <= 1; i += 2) {
       const x = real.x + Math.cos(baseAngle + i * 0.7) * radius;
       const y = real.y + Math.sin(baseAngle + i * 0.7) * radius;
-      const clone = new Boss(scene, x, y, 'desert', 'sun_priest');
+      const clone = new Boss(scene, x, y, 'desert', 'sun_priest', real.sizeFactor);
       clone.hp = real.hp;
       clone.maxHp = real.maxHp;
       clone.dmg = real.dmg;

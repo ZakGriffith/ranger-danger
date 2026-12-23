@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { CFG } from '../config';
 import { applyEntityVisual } from '../assets/spriteOverrides';
 import { Shadow } from './Shadow';
+import { applyEnemySize, randomEnemySize } from './enemySize';
 import { DEBUG } from '../debug.config';
 import { CASTLE_RAT_COUNT } from '../assets/art/castleEnemies/textures';
 import { BLOB_FOOT_Y, BLOB_ORIGIN_Y, BLOB_SPRITE_SCALE, BLOB_VARIANTS } from '../assets/art/infectedBlob';
@@ -67,7 +68,7 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
   windowStartY = 0;
   windowStartedAt = 0;
 
-  constructor(scene: Phaser.Scene, x: number, y: number, kind: EnemyKind) {
+  constructor(scene: Phaser.Scene, x: number, y: number, kind: EnemyKind, sizeFactor = randomEnemySize()) {
     const dataMap: Record<EnemyKind, typeof CFG.enemy.basic> = {
       basic: CFG.enemy.basic, heavy: CFG.enemy.heavy, runner: CFG.enemy.runner,
       snake: CFG.enemy.snake, rat: CFG.enemy.rat, badger: CFG.enemy.badger,
@@ -127,8 +128,6 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
         this.play(`${texPrefix}-move`);
         break;
       case 'wolf':
-        // 0.45 → 0.54: wolves render 20% larger (hitbox scales with it,
-        // same as every other enemy — still well under a tile).
         applyEntityVisual(this, 'wolf', 'move', FOREST_WOLF_ART.spriteScale, 22, 18, 21, 26);
         this.play('ew-move');
         break;
@@ -222,6 +221,7 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
         break;
       }
     }
+    applyEnemySize(this, sizeFactor);
     if ((scene as GameScene).biome === 'castle' && !this.flying) (scene as GameScene).castleNavigation.alignSpawn(this);
     if ((scene as GameScene).biome === 'desert' && !this.flying) (scene as GameScene).desertTerrain.alignSpawn(this);
     this.randomizeCurrentAnimationProgress();
@@ -229,9 +229,9 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     // Snakes slither directly on the ground, without a separate cast shadow.
     if (kind !== 'snake') {
       this.shadow = kind === 'infected_basic'
-        ? new Shadow(scene, 54 * BLOB_SPRITE_SCALE, (BLOB_FOOT_Y - this.displayOriginY) * BLOB_SPRITE_SCALE)
+        ? new Shadow(scene, 54 * this.scaleX, (BLOB_FOOT_Y - this.displayOriginY) * this.scaleY)
         : kind === 'infected_heavy'
-          ? new Shadow(scene, 27, 9.6)
+          ? new Shadow(scene, 27 * sizeFactor, 9.6 * sizeFactor)
           : Shadow.fromSprite(scene, this, this.texture.key, { flying: this.flying, contact: this.usesContactShadow });
       this.shadow.update(this);
     }

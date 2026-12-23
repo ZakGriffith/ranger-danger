@@ -1,6 +1,6 @@
 import type Phaser from 'phaser';
 import {
-  BLOB_MOVE_FRAMES, BLOB_ATTACK_FRAMES, BLOB_ATTACK_FRAME_MS, BLOB_SPRITE_SCALE,
+  BLOB_MOVE_FRAMES, BLOB_ATTACK_FRAMES, BLOB_ATTACK_FRAME_MS,
   BLOB_ATTACK_DURATION_MS, BLOB_WINDUP_MS, BLOB_FLIGHT_MS, BLOB_IMPACT_MS,
 } from '../assets/art/infectedBlob';
 import type { Enemy } from '../entities/Enemy';
@@ -11,7 +11,7 @@ import { InfectedBlobState } from '../state/InfectedBlobState';
 const ATTACK_RANGE = 30;
 const IMPACT_RANGE = 22;
 const MAX_LUNGE = 32;
-const ROLL_RADIUS = 24 * BLOB_SPRITE_SCALE;
+const ROLL_RADIUS = 24;
 
 export class InfectedBlobSystem {
   private states = new Map<Enemy, InfectedBlobState>();
@@ -61,7 +61,7 @@ export class InfectedBlobSystem {
       state.previousX = enemy.x;
       state.previousY = enemy.y;
       if (!state.attacking) {
-        state.rollFrame = (state.rollFrame + distance / (Math.PI * 2 * ROLL_RADIUS) * BLOB_MOVE_FRAMES.length) % BLOB_MOVE_FRAMES.length;
+        state.rollFrame = (state.rollFrame + distance / (Math.PI * 2 * ROLL_RADIUS * enemy.scaleX) * BLOB_MOVE_FRAMES.length) % BLOB_MOVE_FRAMES.length;
         this.drawRolling(enemy, state);
         continue;
       }
