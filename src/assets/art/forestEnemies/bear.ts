@@ -1,3 +1,4 @@
+import { CFG } from '../../../config';
 import { BEAR_ATK_FRAMES, BEAR_BITE_FRAMES, BEAR_MOVE_FRAMES, type BearBiteFrame, type BearFrame } from '../bear';
 import { line as mark, oval, wash } from './paint';
 
@@ -5,7 +6,7 @@ type BearMode = 'move' | 'attack' | 'bite';
 type Point = readonly [number, number];
 type Paint = (path: CanvasRenderingContext2D) => void;
 
-export const FOREST_BEAR_ART = { frameScale: .59, spriteScale: .60, scale: 1, feetY: 54, bodyOffsetX: 16 } as const;
+export const FOREST_BEAR_ART = { frameScale: .59, spriteScale: .60, scale: 1, feetY: 54, bodyOffsetX: 16, stridesPerSecond: 1.5 } as const;
 
 const ink = '#2b2029';
 const deep = '#482b31';
@@ -376,12 +377,62 @@ function drawHead(ctx: CanvasRenderingContext2D, x: number, y: number, tilt: num
   ctx.restore();
 }
 
-function step(phase: number, offset: number, amplitude: number): Point {
-  const position = (phase + offset) % 1;
-  const stance = 0.61;
-  if (position <= stance) return [amplitude * (1 - 2 * position / stance), 0];
-  const swing = (position - stance) / (1 - stance);
-  return [amplitude * (-1 + 2 * swing), Math.sin(Math.PI * swing) * 4.4];
+// In drawing units, a planted paw must travel back as far as the bear moves forward.
+const strideLength = CFG.enemy.bear.speed /
+  (FOREST_BEAR_ART.frameScale * FOREST_BEAR_ART.spriteScale * FOREST_BEAR_ART.scale * FOREST_BEAR_ART.stridesPerSecond);
+
+function walkingPaw(phase: number, front: boolean, near: boolean) {
+  const contact = (front ? .19 : 0) + (near ? 0 : .5);
+  const t = (phase + 1 - contact) % 1;
+  const stance = .56;
+  const swing = Math.PI * Math.max(0, (t - stance) / (1 - stance));
+  const air = Math.sin(swing);
+  const half = strideLength * stance / 2;
+  const step = t < stance ? half - strideLength * t : -half * Math.cos(swing) - 4 * Math.sin(2 * swing);
+  const height = air * (front ? 8 : 7) * (1 + .24 * Math.cos(swing));
+  const angle = air * (.115 + .32 * Math.cos(swing)) - .065;
+  return { step, air, height, angle };
+}
+
+function drawRollingWalk(ctx: CanvasRenderingContext2D, phase: number) {
+  const wave = (t: number) => Math.cos(2 * Math.PI * t);
+  const roll = wave(phase - .29);
+  const bodyY = -.45 + 2.15 * wave(phase * 2 - .46);
+  const pitch = .06 * wave(phase * 2 - .53) + .021 * roll;
+  const surge = .9 * wave(phase * 2 - .15);
+  const sway = 2.2 * roll;
+
+  function hindLeg(near: boolean) {
+    const { step, height, air } = walkingPaw(phase, false, near);
+    const hipX = (near ? -30 : -23) + .36 * step + surge;
+    const hipY = bodyY - 26 * pitch + (near ? -sway : sway) * .7 - 1.55 * air;
+    const footX = (near ? -28 : -22) + step - hipX;
+    drawHind(ctx, hipX, hipY + (near ? 0 : 1), footX, (near ? -1 : -7) - height, near);
+  }
+
+  function foreleg(near: boolean) {
+    const { step, air, height, angle } = walkingPaw(phase, true, near);
+    const x = (near ? 12 : 21) + .32 * step + surge;
+    const y = (near ? -29 : -31) + bodyY + pitch * x + (near ? sway : -sway) - 1.45 * air;
+    const wristX = (near ? 17 : 25) + step;
+    const wristY = (near ? -2 : -8) - height;
+    const elbowX = x + .41 * (wristX - x) - 3.5 - 5.4 * air;
+    const elbowY = y + .54 * (wristY - y) - 1.6 * air;
+    drawForeleg(ctx, [x, y], [elbowX, elbowY], [wristX, wristY], near, angle, 1);
+  }
+
+  hindLeg(false);
+  foreleg(false);
+  ctx.save();
+  ctx.translate(surge, bodyY);
+  ctx.transform(1, pitch, 0, 1, 0, 0);
+  drawTorso(ctx, 0, 0);
+  ctx.restore();
+  hindLeg(true);
+  foreleg(true);
+  const headY = -32 + 2.25 * wave(phase * 2 - .68) + .95 * roll;
+  const tilt = .08 + .054 * wave(phase * 2 - .78) + .023 * roll;
+  drawHead(ctx, 21 + surge + .8 * roll, headY, tilt, .04 + .035 * wave(phase - .2), 0);
 }
 
 function ease(from: number, to: number, phase: number): number {
@@ -397,12 +448,9 @@ export function forestBearPose(mode: BearMode, frame: number) {
   const move = mode === 'move';
   const frameSpan = move ? BEAR_MOVE_FRAMES.length : (mode === 'bite' ? BEAR_BITE_FRAMES.length : BEAR_ATK_FRAMES.length) - 1;
   const phase = frame / frameSpan;
-  const stride = move ? Math.sin(2 * Math.PI * phase) : 0;
   return {
     mode,
     phase,
-    stride,
-    lift: stride ** 2,
     anticipation: move ? 0 : envelope(phase, 0, .36, .36, .52),
     lunge: move ? 0 : envelope(phase, .36, .53, .61, .91),
     swipe: move ? 0 : envelope(phase, .42, .56, .60, .78),
@@ -414,39 +462,40 @@ export function forestBearOffset({ lunge, anticipation }: ReturnType<typeof fore
   return Math.round(10 * lunge - 3 * anticipation);
 }
 
-export function drawForestBear(ctx: CanvasRenderingContext2D, pose: ReturnType<typeof forestBearPose>) {
-  const { phase, stride, lift, anticipation, lunge, swipe, recovery } = pose;
-  const moving = pose.mode === 'move';
+function drawBearAttack(ctx: CanvasRenderingContext2D, pose: ReturnType<typeof forestBearPose>) {
+  const { phase, anticipation, lunge, swipe, recovery } = pose;
   const biting = pose.mode === 'bite';
   const reach = biting ? 0 : swipe;
-  const farHind = moving ? step(phase, 0.53, 6.7) : [3 * lunge, 0];
-  const farFore = moving ? step(phase, 0.74, 7.8) : [1 - 3 * anticipation + 6 * lunge, 0];
-  const nearHind = moving ? step(phase, 0.03, 7.2) : [-2 * anticipation + 3 * lunge, 0];
-  const nearFore = moving ? step(phase, 0.24, 9) : [0, 0];
-  const bodyY = -1.35 * lift - 4.5 * anticipation + 1.4 * lunge + 2.8 * recovery;
-  const lean = 0.024 * stride - 0.12 * anticipation + 0.08 * lunge + 0.065 * recovery;
+  const farForeX = 1 - 3 * anticipation + 6 * lunge;
+  const bodyY = -4.5 * anticipation + 1.4 * lunge + 2.8 * recovery;
+  const lean = -0.12 * anticipation + 0.08 * lunge + 0.065 * recovery;
   const foreShoulder: Point = [13 + 2.5 * lunge - 2 * anticipation, -29 + bodyY + lean * 14];
   const foreElbow: Point = [
-    15 + nearFore[0] * 0.42 - 8 * anticipation + 22 * reach + 2.5 * recovery,
-    -14 + bodyY * 0.5 - nearFore[1] * 0.65 - 4 * anticipation + 7 * reach + 0.8 * recovery,
+    15 - 8 * anticipation + 22 * reach + 2.5 * recovery,
+    -14 + bodyY * 0.5 - 4 * anticipation + 7 * reach + 0.8 * recovery,
   ];
   const foreWrist: Point = [
-    17 + nearFore[0] - 9 * anticipation + 34 * reach + 4 * recovery + (biting ? 5 * lunge : 0),
-    -2 - nearFore[1] - (biting ? 0 : 11 * anticipation) - 4 * reach,
+    17 - 9 * anticipation + 34 * reach + 4 * recovery + (biting ? 5 * lunge : 0),
+    -2 - (biting ? 0 : 11 * anticipation) - 4 * reach,
   ];
   const gape = biting ? envelope(phase, .04, .34, .41, .6) * 1.8 : Math.max(anticipation * 0.76, swipe * 0.8, lunge * 0.4);
   const headReach = biting ? 12 : 4;
   const nod = biting ? -.13 * anticipation + .22 * lunge : 0;
 
+  drawHind(ctx, -23, bodyY + 2, 3 * lunge, -7, false);
+  drawForeleg(ctx, [23, -30 + bodyY], [23 + farForeX * 0.5, -18], [27 + farForeX, -8], false, 0, 1);
+  drawTorso(ctx, bodyY, lean);
+  drawHind(ctx, -30, bodyY, -2 * anticipation + 3 * lunge, -1, true);
+  drawForeleg(ctx, foreShoulder, foreElbow, foreWrist, true, -0.08 - (biting ? 0 : 0.39 * anticipation) + 0.34 * reach, 1 + 0.65 * Math.max(anticipation, reach));
+  drawHead(ctx, 20 + headReach * lunge - 4 * anticipation, -33 + bodyY + lean * 17, 0.09 + lean * 1.6 + nod, gape, Math.max(anticipation, swipe));
+}
+
+export function drawForestBear(ctx: CanvasRenderingContext2D, pose: ReturnType<typeof forestBearPose>) {
   ctx.save();
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
-  drawHind(ctx, -23, bodyY + 2, farHind[0], -7 - farHind[1], false);
-  drawForeleg(ctx, [23, -30 + bodyY], [23 + farFore[0] * 0.5, -18 - farFore[1]], [27 + farFore[0], -8 - farFore[1]], false, 0, 1);
-  drawTorso(ctx, bodyY, lean);
-  drawHind(ctx, -30, bodyY, nearHind[0], -1 - nearHind[1], true);
-  drawForeleg(ctx, foreShoulder, foreElbow, foreWrist, true, -0.08 + 0.1 * stride - (biting ? 0 : 0.39 * anticipation) + 0.34 * reach, 1 + 0.65 * Math.max(anticipation, reach));
-  drawHead(ctx, 20 + headReach * lunge - 4 * anticipation, -33 + bodyY + lean * 17 - 0.45 * stride, 0.09 + lean * 1.6 + nod, gape, Math.max(anticipation, swipe));
+  if (pose.mode === 'move') drawRollingWalk(ctx, pose.phase);
+  else drawBearAttack(ctx, pose);
   ctx.restore();
 }
 

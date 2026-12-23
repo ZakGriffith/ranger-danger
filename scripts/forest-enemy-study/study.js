@@ -8,7 +8,7 @@ import { drawForestWendigo } from '../../src/assets/art/forestEnemies/wendigo';
 export const DURATION = { move: 1, attack: 1.28, charge: 1.48 };
 
 export const ENEMIES = [
-  { name: 'Bear', actions: 'Heavy walk · Claw swipe', draw: drawForestBear, close: [152, 94], gameScale: FOREST_BEAR_ART.frameScale * FOREST_BEAR_ART.spriteScale, shadow: 38, bear: true },
+  { name: 'Bear', actions: 'Rolling walk · Claw swipe', draw: drawForestBear, close: [152, 94], gameScale: FOREST_BEAR_ART.frameScale * FOREST_BEAR_ART.spriteScale, shadow: 38, bear: true },
   { name: 'Wolf', actions: 'Long lope · Lunging bite', draw: drawForestWolf, close: [165, 88], gameScale: FOREST_WOLF_ART.frameScale * FOREST_WOLF_ART.spriteScale, shadow: 36 },
   { name: 'Spider', actions: 'Scuttle · Fang strike', draw: drawForestSpider, close: [148, 83], gameScale: .25, shadow: 30 },
   { name: 'Wendigo', actions: 'Glide · Claw slam · Charge', draw: drawForestWendigo, close: [169, 148], gameScale: .77, shadow: 33, charge: true },

@@ -1,10 +1,10 @@
 import type Phaser from 'phaser';
-import { BEAR_FRAMES, BEAR_MOVE_FRAMES, BEAR_ATK_FRAMES, BEAR_BITE_FRAMES, BEAR_MOVE_FPS, BEAR_ATK_FPS } from '../bear';
+import { BEAR_FRAMES, BEAR_MOVE_FRAMES, BEAR_ATK_FRAMES, BEAR_BITE_FRAMES, BEAR_ATK_FPS } from '../bear';
 import { add } from '../canvas';
 import { meadowEnemyPose, type MeadowEnemyPose } from '../meadowEnemies/pose';
 import { SPIDER_ATK_FRAMES, SPIDER_MOVE_FRAMES } from '../spider';
 import { WOLF_ATK_FRAMES, WOLF_MOVE_FRAMES, WOLF_ATK_FPS } from '../wolf';
-import { createForestBearFrame } from './bear';
+import { createForestBearFrame, FOREST_BEAR_ART } from './bear';
 import { drawForestSpider, FOREST_SPIDER_PALETTES } from './spider';
 import { drawForestWolf, FOREST_WOLF_ART } from './wolf';
 import { forestWendigoClips } from './wendigo';
@@ -108,8 +108,9 @@ export function registerForestAnimations(scene: Phaser.Scene): void {
   for (const { prefix } of FOREST_SPIDER_PALETTES) {
     registerEnemy(prefix, SPIDER_MOVE_FRAMES, SPIDER_ATK_FRAMES, 18, 16, -1, 10);
   }
+  const bearFps = BEAR_MOVE_FRAMES.length * FOREST_BEAR_ART.stridesPerSecond;
   for (const prefix of ['ear', 'eal']) {
-    registerEnemy(prefix, BEAR_MOVE_FRAMES, BEAR_ATK_FRAMES, BEAR_MOVE_FPS, BEAR_ATK_FPS, 0, 8);
+    registerEnemy(prefix, BEAR_MOVE_FRAMES, BEAR_ATK_FRAMES, bearFps, BEAR_ATK_FPS, 0, 8);
     register(`${prefix}-bite`, BEAR_BITE_FRAMES.map(frame => `${prefix}_${frame}`), BEAR_ATK_FPS, 0);
   }
   for (const clip of forestWendigoClips) register(clip.key, clip.animationFrames, clip.fps, clip.repeat);
