@@ -271,11 +271,16 @@
       .journal-status { margin:30px 0 10px; font-size:12px; font-weight:700; letter-spacing:0.1em; text-transform:uppercase; color:#435c3c; }
       .journal-progress { position:relative; height:8px; border-radius:4px; background:#dbd4be; overflow:hidden; }
       .journal-progress:after {
-        content:""; position:absolute; top:0; bottom:0; width:38%; border-radius:4px;
+        content:""; position:absolute; inset:0 auto 0 0; width:calc(100% / 3); border-radius:4px;
         background:linear-gradient(#738453, #4a633e);
-        animation:sweep 1.4s ease-in-out infinite;
+        /* Keep the sweep on the compositor while world generation occupies the main thread. */
+        will-change:transform;
+        animation:sweep 1.2s linear -0.25s infinite;
       }
-      @keyframes sweep { from { left:-38%; } to { left:100%; } }
+      @keyframes sweep {
+        from { transform:translateX(-100%); }
+        to { transform:translateX(300%); }
+      }
       .journal-folio { margin-top:auto; padding-top:26px; display:flex; justify-content:space-between; gap:12px; font:italic 12px Georgia, serif; color:#9c8f75; }
       .journal-folio .journal-sans { font-style:normal; font-size:10px; letter-spacing:0.12em; }
       @media (max-width: 480px) {
