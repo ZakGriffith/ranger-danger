@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { CFG } from '../config';
 import { applyEntityVisual } from '../assets/spriteOverrides';
 import { Shadow } from './Shadow';
+import { measureOpaqueBounds } from './spriteBounds';
 import { applyEnemySize, randomEnemySize } from './enemySize';
 import { DEBUG } from '../debug.config';
 import { CASTLE_RAT_COUNT } from '../assets/art/castleEnemies/textures';
@@ -27,6 +28,7 @@ export type EnemyKind = RiverWalkerKind | 'basic' | 'heavy' | 'runner' | 'snake'
 export class Enemy extends Phaser.Physics.Arcade.Sprite {
   kind: EnemyKind;
   readonly variant: number;
+  private readonly spriteBottom: number;
   hp: number;
   maxHp: number;
   speed: number;
@@ -222,6 +224,8 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
       }
     }
     applyEnemySize(this, sizeFactor);
+    const bounds = measureOpaqueBounds(scene, this.texture.key);
+    this.spriteBottom = ((bounds?.bottom ?? this.height) - this.displayOriginY) * this.scaleY;
     if ((scene as GameScene).biome === 'castle' && !this.flying) (scene as GameScene).castleNavigation.alignSpawn(this);
     if ((scene as GameScene).biome === 'desert' && !this.flying) (scene as GameScene).desertTerrain.alignSpawn(this);
     this.randomizeCurrentAnimationProgress();
@@ -306,6 +310,12 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
       return true;
     }
     return false;
+  }
+
+  get healthBarOffsetY(): number {
+    if (!this.rotates) return this.spriteBottom + 4;
+    // Project the long axis of a turning snake or beetle onto the screen's vertical axis.
+    return 4 + Math.hypot(this.displayWidth / 2 * Math.sin(this.rotation), this.spriteBottom * Math.cos(this.rotation));
   }
 
   get targetable(): boolean {

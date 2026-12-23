@@ -63,7 +63,7 @@ export const CFG = {
     badger: { hp: 40, speed: 40,  dmg: 12, coin: 2, color: 0x8a6a48 },
     // Forest enemies
     wolf:   { hp: 14, speed: 120, dmg: 6,  coin: 1, color: 0x8a8a8a },
-    bear:   { hp: 50, speed: 32,  dmg: 14, coin: 3, color: 0x5a3a1a },
+    bear:   { hp: 50, speed: 36,  dmg: 14, coin: 3, color: 0x5a3a1a },
     spider: { hp: 18, speed: 55,  dmg: 7,  coin: 1, color: 0x2a2a2a },
     // River flying enemies
     crow:      { hp: 18, speed: 58,  dmg: 7,  coin: 1, color: 0x232330 },

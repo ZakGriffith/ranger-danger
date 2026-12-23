@@ -1,3 +1,4 @@
+import Phaser from 'phaser';
 import { Projectile } from '../entities/Projectile';
 import type { Enemy } from '../entities/Enemy';
 import { Tower } from '../entities/Tower';
@@ -22,7 +23,11 @@ export class DepthSortSystem {
    */
   private static readonly FLYING_LIFT = 1000;
 
-  constructor(private scene: GameScene) {}
+  private readonly healthBars: Phaser.GameObjects.Graphics;
+
+  constructor(private scene: GameScene) {
+    this.healthBars = scene.add.graphics().setDepth(1999);
+  }
 
   applyTowerDepth(t: Tower) {
     const d = DepthSortSystem.yDepth(t.y);
@@ -44,11 +49,19 @@ export class DepthSortSystem {
 
     scene.player.setDepth(yD(scene.player.y));
 
-    // Enemies move every frame — keep sorting them.
+    const bars = this.healthBars.clear();
     const enemies = scene.enemies.getChildren() as Enemy[];
     for (let i = 0; i < enemies.length; i++) {
       const e = enemies[i];
-      if (e.active) e.setDepth(yD(e.y) + (e.flying ? DepthSortSystem.FLYING_LIFT : 0));
+      if (!e.active) continue;
+      e.setDepth(yD(e.y) + (e.flying ? DepthSortSystem.FLYING_LIFT : 0));
+      if (!e.targetable || e.alpha === 0 || e.desertChampion || e.hp <= 0 || e.hp >= e.maxHp) continue;
+
+      const x = Math.round(e.x) - 8;
+      const y = Math.round(e.y + e.healthBarOffsetY);
+      const width = Phaser.Math.Clamp(Math.round(16 * e.hp / e.maxHp), 1, 15);
+      bars.fillStyle(0x142016, 0.88 * e.alpha).fillRect(x - 1, y - 1, 18, 4);
+      bars.fillStyle(0x62db68, e.alpha).fillRect(x, y, width, 2);
     }
 
     // Both arrows and cannonballs y-sort. Using the cannonball's CURRENT

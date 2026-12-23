@@ -6,7 +6,7 @@ type BearMode = 'move' | 'attack' | 'bite';
 type Point = readonly [number, number];
 type Paint = (path: CanvasRenderingContext2D) => void;
 
-export const FOREST_BEAR_ART = { frameScale: .59, spriteScale: .60, scale: 1, feetY: 54, bodyOffsetX: 16, stridesPerSecond: 1.5 } as const;
+export const FOREST_BEAR_ART = { frameScale: .59, spriteScale: .60, scale: 1, feetY: 54, bodyOffsetX: 16, stridesPerSecond: 1.6875 } as const;
 
 const ink = '#2b2029';
 const deep = '#482b31';
