@@ -5,7 +5,7 @@ import { meadowEnemyPose, type MeadowEnemyPose } from '../meadowEnemies/pose';
 import { SPIDER_ATK_FRAMES, SPIDER_MOVE_FRAMES } from '../spider';
 import { WOLF_ATK_FRAMES, WOLF_MOVE_FRAMES, WOLF_ATK_FPS } from '../wolf';
 import { createForestBearFrame } from './bear';
-import { drawForestSpider } from './spider';
+import { drawForestSpider, FOREST_SPIDER_PALETTES } from './spider';
 import { drawForestWolf, FOREST_WOLF_ART } from './wolf';
 import { forestWendigoClips } from './wendigo';
 
@@ -23,8 +23,10 @@ const SIZE = 64;
 const ART: readonly ForestEnemyArt[] = [
   { prefix: 'ew', moveFrames: WOLF_MOVE_FRAMES, attackFrames: WOLF_ATK_FRAMES,
     draw: drawForestWolf, x: 34, feetY: 54, scale: FOREST_WOLF_ART.frameScale },
-  { prefix: 'es', moveFrames: SPIDER_MOVE_FRAMES, attackFrames: SPIDER_ATK_FRAMES,
-    draw: drawForestSpider, x: 31, feetY: 56, scale: .55 },
+  ...FOREST_SPIDER_PALETTES.map((palette): ForestEnemyArt => ({
+    prefix: palette.prefix, moveFrames: SPIDER_MOVE_FRAMES, attackFrames: SPIDER_ATK_FRAMES,
+    draw: (ctx, pose) => drawForestSpider(ctx, pose, palette), x: 31, feetY: 56, scale: .55,
+  })),
 ];
 const DEATH_FRAMES = [
   { squash: .86, alpha: 1 },
@@ -103,7 +105,9 @@ export function registerForestAnimations(scene: Phaser.Scene): void {
 
   const wolfFps = WOLF_MOVE_FRAMES.length * FOREST_WOLF_ART.stridesPerSecond;
   registerEnemy('ew', WOLF_MOVE_FRAMES, WOLF_ATK_FRAMES, wolfFps, WOLF_ATK_FPS, 0, 10);
-  registerEnemy('es', SPIDER_MOVE_FRAMES, SPIDER_ATK_FRAMES, 18, 16, -1, 10);
+  for (const { prefix } of FOREST_SPIDER_PALETTES) {
+    registerEnemy(prefix, SPIDER_MOVE_FRAMES, SPIDER_ATK_FRAMES, 18, 16, -1, 10);
+  }
   for (const prefix of ['ear', 'eal']) {
     registerEnemy(prefix, BEAR_MOVE_FRAMES, BEAR_ATK_FRAMES, BEAR_MOVE_FPS, BEAR_ATK_FPS, 0, 8);
     register(`${prefix}-bite`, BEAR_BITE_FRAMES.map(frame => `${prefix}_${frame}`), BEAR_ATK_FPS, 0);

@@ -9,6 +9,7 @@ import { INFECTED_SPIDER_VARIANTS, infectedSpiderTexturePrefix } from '../assets
 import { FUNGAL_BRUTE_ORIGIN_Y, FUNGAL_BRUTE_PREFIX } from '../assets/art/infectedEnemies/fungalBrute';
 import { TOAD_ART, TOAD_VARIANTS, toadTexturePrefix } from '../assets/art/toad';
 import { MEADOW_ENEMY_ART } from '../assets/art/meadowEnemies/textures';
+import { FOREST_SPIDER_PALETTES } from '../assets/art/forestEnemies/spider';
 import { FOREST_BEAR_ART } from '../assets/art/forestEnemies/bear';
 import { FOREST_WOLF_ART } from '../assets/art/forestEnemies/wolf';
 import {
@@ -137,7 +138,7 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
         break;
       case 'spider':
         applyEntityVisual(this, 'spider', 'move', 0.40, 24, 22, 20, 24);
-        this.play('es-move');
+        this.play(`${texPrefix}-move`);
         break;
       case 'infected_basic':
         this.setScale(BLOB_SPRITE_SCALE).setOrigin(0.5, BLOB_ORIGIN_Y);
@@ -241,6 +242,7 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
 
   /** Kinds with several art variants pick one per enemy. */
   static pickVariant(kind: EnemyKind): number {
+    if (kind === 'spider') return Phaser.Math.Between(0, FOREST_SPIDER_PALETTES.length - 1);
     if (kind === 'infected_basic') return Phaser.Math.Between(0, BLOB_VARIANTS - 1);
     if (kind === 'infected_runner') return Phaser.Math.Between(0, INFECTED_SPIDER_VARIANTS - 1);
     if (kind === 'toad') return Phaser.Math.Between(0, TOAD_VARIANTS - 1);
@@ -261,7 +263,7 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
       case 'toad': return toadTexturePrefix(variant);
       case 'wolf': return 'ew';
       case 'bear': return 'ear'; // default to right-facing
-      case 'spider': return 'es';
+      case 'spider': return FOREST_SPIDER_PALETTES[variant].prefix;
       case 'crow': return 'ecr';
       case 'bat': return riverBatTexturePrefix(variant);
       case 'dragonfly': return riverDragonflyTexturePrefix(variant);

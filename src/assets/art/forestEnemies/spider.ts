@@ -19,8 +19,61 @@ const nearLegs: readonly Leg[] = [
 ];
 
 const ink = '#291f29';
-const shellLight = '#afa1a0';
-const shellShade = '#453042';
+export const FOREST_SPIDER_PALETTES = [
+  {
+    prefix: 'es',
+    legs: ['#9b7d83', '#785667', '#573b51', '#3f2b40'],
+    abdomen: ['#917480', '#79565f', '#5a3a4b', '#422b3e'],
+    mark: ['#d98b61', '#b96a58', '#844554'],
+    face: ['#9b8d99', '#77637e', '#624862', '#423043'],
+    farLeg: '#564451', legGlint: '#b49296', farGlint: '#877180',
+    belly: '#533347', markGlint: '#edac77', vein: '#7a4650',
+    faceGlint: '#aa939d', shellLight: '#afa1a0', shellShade: '#453042',
+  },
+  {
+    prefix: 'esSlate',
+    legs: ['#809bae', '#516983', '#384960', '#29243b'],
+    abdomen: ['#859ba6', '#506e82', '#394460', '#29253e'],
+    mark: ['#eae4c8', '#a5c5cd', '#6088a7'],
+    face: ['#92acbc', '#627b98', '#475978', '#2a2840'],
+    farLeg: '#3e4861', legGlint: '#b2cddb', farGlint: '#747e9a',
+    belly: '#303451', markGlint: '#fff6dc', vein: '#415375',
+    faceGlint: '#aac5d0', shellLight: '#d2e1da', shellShade: '#302b44',
+  },
+  {
+    prefix: 'esEmber',
+    legs: ['#866765', '#634449', '#432e3f', '#292336'],
+    abdomen: ['#876463', '#624047', '#49313b', '#2f2434'],
+    mark: ['#ff794e', '#e23d36', '#9e2738'],
+    face: ['#907172', '#644348', '#482e3a', '#302335'],
+    farLeg: '#493343', legGlint: '#c49174', farGlint: '#85555c',
+    belly: '#3c2636', markGlint: '#ffae6a', vein: '#852736',
+    faceGlint: '#a47b77', shellLight: '#d79877', shellShade: '#352131',
+  },
+  {
+    prefix: 'esOchre',
+    legs: ['#c09b67', '#97623d', '#693c36', '#46293a'],
+    abdomen: ['#b68a59', '#996039', '#704039', '#4c2b38'],
+    mark: ['#ffdf85', '#eba53f', '#b36231'],
+    face: ['#cea074', '#a56b43', '#804739', '#522c39'],
+    farLeg: '#63403b', legGlint: '#e4b57b', farGlint: '#a87356',
+    belly: '#653035', markGlint: '#fff1ac', vein: '#904627',
+    faceGlint: '#dfac70', shellLight: '#f4ca8c', shellShade: '#522c39',
+  },
+  {
+    prefix: 'esHeather',
+    legs: ['#9481aa', '#715887', '#4e3765', '#312344'],
+    abdomen: ['#9976ab', '#74508a', '#503066', '#332240'],
+    mark: ['#edb5db', '#ba7acc', '#744397'],
+    face: ['#ac8bb4', '#825f93', '#603e79', '#392849'],
+    farLeg: '#4b375d', legGlint: '#c79fc9', farGlint: '#866d94',
+    belly: '#452857', markGlint: '#ffdbdf', vein: '#69376f',
+    faceGlint: '#c395c3', shellLight: '#dfb4d7', shellShade: '#37253f',
+  },
+] as const;
+
+type Palette = typeof FOREST_SPIDER_PALETTES[number];
+
 const secondaryEyes = [
   [1, -18.6, 1.8], [4.7, -23.1, 2], [10, -26.3, 1.9],
   [16.5, -26.5, 2.1], [22.7, -26, 1.85], [9.2, -18.1, 2.5],
@@ -31,7 +84,7 @@ function normal([ax, ay]: Point, [bx, by]: Point): Point {
   return [(by - ay) / length, (ax - bx) / length];
 }
 
-function drawLeg(ctx: CanvasRenderingContext2D, [root, knee, toe]: Leg, near: boolean) {
+function drawLeg(ctx: CanvasRenderingContext2D, palette: Palette, [root, knee, toe]: Leg, near: boolean) {
   const [rx, ry] = root;
   const [kx, ky] = knee;
   const [tx, ty] = toe;
@@ -39,8 +92,8 @@ function drawLeg(ctx: CanvasRenderingContext2D, [root, knee, toe]: Leg, near: bo
   const [lx, ly] = normal(knee, toe);
   const width = near ? 3.55 : 2.7;
   const chitin = near ? wash(ctx, Math.min(ry, ky) - width, ty, [
-    [0, '#9b7d83'], [.27, '#785667'], [.59, '#573b51'], [1, '#3f2b40'],
-  ]) : '#564451';
+    [0, palette.legs[0]], [.27, palette.legs[1]], [.59, palette.legs[2]], [1, palette.legs[3]],
+  ]) : palette.farLeg;
 
   shape(ctx, chitin, near ? 2.2 : 1.9, p => {
     p.moveTo(rx + ux * width, ry + uy * width);
@@ -56,7 +109,7 @@ function drawLeg(ctx: CanvasRenderingContext2D, [root, knee, toe]: Leg, near: bo
     p.quadraticCurveTo(rx + (kx - rx) * .49 - ux * width, ry + (ky - ry) * .49 - uy * width, rx - ux * width, ry - uy * width);
     p.quadraticCurveTo(rx - 3, ry, rx + ux * width, ry + uy * width);
   });
-  line(ctx, near ? '#b49296' : '#877180', near ? 1.15 : .85, p => {
+  line(ctx, near ? palette.legGlint : palette.farGlint, near ? 1.15 : .85, p => {
     p.moveTo(rx + (kx - rx) * .27, ry + (ky - ry) * .27 - 1.6);
     p.quadraticCurveTo(kx + (rx - kx) * .35, ky - 1.7, kx, ky - 1.55);
     p.moveTo(kx + (tx - kx) * .31, ky + (ty - ky) * .31 - .7);
@@ -64,11 +117,11 @@ function drawLeg(ctx: CanvasRenderingContext2D, [root, knee, toe]: Leg, near: bo
   });
 }
 
-function drawAbdomen(ctx: CanvasRenderingContext2D, x: number, y: number, tilt: number) {
+function drawAbdomen(ctx: CanvasRenderingContext2D, palette: Palette, x: number, y: number, tilt: number) {
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(tilt);
-  shape(ctx, wash(ctx, -42, -9, [[0, '#917480'], [.31, '#79565f'], [.68, '#5a3a4b'], [1, '#422b3e']]), 2.8, p => {
+  shape(ctx, wash(ctx, -42, -9, [[0, palette.abdomen[0]], [.31, palette.abdomen[1]], [.68, palette.abdomen[2]], [1, palette.abdomen[3]]]), 2.8, p => {
     p.moveTo(-38, -28);
     p.bezierCurveTo(-37, -36, -29, -41, -18, -41);
     p.bezierCurveTo(-6, -42, 4, -34, 6, -26);
@@ -77,7 +130,7 @@ function drawAbdomen(ctx: CanvasRenderingContext2D, x: number, y: number, tilt: 
     p.bezierCurveTo(-37, -17, -41, -23, -38, -28);
   });
 
-  shape(ctx, '#533347', 0, p => {
+  shape(ctx, palette.belly, 0, p => {
     p.moveTo(-38, -26);
     p.bezierCurveTo(-34, -20, -28, -18, -22, -19);
     p.bezierCurveTo(-13, -18, -5, -21, 2, -27);
@@ -86,7 +139,7 @@ function drawAbdomen(ctx: CanvasRenderingContext2D, x: number, y: number, tilt: 
     p.quadraticCurveTo(-38, -18, -38, -26);
   });
 
-  shape(ctx, wash(ctx, -38, -19, [[0, '#d98b61'], [.43, '#b96a58'], [1, '#844554']]), 0, p => {
+  shape(ctx, wash(ctx, -38, -19, [[0, palette.mark[0]], [.43, palette.mark[1]], [1, palette.mark[2]]]), 0, p => {
     p.moveTo(-35, -30);
     p.quadraticCurveTo(-30, -32, -29, -36);
     p.quadraticCurveTo(-22, -39, -17, -36);
@@ -97,13 +150,13 @@ function drawAbdomen(ctx: CanvasRenderingContext2D, x: number, y: number, tilt: 
     p.quadraticCurveTo(-25, -28, -29, -26);
     p.quadraticCurveTo(-31, -29, -35, -30);
   });
-  shape(ctx, '#edac77', 0, p => {
+  shape(ctx, palette.markGlint, 0, p => {
     p.moveTo(-32, -32);
     p.bezierCurveTo(-29, -37, -21, -39, -15, -36);
     p.quadraticCurveTo(-23, -36, -25, -33);
     p.quadraticCurveTo(-29, -34, -32, -32);
   });
-  line(ctx, '#7a4650', 1.4, p => {
+  line(ctx, palette.vein, 1.4, p => {
     p.moveTo(-30, -31); p.bezierCurveTo(-24, -32, -16, -31, -8, -26);
     p.moveTo(-23, -31); p.lineTo(-21, -34);
     p.moveTo(-17, -30); p.quadraticCurveTo(-14, -31, -12, -33);
@@ -137,11 +190,11 @@ function drawFang(ctx: CanvasRenderingContext2D, x: number, y: number, angle: nu
   ctx.restore();
 }
 
-function drawFace(ctx: CanvasRenderingContext2D, x: number, y: number, angle: number, gape: number) {
+function drawFace(ctx: CanvasRenderingContext2D, palette: Palette, x: number, y: number, angle: number, gape: number) {
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(angle);
-  const shell = wash(ctx, -30, -6, [[0, '#9b8d99'], [.29, '#77637e'], [.58, '#624862'], [1, '#423043']]);
+  const shell = wash(ctx, -30, -6, [[0, palette.face[0]], [.29, palette.face[1]], [.58, palette.face[2]], [1, palette.face[3]]]);
 
   drawFang(ctx, 30.5 + gape * 4, -11 - gape * 2, -.45 - gape * .44, false);
   shape(ctx, shell, 2.5, p => {
@@ -153,7 +206,7 @@ function drawFace(ctx: CanvasRenderingContext2D, x: number, y: number, angle: nu
     p.quadraticCurveTo(20, -7.5, 17, -9.5);
     p.bezierCurveTo(8, -6, -5, -9, -8, -19);
   });
-  shape(ctx, shellShade, 0, p => {
+  shape(ctx, palette.shellShade, 0, p => {
     p.moveTo(-6, -17.5);
     p.quadraticCurveTo(1, -14, 6, -16);
     p.lineTo(7.5, -14);
@@ -163,14 +216,14 @@ function drawFace(ctx: CanvasRenderingContext2D, x: number, y: number, angle: nu
     p.quadraticCurveTo(28, -6, 17, -10.3);
     p.bezierCurveTo(7, -6.6, -2, -10.3, -6, -17.5);
   });
-  shape(ctx, '#aa939d', 0, p => {
+  shape(ctx, palette.faceGlint, 0, p => {
     p.moveTo(-4.5, -21);
     p.bezierCurveTo(-1, -27, 10, -30, 17.5, -27);
     p.quadraticCurveTo(11, -26, 8, -23.3);
     p.lineTo(7, -25);
     p.quadraticCurveTo(1, -24, -4.5, -21);
   });
-  line(ctx, shellLight, 1.05, p => {
+  line(ctx, palette.shellLight, 1.05, p => {
     p.moveTo(.5, -24); p.quadraticCurveTo(4, -26.2, 6.5, -26.3);
     p.moveTo(-3.5, -17); p.quadraticCurveTo(-1.5, -14.4, 2, -13.3);
   });
@@ -212,7 +265,7 @@ function step(phase: number, offset: number): Point {
   return [-4.8 + 9.6 * swing, Math.sin(Math.PI * swing) * 4.7];
 }
 
-export function drawForestSpider(ctx: CanvasRenderingContext2D, pose: MeadowEnemyPose) {
+export function drawForestSpider(ctx: CanvasRenderingContext2D, pose: MeadowEnemyPose, palette: Palette = FOREST_SPIDER_PALETTES[0]) {
   const { mode, phase, anticipation, lunge, strike, recovery } = pose;
   const moving = mode === 'move';
   const bob = moving ? -1.15 * Math.sin(phase * 4 * Math.PI) : 0;
@@ -236,9 +289,9 @@ export function drawForestSpider(ctx: CanvasRenderingContext2D, pose: MeadowEnem
   ctx.save();
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
-  farLegs.forEach((leg, index) => drawLeg(ctx, poseLeg(leg, index, false), false));
-  drawAbdomen(ctx, bodyX * .62, bob + 1.8 * anticipation - 1.4 * lunge, -.08 * anticipation + .075 * lunge);
-  nearLegs.forEach((leg, index) => drawLeg(ctx, poseLeg(leg, index, true), true));
-  drawFace(ctx, bodyX, bodyY, -.17 * anticipation + .13 * lunge, Math.max(.7 * anticipation, lunge, strike));
+  farLegs.forEach((leg, index) => drawLeg(ctx, palette, poseLeg(leg, index, false), false));
+  drawAbdomen(ctx, palette, bodyX * .62, bob + 1.8 * anticipation - 1.4 * lunge, -.08 * anticipation + .075 * lunge);
+  nearLegs.forEach((leg, index) => drawLeg(ctx, palette, poseLeg(leg, index, true), true));
+  drawFace(ctx, palette, bodyX, bodyY, -.17 * anticipation + .13 * lunge, Math.max(.7 * anticipation, lunge, strike));
   ctx.restore();
 }
