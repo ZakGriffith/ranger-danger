@@ -6,6 +6,7 @@ import { SFX } from '../audio/sfx';
 import { UNLOCKS, type UnlockId } from '../state/unlocks';
 import type { GameScene } from '../scenes/GameScene';
 import type { TowerKind } from '../entities/Tower';
+import { centerGoldPrice, goldCoinTexture } from '../ui/goldPrice';
 import { menuTexture, menuTextStyle, menuButtonTextKind, journalCard, drawMenuButtonCanvas, type MenuButtonState, type MenuTextKind } from '../assets/art/menuChrome';
 
 /** Lookup table: which player-level unlock gates the NEXT upgrade for
@@ -164,7 +165,7 @@ export class TowerPanelSystem {
     stat('Health', s => `${s === current ? t.hp : Math.ceil(s.hp * (t.hp / t.maxHp))} / ${s.hp}`);
     if (message) text(width / 2, rowY + 1, message, 'label', 11, .5).setColor('#884329');
 
-    const button = (x: number, bw: number, label: string, primary: boolean, enabled: boolean, onClick: () => void) => {
+    const button = (x: number, bw: number, label: string, primary: boolean, enabled: boolean, onClick: () => void, gold?: number) => {
       const cx = x + bw / 2, cy = height - 25, bh = 30;
       const idle = !enabled ? 'disabled' : primary ? 'primary' : 'idle';
       const hot = primary ? 'primaryHover' : 'hover';
@@ -173,7 +174,14 @@ export class TowerPanelSystem {
       const img = scene.add.image(cx, cy, texture(idle)).setDisplaySize(bw, bh);
       panel.add(img);
       if (primary) this.upgradeButtonBounds = img.getBounds();
-      text(cx, cy - 1.25, label, menuButtonTextKind(idle), 12, .5);
+      const kind = menuButtonTextKind(idle);
+      const caption = text(cx, cy - 1.25, label, kind, 12, .5);
+      if (gold !== undefined) {
+        const amount = text(0, caption.y, String(gold), kind, 12, .5);
+        const coin = scene.add.image(0, caption.y, goldCoinTexture(scene, res)).setDisplaySize(16, 16);
+        centerGoldPrice(cx, coin, amount, caption);
+        panel.add(coin);
+      }
       if (!enabled) return;
       const hit = scene.add.rectangle(cx, cy, bw, bh, 0x000000, 0).setInteractive({ useHandCursor: true });
       hit.on('pointerdown', (_p: Phaser.Input.Pointer, _lx: number, _ly: number, ev: Phaser.Types.Input.EventData) => {
@@ -184,8 +192,10 @@ export class TowerPanelSystem {
       hit.on('pointerout', () => img.setTexture(texture(idle)).setDisplaySize(bw, bh));
       panel.add(hit);
     };
-    button(left, 133, next ? `Upgrade · ${cost} gold` : 'Max tier', true, !!next && !message, () => this.doUpgradeSelected());
-    button(156, right - 156, selling ? 'Cancel sale' : `Sell · ${refund} gold`, false, !tutorial, () => this.doSellSelected());
+    button(left, 133, next ? 'Upgrade' : 'Max tier', true, !!next && !message,
+      () => this.doUpgradeSelected(), next ? cost : undefined);
+    button(156, right - 156, selling ? 'Cancel sale' : 'Sell', false, !tutorial,
+      () => this.doSellSelected(), selling ? undefined : refund);
   }
 
   doUpgradeSelected() {

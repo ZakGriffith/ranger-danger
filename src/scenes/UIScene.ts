@@ -15,7 +15,8 @@ import type { GameScene } from './GameScene';
 import type { GameEndState } from '../core/registry';
 import type { Biome, Difficulty } from '../levels';
 import type { BossHpPayload, BossSpawnPayload, HudState, LevelUpPayload } from '../core/events';
-import { EQUIPMENT, EQUIPMENT_INT, HUD_FONT, drawEquipmentPaneCanvas, drawEquipmentKeyCanvas, drawWaveMarkerCanvas, drawGoldCoinCanvas, drawHotbarIconCanvas, type HotbarIcon } from '../assets/art/equipmentChrome';
+import { centerGoldPrice, goldCoinTexture } from '../ui/goldPrice';
+import { EQUIPMENT, EQUIPMENT_INT, HUD_FONT, drawEquipmentPaneCanvas, drawEquipmentKeyCanvas, drawWaveMarkerCanvas, drawHotbarIconCanvas, type HotbarIcon } from '../assets/art/equipmentChrome';
 import { menuTexture, menuTextStyle, menuButtonTextKind, journalPanel, JOURNAL_MARGIN, drawMenuButtonCanvas, drawMenuRuleCanvas, type MenuMood, type MenuTextKind, type MenuButtonState } from '../assets/art/menuChrome';
 
 const COUNTDOWN_TINT: Record<string, string> = { '#7cc4ff': EQUIPMENT.cream, '#ffd84a': EQUIPMENT.gold, '#ff6a6a': '#ff9a8a', '#7cf29a': '#9fe3ad' };
@@ -328,7 +329,7 @@ export class UIScene extends Phaser.Scene {
     const gbW = this.p(84), gbH = this.p(26);
     const gbX = coinX + this.p(26) - gbW, gbY = coinY - gbH / 2;
     const goldPane = this.add.image(gbX + gbW / 2, gbY + gbH / 2, this.canvasTexture('hud_gold_pane', () => drawEquipmentPaneCanvas(84, 26, this.sf, EQUIPMENT.panel))).setDisplaySize(gbW + this.p(4), gbH + this.p(4));
-    this.add.image(gbX + this.p(15), coinY, this.canvasTexture('hud_coin', () => drawGoldCoinCanvas(10, this.sf))).setDisplaySize(this.p(24), this.p(24));
+    this.add.image(gbX + this.p(15), coinY, goldCoinTexture(this, this.sf)).setDisplaySize(this.p(24), this.p(24));
     this.moneyText = this.add.text(gbX + gbW - this.p(8), coinY, '0', this.hudText(14, EQUIPMENT.gold)).setOrigin(1, 0.5);
 
     // Upgrades button — sits directly to the left of the money badge.
@@ -364,15 +365,15 @@ export class UIScene extends Phaser.Scene {
 
     const slotX = (i: number) => barCenterX - (slots * slotSize + (slots - 1) * slotGap) / 2 + i * (slotSize + slotGap) + slotSize / 2;
 
-    this.btnTower = this.makeHotbarSlot(slotX(0), hotbarY, slotSize, slotSize, '1', 'arrow', 'ARROW', `${CFG.tower.kinds.arrow.cost} gold`,
+    this.btnTower = this.makeHotbarSlot(slotX(0), hotbarY, slotSize, slotSize, '1', 'arrow', 'ARROW', CFG.tower.kinds.arrow.cost,
       () => getEvents(this.game.events).emit('ui-build', 'tower', 'arrow'));
     // Cannon is locked on the meadow level (intro) — unlocks from forest on.
     const cannonLocked = this.levelId === 1;
-    this.btnCannon = this.makeHotbarSlot(slotX(1), hotbarY, slotSize, slotSize, '2', 'cannon', 'CANNON', `${CFG.tower.kinds.cannon.cost} gold`,
+    this.btnCannon = this.makeHotbarSlot(slotX(1), hotbarY, slotSize, slotSize, '2', 'cannon', 'CANNON', CFG.tower.kinds.cannon.cost,
       cannonLocked
         ? () => { /* locked on meadow */ }
         : () => getEvents(this.game.events).emit('ui-build', 'tower', 'cannon'));
-    this.btnMage = this.makeHotbarSlot(slotX(2), hotbarY, slotSize, slotSize, '3', 'mage', 'MAGE', '80 gold',
+    this.btnMage = this.makeHotbarSlot(slotX(2), hotbarY, slotSize, slotSize, '3', 'mage', 'MAGE', 80,
       () => { /* locked — mage tower not yet implemented */ });
 
     /** Build the padlock + dim overlay used on locked hotbar slots. */
@@ -394,9 +395,9 @@ export class UIScene extends Phaser.Scene {
     };
     this.btnMage.add(buildLockOverlay());
     if (cannonLocked) this.btnCannon.add(buildLockOverlay());
-    this.btnWall = this.makeHotbarSlot(slotX(3), hotbarY, slotSize, slotSize, '4', 'wall', 'WALL', `${CFG.wall.cost} gold`,
+    this.btnWall = this.makeHotbarSlot(slotX(3), hotbarY, slotSize, slotSize, '4', 'wall', 'WALL', CFG.wall.cost,
       () => getEvents(this.game.events).emit('ui-build', 'wall'));
-    this.btnSpeed = this.makeHotbarSlot(slotX(4), hotbarY, slotSize, slotSize, 'SPC', 'speed', 'SPEED', '',
+    this.btnSpeed = this.makeHotbarSlot(slotX(4), hotbarY, slotSize, slotSize, 'SPC', 'speed', 'SPEED', undefined,
       () => { if (!this.speedLocked) this.cycleSpeed(); });
     // Speed cycle text overlay — initial text matches the persisted speedIdx
     // so a restart (e.g. viewport rotation) doesn't desync from GameScene.
@@ -864,7 +865,7 @@ export class UIScene extends Phaser.Scene {
     getEvents(this.game.events).emit('ui-resume');
   }
 
-  makeHotbarSlot(cx: number, topY: number, w: number, h: number, key: string, icon: string, name: string, cost: string, onClick: () => void): SelectableContainer {
+  makeHotbarSlot(cx: number, topY: number, w: number, h: number, key: string, icon: string, name: string, cost: number | undefined, onClick: () => void): SelectableContainer {
     const my = topY + h / 2;
     const c = this.add.container(cx, my) as SelectableContainer;
 
@@ -906,10 +907,12 @@ export class UIScene extends Phaser.Scene {
     const nameLabel = this.add.text(0, h / 2 + this.p(5), name, this.hudText(8, EQUIPMENT.cream)).setOrigin(0.5, 0);
     items.push(nameLabel);
 
-    // Cost label below name
-    if (cost) {
-      const costLabel = this.add.text(0, h / 2 + this.p(15), cost, this.hudText(8, EQUIPMENT.gold)).setOrigin(0.5, 0);
-      items.push(costLabel);
+    if (cost !== undefined) {
+      const y = h / 2 + this.p(22);
+      const coin = this.add.image(0, y, goldCoinTexture(this, this.sf)).setDisplaySize(this.p(13), this.p(13));
+      const amount = this.add.text(0, y, String(cost), this.hudText(10, EQUIPMENT.gold)).setOrigin(.5);
+      centerGoldPrice(0, coin, amount);
+      items.push(coin, amount);
     }
 
     c.add(items);

@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { centerGoldPrice, goldCoinTexture } from './goldPrice';
 import { getRegistry } from '../core/registry';
 import type { UIScene } from '../scenes/UIScene';
 import type { GameScene } from '../scenes/GameScene';
@@ -90,6 +91,7 @@ export class UpgradePanel {
       const btnCy = rowY + p(22);
       const btnBg = uiScene.add.image(btnCx, btnCy, buyTex('disabled'));
       const btnText = uiScene.add.text(btnCx, btnCy - p(1.25), '', menuTextStyle('onButton', fs(12), sf)).setOrigin(0.5);
+      const coin = uiScene.add.image(btnCx, btnText.y, goldCoinTexture(uiScene, sf)).setDisplaySize(p(16), p(16));
       const btnHit = uiScene.add.rectangle(btnCx, btnCy, btnW, btnH, 0x000000, 0)
         .setInteractive({ useHandCursor: true });
 
@@ -104,8 +106,11 @@ export class UpgradePanel {
         const state: MenuButtonState = cost === undefined ? 'selected'
           : !affordable ? 'disabled' : hover ? 'primaryHover' : 'primary';
         btnBg.setTexture(buyTex(state)).setDisplaySize(btnW, btnH);
-        btnText.setText(cost === undefined ? 'MAX' : `${cost} gold`)
+        btnText.setText(cost === undefined ? 'MAX' : String(cost))
           .setStyle(menuTextStyle(menuButtonTextKind(state), fs(12), sf));
+        coin.setVisible(cost !== undefined);
+        if (cost === undefined) btnText.setX(btnCx);
+        else centerGoldPrice(btnCx, coin, btnText);
         if (!affordable) btnHit.disableInteractive();
       };
       refreshRows.push(refresh);
@@ -116,7 +121,7 @@ export class UpgradePanel {
       });
       btnHit.on('pointerover', () => { hover = true; refresh(); });
       btnHit.on('pointerout', () => { hover = false; refresh(); });
-      children.push(name, detail, ...pips, btnBg, btnText, btnHit);
+      children.push(name, detail, ...pips, btnBg, coin, btnText, btnHit);
       if (i < UPGRADABLE_STATS.length - 1) children.push(rule(rowY + rowH - p(5), true));
       refresh();
     });
