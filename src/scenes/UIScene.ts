@@ -365,15 +365,16 @@ export class UIScene extends Phaser.Scene {
 
     const slotX = (i: number) => barCenterX - (slots * slotSize + (slots - 1) * slotGap) / 2 + i * (slotSize + slotGap) + slotSize / 2;
 
-    this.btnTower = this.makeHotbarSlot(slotX(0), hotbarY, slotSize, slotSize, '1', 'arrow', 'ARROW', CFG.tower.kinds.arrow.cost,
+    this.btnTower = this.makeHotbarSlot(slotX(0), hotbarY, slotSize, slotSize, 'arrow', 'ARROW', CFG.tower.kinds.arrow.cost,
       () => getEvents(this.game.events).emit('ui-build', 'tower', 'arrow'));
     // Cannon is locked on the meadow level (intro) — unlocks from forest on.
     const cannonLocked = this.levelId === 1;
-    this.btnCannon = this.makeHotbarSlot(slotX(1), hotbarY, slotSize, slotSize, '2', 'cannon', 'CANNON', CFG.tower.kinds.cannon.cost,
+    this.btnCannon = this.makeHotbarSlot(slotX(1), hotbarY, slotSize, slotSize, 'cannon', 'CANNON',
+      cannonLocked ? undefined : CFG.tower.kinds.cannon.cost,
       cannonLocked
         ? () => { /* locked on meadow */ }
         : () => getEvents(this.game.events).emit('ui-build', 'tower', 'cannon'));
-    this.btnMage = this.makeHotbarSlot(slotX(2), hotbarY, slotSize, slotSize, '3', 'mage', 'MAGE', 80,
+    this.btnMage = this.makeHotbarSlot(slotX(2), hotbarY, slotSize, slotSize, 'mage', 'MAGE', undefined,
       () => { /* locked — mage tower not yet implemented */ });
 
     /** Build the padlock + dim overlay used on locked hotbar slots. */
@@ -395,9 +396,9 @@ export class UIScene extends Phaser.Scene {
     };
     this.btnMage.add(buildLockOverlay());
     if (cannonLocked) this.btnCannon.add(buildLockOverlay());
-    this.btnWall = this.makeHotbarSlot(slotX(3), hotbarY, slotSize, slotSize, '4', 'wall', 'WALL', CFG.wall.cost,
+    this.btnWall = this.makeHotbarSlot(slotX(3), hotbarY, slotSize, slotSize, 'wall', 'WALL', CFG.wall.cost,
       () => getEvents(this.game.events).emit('ui-build', 'wall'));
-    this.btnSpeed = this.makeHotbarSlot(slotX(4), hotbarY, slotSize, slotSize, 'SPC', 'speed', 'SPEED', undefined,
+    this.btnSpeed = this.makeHotbarSlot(slotX(4), hotbarY, slotSize, slotSize, 'speed', 'SPEED', undefined,
       () => { if (!this.speedLocked) this.cycleSpeed(); });
     // Speed cycle text overlay — initial text matches the persisted speedIdx
     // so a restart (e.g. viewport rotation) doesn't desync from GameScene.
@@ -409,6 +410,15 @@ export class UIScene extends Phaser.Scene {
     if (this.speedLocked) {
       this.speedLockOverlay = buildLockOverlay();
       this.btnSpeed.add(this.speedLockOverlay);
+    }
+
+    // Draw shortcuts last so the lock overlay only dims the equipment.
+    if (!this.isMobile) {
+      this.addHotbarKey(this.btnTower, '1', slotSize);
+      this.addHotbarKey(this.btnCannon, '2', slotSize);
+      this.addHotbarKey(this.btnMage, '3', slotSize);
+      this.addHotbarKey(this.btnWall, '4', slotSize);
+      this.addHotbarKey(this.btnSpeed, 'SPC', slotSize);
     }
 
     const tryCycleSpeed = () => {
@@ -865,7 +875,18 @@ export class UIScene extends Phaser.Scene {
     getEvents(this.game.events).emit('ui-resume');
   }
 
-  makeHotbarSlot(cx: number, topY: number, w: number, h: number, key: string, icon: string, name: string, cost: number | undefined, onClick: () => void): SelectableContainer {
+  private addHotbarKey(slot: Phaser.GameObjects.Container, key: string, slotSize: number) {
+    const width = key.length > 2 ? 22 : 13;
+    const x = (this.p(width) - slotSize) / 2, y = -slotSize / 2;
+    const texture = this.canvasTexture(`hud_badge_${width}`, () => drawEquipmentKeyCanvas(width, this.sf));
+    const badge = this.add.image(x, y + this.p(1), texture).setDisplaySize(this.p(width + 4), this.p(15));
+    const label = this.add.text(x, y, key, {
+      fontFamily: HUD_FONT, fontSize: this.fs(7.5), fontStyle: 'bold', color: '#1a1200',
+    }).setOrigin(0.5);
+    slot.add([badge, label]);
+  }
+
+  makeHotbarSlot(cx: number, topY: number, w: number, h: number, icon: string, name: string, cost: number | undefined, onClick: () => void): SelectableContainer {
     const my = topY + h / 2;
     const c = this.add.container(cx, my) as SelectableContainer;
 
@@ -889,18 +910,6 @@ export class UIScene extends Phaser.Scene {
       const iconImg = this.add.image(0, 0, this.canvasTexture(`hud_icon_${icon}_${iconPx}`, () => drawHotbarIconCanvas(icon as HotbarIcon, iconPx, this.sf)))
         .setDisplaySize(this.p(iconPx), this.p(iconPx));
       items.push(iconImg);
-    }
-
-    // Keybind badge (top-left corner) — desktop only; the keys it displays
-    // (1/2/3/4/SPC) don't apply on touch devices.
-    if (!this.isMobile) {
-      const badgeBw = key.length > 2 ? 22 : 13, badgeW = this.p(badgeBw);
-      const badgeBg = this.add.image(-w / 2 + badgeW / 2, -h / 2 + this.p(1), this.canvasTexture(`hud_badge_${badgeBw}`, () => drawEquipmentKeyCanvas(badgeBw, this.sf)))
-        .setDisplaySize(badgeW + this.p(4), this.p(15));
-      const badge = this.add.text(-w / 2 + badgeW / 2, -h / 2, key, {
-        fontFamily: HUD_FONT, fontSize: this.fs(7.5), fontStyle: 'bold', color: '#1a1200',
-      }).setOrigin(0.5);
-      items.push(badgeBg, badge);
     }
 
     // Name label below slot
