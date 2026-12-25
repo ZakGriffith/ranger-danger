@@ -7,6 +7,8 @@ import { DEEPWOOD_RUINS_ID, FORKS_ID, DIFFICULTY_LABELS, LEVELS, isWaveOnlyLevel
 import { SFX } from '../audio/sfx';
 import { VirtualJoystick } from '../ui/VirtualJoystick';
 import { drawRewardTally, tallyHeight } from '../ui/RewardTally';
+import { TowerUnlockBanner } from '../ui/TowerUnlockBanner';
+import { BANNER_W } from '../assets/art/towerBanner';
 import { UpgradePanel } from '../ui/UpgradePanel';
 import { CharacterXpTooltip } from '../ui/CharacterXpTooltip';
 import { loadEndlessBest, saveEndlessBest, RunStatsSnapshot } from '../state/RunStats';
@@ -38,6 +40,8 @@ type TwoBossProgressNode =
 export class UIScene extends Phaser.Scene {
   hpBarGfx!: Phaser.GameObjects.Graphics;
   private xpBarGfx!: Phaser.GameObjects.Graphics;
+  private towerUnlock!: TowerUnlockBanner;
+  private introToasts!: Phaser.GameObjects.Container;
   private xpTooltip!: CharacterXpTooltip;
   private hpBarX = 0; private hpBarY = 0; private hpBarW = 0; private hpBarH = 0;
   nameText!: Phaser.GameObjects.Text;
@@ -512,6 +516,10 @@ export class UIScene extends Phaser.Scene {
     this.waveBarW = barW;
     this.waveBarH = this.p(7);
     this.waveBarGfx = this.add.graphics();
+    this.introToasts = this.add.container(0, 0).setDepth(951);
+    this.towerUnlock = new TowerUnlockBanner(this, this.scene.get('Game') as GameScene,
+      Math.min(this.sf, (W - this.p(16)) / BANNER_W), barY + this.p(15));
+    getEvents(this.game.events).on('tower-tier-unlocked', this.towerUnlock.enqueue);
 
     this.tutorialHud = {
       health: healthPane.getBounds(), gold: goldPane.getBounds(), upgrades: upgImg.getBounds(),
@@ -1180,8 +1188,11 @@ export class UIScene extends Phaser.Scene {
   /** Per-frame loop — Phaser auto-calls this on a running scene. We use it
    *  to refresh the off-screen tower / boss indicators against GameScene
    *  state. The indicators live here so they render above the HUD. */
-  update() {
+  update(_time: number, delta: number) {
     this.updateIndicators();
+    if (this.pauseMenu || this.endPanel || this.upgradePanel) return;
+    this.towerUnlock.update(delta);
+    this.introToasts.y = this.towerUnlock.visible && !(this.isMobile && this.scale.width > this.scale.height) ? this.p(85) : 0;
   }
 
   /** Open the player-upgrade panel, pausing GameScene physics while it's
@@ -1349,6 +1360,7 @@ export class UIScene extends Phaser.Scene {
     const boxW = tb.width + padX * 2, boxH = tb.height + padY * 2;
     const panel = this.add.graphics().setDepth(950);
     this.equipmentBox(panel, boxX, boxY, boxW, boxH, accent);
+    this.introToasts.add([panel, text]);
 
     this.time.delayedCall(Math.max(0, totalDurationMs - 500), () => {
       this.tweens.add({
@@ -1428,6 +1440,7 @@ export class UIScene extends Phaser.Scene {
   }
 
   showEnd(s: GameEndState) {
+    this.towerUnlock.clear();
     if (this.endPanel) return;
     if (s.runStats && this.difficulty === 'endless') {
       this.showEndlessEnd(s, s.runStats);
@@ -1524,6 +1537,8 @@ export class UIScene extends Phaser.Scene {
   }
 
   shutdown() {
+    getEvents(this.game.events).off('tower-tier-unlocked', this.towerUnlock.enqueue);
+    this.towerUnlock.clear();
     // Drop any lingering off-screen indicator sprites — they're tied to the
     // GameScene tower/boss instances which don't survive a scene restart.
     for (const [, ind] of this.towerIndicators) { ind.bg.destroy(); ind.ptr.destroy(); }

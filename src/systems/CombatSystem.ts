@@ -376,10 +376,9 @@ export class CombatSystem {
     const before = b.hp;
     const mirageActive = !!(b as any)._mirageActive;
     const mirageLethal = mirageActive && damage >= b.hp;
-    const { x, y } = b;
     b.hurt(damage);
     scene.runStats.damageDealt += before - Math.max(0, b.hp);
-    if (source) this.towerProgress.credit(source, before, b.hp, x, y);
+    if (source) this.towerProgress.credit(source, before, b.hp);
     if (mirageLethal) {
       scene.enemyBoss.resolveMirageDeath(b);
       return;
@@ -449,7 +448,7 @@ export class CombatSystem {
     const { x, y } = e;
     e.hurt(dmg);
     scene.runStats.damageDealt += before - Math.max(0, e.hp);
-    if (source) this.towerProgress.credit(source, before, e.hp, x, y);
+    if (source) this.towerProgress.credit(source, before, e.hp);
     if (e.hp <= 0) {
       if (!e.noCoinDrop) {
         const tier =

@@ -83,6 +83,7 @@ export interface EventMap {
   // Meta-progression
   'xp-gained': [XpBreakdown];
   'level-up': [LevelUpPayload];
+  'tower-tier-unlocked': [kind: TowerKind, tier: 2 | 3];
 
   // Tutorial
   'tutorial-level-clicked': [number];

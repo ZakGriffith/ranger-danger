@@ -98,21 +98,21 @@ export function drawGoldCoinCanvas(r: number, sf: number): HTMLCanvasElement {
 export type HotbarIcon = 'arrow' | 'cannon' | 'laser' | 'lightning' | 'wall';
 
 /** A hotbar icon: the tower or wall drawn from its own art at a size that fits a px square. */
-export function drawHotbarIconCanvas(kind: HotbarIcon, px: number, sf: number): HTMLCanvasElement {
+export function drawHotbarIconCanvas(kind: HotbarIcon, px: number, sf: number, tier: 0 | 1 | 2 = 0): HTMLCanvasElement {
   const D = 4;
   const [big, b] = canvasOf(80 * D, 100 * D);
   if (kind === 'arrow') {
     b.translate(40 * D, 88 * D);
-    b.save(); b.scale(0.4 * D, 0.4 * D); drawArrowTowerBase(b, 0); b.restore();
-    b.translate(0, -33.6 * D); b.scale(0.4 * D, 0.4 * D); drawArrowTowerArcher(b, 0, 0, 0, 0);
+    b.save(); b.scale(0.4 * D, 0.4 * D); drawArrowTowerBase(b, tier); b.restore();
+    b.translate(0, -33.6 * D); b.scale(0.4 * D, 0.4 * D); drawArrowTowerArcher(b, tier, 0, 0, 0);
   } else if (kind === 'cannon') {
     b.translate(40 * D, 90 * D); b.scale(0.4 * D, 0.4 * D);
-    drawFoundryBase(b, 0);
+    drawFoundryBase(b, tier);
     b.translate(0, CANNON_TOWER_DECK_Y); b.scale(CANNON_TOWER_WEAPON_SIZE_MULTIPLIER, CANNON_TOWER_WEAPON_SIZE_MULTIPLIER);
-    drawCannonTowerGun(b, 0, 0, 0);
+    drawCannonTowerGun(b, tier, 0, 0);
   } else if (kind === 'laser' || kind === 'lightning') {
     b.scale(D, D); b.translate(40, 54);
-    drawCrystalTower(b, kind, 0, 'full');
+    drawCrystalTower(b, kind, tier, 'full');
   } else {
     b.scale(D, D); b.translate(40 - WALL_TEXTURE_SIZE / 2 + (WALL_TEXTURE_SIZE - CFG.tile) / 2, 50 - WALL_TEXTURE_SIZE / 2 + (WALL_TEXTURE_SIZE - CFG.tile) / 2);
     drawFieldstoneWall(b, 0);

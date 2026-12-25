@@ -14,7 +14,7 @@ export class TowerProgressState {
 
   get xp(): Readonly<TowerXp> { return this.earned; }
 
-  tier(kind: TowerKind): number {
+  tier(kind: TowerKind): 1 | 2 | 3 {
     if (this.earned[kind] >= TIER_3_XP) return 3;
     // The Meadow tutorial teaches a paid Arrow upgrade before the first real wave.
     return kind === 'arrow' || this.earned[kind] >= TIER_2_XP ? 2 : 1;

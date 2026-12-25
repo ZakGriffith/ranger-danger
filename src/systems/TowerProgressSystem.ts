@@ -2,7 +2,8 @@ import Phaser from 'phaser';
 import { getRegistry } from '../core/registry';
 import type { GameScene } from '../scenes/GameScene';
 import { emptyTowerXp } from '../state/TowerProgressState';
-import { TOWERS, type TowerKind } from '../state/towers';
+import { getEvents } from '../core/events';
+import type { TowerKind } from '../state/towers';
 
 export class TowerProgressSystem {
   readonly gained = emptyTowerXp();
@@ -24,7 +25,7 @@ export class TowerProgressSystem {
     this.dirty = false;
   };
 
-  credit(kind: TowerKind, before: number, after: number, x: number, y: number) {
+  credit(kind: TowerKind, before: number, after: number) {
     const progress = getRegistry(this.scene.game).get('playerProgress').towers;
     const previous = progress.tier(kind);
     const gained = progress.recordHit(kind, before, after);
@@ -32,9 +33,9 @@ export class TowerProgressSystem {
     this.gained[kind] += gained;
     this.dirty = true;
     const tier = progress.tier(kind);
-    if (tier !== previous) {
+    if (tier !== 1 && tier !== previous) {
       this.flush();
-      this.scene.hud.floatText(x, y - 36, `${TOWERS[kind].name} Tier ${tier} unlocked!`, '#ffe7a1');
+      getEvents(this.scene.game.events).emit('tower-tier-unlocked', kind, tier);
     }
   }
 }

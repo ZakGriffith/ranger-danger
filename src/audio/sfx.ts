@@ -25,6 +25,7 @@ const SFX_KEYS = [
   'bossSpawn',    // boss appears
   'playerHurt',   // player takes damage
   'upgrade',      // tower upgraded
+  'towerUnlock',
   'levelUp',      // the ranger gains a level
   'victory',      // game won
   'gameOver',     // game lost
@@ -48,6 +49,7 @@ const AUDIO_FILES: Partial<Record<SfxKey, string>> = {
   arrowShoot: '/audio/arrow_1.wav',
   cannonShoot: '/audio/cannonfire.flac',
   hit: '/audio/arrowhit.wav',
+  towerUnlock: '/audio/tower-unlocked.mp3',
   // coin: '/audio/coin.wav',
   // towerPlace: '/audio/towerPlace.wav',
   // wallPlace: '/audio/wallPlace.wav',
