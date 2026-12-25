@@ -6,8 +6,9 @@ import { createArrowTowerArcher, setArrowTowerArcherPose } from '../assets/art/a
 import { CANNON_TOWER_WEAPON_SCALE } from '../assets/art/cannonTower/base';
 import { CANNON_TOWER_BASE_SCALE, CANNON_TOWER_PLATFORM_Y } from '../assets/art/cannonTower/textures';
 import { createCannonTowerGun, setCannonTowerGunPose } from '../assets/art/cannonTower/rig';
-
-export type TowerKind = 'arrow' | 'cannon';
+import type { Enemy } from './Enemy';
+import type { Boss } from './Boss';
+import { TOWERS, type TowerKind } from '../state/towers';
 
 /** Above every y-sorted ground object, canopy overlay and flyer, so a wall or
  *  tower standing just south of a damaged tower never hides its health. */
@@ -28,22 +29,21 @@ export class Tower extends Phaser.Physics.Arcade.Sprite {
   tileY: number;
   size = CFG.tower.tiles;
 
-  // visual tint per level per kind
-  static readonly TIER_TINT: Record<TowerKind, number[]> = {
-    arrow:  [0xffffff, 0xffffff, 0xffffff],
-    cannon: [0xffffff, 0xffffff, 0xffffff]
-  };
+  charge: { target: Enemy | Boss; started: number } | null = null;
+  private get baseScale() {
+    return this.kind === 'arrow' ? ARROW_TOWER_BASE_SCALE
+      : this.kind === 'cannon' ? CANNON_TOWER_BASE_SCALE : .5;
+  }
 
   constructor(scene: Phaser.Scene, tileX: number, tileY: number, kind: TowerKind = 'arrow') {
     const size = CFG.tower.tiles;
     const wx = (tileX + size / 2) * CFG.tile;
     const wy = (tileY + size / 2) * CFG.tile;
-    const baseTex = kind === 'cannon' ? 'c_base' : 't_base';
-    super(scene, wx, wy, baseTex);
-    this.setScale(kind === 'arrow' ? ARROW_TOWER_BASE_SCALE : CANNON_TOWER_BASE_SCALE);
+    super(scene, wx, wy, TOWERS[kind].base);
+    this.kind = kind;
+    this.setScale(this.baseScale);
     scene.add.existing(this);
     scene.physics.add.existing(this, true); // static
-    this.kind = kind;
     this.tileX = tileX;
     this.tileY = tileY;
     this.setDepth(6);
@@ -57,7 +57,8 @@ export class Tower extends Phaser.Physics.Arcade.Sprite {
     body.updateFromGameObject();
 
     this.top = (kind === 'arrow' ? createArrowTowerArcher(scene, wx, wy)
-      : createCannonTowerGun(scene, wx, wy + CANNON_TOWER_PLATFORM_Y)).setDepth(7);
+      : kind === 'cannon' ? createCannonTowerGun(scene, wx, wy + CANNON_TOWER_PLATFORM_Y)
+      : scene.add.sprite(wx, wy - 24, kind + '_gem').setScale(.5)).setDepth(7);
 
     this.hpBar = scene.add.graphics().setDepth(TOWER_HP_BAR_DEPTH);
 
@@ -97,9 +98,10 @@ export class Tower extends Phaser.Physics.Arcade.Sprite {
     this.hp = Math.ceil(s.hp * ratio);
     this.applyTierVisual();
     if (this.kind === 'arrow') this.poseArcher(0);
-    else this.poseCannon(0);
-    const baseScale = this.kind === 'arrow' ? ARROW_TOWER_BASE_SCALE : CANNON_TOWER_BASE_SCALE;
-    const topScale = this.kind === 'arrow' ? ARROW_TOWER_ART_SCALE : CANNON_TOWER_WEAPON_SCALE;
+    else if (this.kind === 'cannon') this.poseCannon(0);
+    const baseScale = this.baseScale;
+    const topScale = this.kind === 'arrow' ? ARROW_TOWER_ART_SCALE
+      : this.kind === 'cannon' ? CANNON_TOWER_WEAPON_SCALE : .5;
     this.scene.tweens.add({ targets: this,
       scale: { from: baseScale * 1.15, to: baseScale }, duration: 220, ease: 'Back.Out' });
     this.scene.tweens.add({ targets: this.top,
@@ -112,10 +114,10 @@ export class Tower extends Phaser.Physics.Arcade.Sprite {
     // kills the tower in that window the timer still fires on a destroyed
     // GameObject (Phaser nulls `scene` on destroy) — bail out.
     if (!this.scene) return;
-    const tint = Tower.TIER_TINT[this.kind][this.level] ?? 0xffffff;
-    const baseKey = this.kind === 'arrow' ? 't_base' : 'c_base';
-    this.setTexture(this.level === 0 ? baseKey : `${baseKey}_${this.level}`).setTint(tint);
-    this.top.setTint(tint);
+    const suffix = this.level ? '_' + this.level : '';
+    this.setTexture(TOWERS[this.kind].base + suffix).clearTint();
+    if (this.kind === 'laser' || this.kind === 'lightning') this.top.setTexture(this.kind + '_gem' + suffix);
+    this.top.clearTint();
   }
 
   hurt(amount: number) {

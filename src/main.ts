@@ -122,10 +122,6 @@ function start() {
     overlay.classList.remove('loading');
   });
 
-  // Load meta-progression state (player XP / level / unlocks) once at
-  // boot. The single instance lives on the typed registry and is read
-  // from any scene that needs it. saves to localStorage on every
-  // addXp() so we don't have to plumb writes into scene shutdown.
   const reg = getRegistry(game);
   reg.set('playerProgress', PlayerProgressState.load());
 

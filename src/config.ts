@@ -41,6 +41,22 @@ export const CFG = {
           { hp: 250, fireRate: 1100, range: 240, damage: 22, projectileSpeed: 280, splashRadius: 58, upgradeCost: 110 },
           { hp: 340, fireRate: 850, range: 260, damage: 32, projectileSpeed: 360, splashRadius: 72, upgradeCost: 0 }
         ]
+      },
+      laser: {
+        cost: 70,
+        levels: [
+          { hp: 120, fireRate: 2100, range: 288, damage: 80, projectileSpeed: 0, splashRadius: 0, upgradeCost: 60 },
+          { hp: 170, fireRate: 1800, range: 320, damage: 125, projectileSpeed: 0, splashRadius: 0, upgradeCost: 110 },
+          { hp: 240, fireRate: 1500, range: 352, damage: 200, projectileSpeed: 0, splashRadius: 0, upgradeCost: 0 }
+        ]
+      },
+      lightning: {
+        cost: 70,
+        levels: [
+          { hp: 150, fireRate: 250, range: 128, damage: 2, projectileSpeed: 0, splashRadius: 0, upgradeCost: 60 },
+          { hp: 210, fireRate: 250, range: 144, damage: 3, projectileSpeed: 0, splashRadius: 0, upgradeCost: 110 },
+          { hp: 290, fireRate: 250, range: 160, damage: 5, projectileSpeed: 0, splashRadius: 0, upgradeCost: 0 }
+        ]
       }
     }
   },
@@ -63,6 +79,7 @@ export const CFG = {
     badger: { hp: 40, speed: 40,  dmg: 12, coin: 2, color: 0x8a6a48 },
     // Forest enemies
     wolf:   { hp: 14, speed: 120, dmg: 6,  coin: 1, color: 0x8a8a8a },
+    stone_guardian: { hp: 80, speed: 34, dmg: 17, coin: 3, color: 0x948971 },
     bear:   { hp: 50, speed: 36,  dmg: 14, coin: 3, color: 0x5a3a1a },
     spider: { hp: 18, speed: 55,  dmg: 7,  coin: 1, color: 0x2a2a2a },
     // River flying enemies

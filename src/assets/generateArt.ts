@@ -6,6 +6,7 @@ import Phaser from 'phaser';
 import { CFG } from '../config';
 import { generateRangerArrow } from './art/ranger/textures';
 import { generateArrowTowerProjectile } from './art/arrowTower/rig';
+import { generateCrystalTowers } from './art/crystalTowers';
 import { generateArrowTowerBases } from './art/arrowTower/textures';
 import { generateCannonTowerBases, generateCannonTowerProjectile } from './art/cannonTower/textures';
 import { generateCoinTextures, registerCoinAnimations } from './art/coins';
@@ -104,6 +105,7 @@ export function generateAllArt(scene: Phaser.Scene) {
 
   generateArrowTowerBases(scene);
   generateCannonTowerBases(scene);
+  generateCrystalTowers(scene);
 
   // Off-screen tower indicators
   add(scene, 'ind_arrow',  makeCanvas(32, drawIndicatorArrow()));

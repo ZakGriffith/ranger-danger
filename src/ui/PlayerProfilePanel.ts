@@ -1,7 +1,9 @@
 import Phaser from 'phaser';
 import type { LevelSelectScene } from '../scenes/LevelSelectScene';
 import { getRegistry } from '../core/registry';
-import { UNLOCKS } from '../state/unlocks';
+import { LEVELS } from '../levels';
+import { TOWERS, TOWER_KINDS } from '../state/towers';
+import { KILL_BONUS } from '../state/TowerProgressState';
 import { pointsSpent } from '../state/PlayerProgressState';
 import { POINT_CAP, POINT_PERCENT, POINTS_PER_STAT, UPGRADABLE_STATS, UPGRADE_INFO } from '../state/PlayerUpgradeState';
 import { SFX } from '../audio/sfx';
@@ -104,11 +106,27 @@ export class PlayerProfilePanel {
         () => available() > 0 && draft[stat] < POINTS_PER_STAT, true);
     });
     rule(332);
-    text(42, 353, 'Tower unlocks', 15, 'title');
-    UNLOCKS.forEach((def, i) => {
-      const unlocked = progress.isUnlocked(def.id);
-      text(42, 376 + i * 21, def.label, 11, 'label');
-      text(372, 376 + i * 21, unlocked ? 'Unlocked' : 'Rank ' + def.requiredLevel, 11, unlocked ? 'value' : 'muted', 1);
+    text(42, 349, 'Tower progress', 15, 'title');
+    text(372, 349, `Damage dealt + ${KILL_BONUS} XP per kill`, 10, 'muted', 1);
+    const mastery = progress.towers;
+    TOWER_KINDS.forEach((kind, i) => {
+      const y = 369 + i * 18;
+      const tier = mastery.tier(kind), target = mastery.nextThreshold(kind);
+      const xp = mastery.xp[kind];
+      const debut = LEVELS[TOWERS[kind].mission - 1];
+      if (!xp && !scene.unlockedFor(debut.id)) {
+        text(42, y, TOWERS[kind].name, 11, 'muted');
+        text(372, y, 'Unlocks in ' + debut.name, 10, 'muted', 1);
+        return;
+      }
+      text(42, y, TOWERS[kind].name, 11, 'label');
+      text(116, y, 'Tier ' + tier, 10.5, 'value');
+      const fill = target ? Math.min(xp / target, 1) : 1;
+      const bar = (value: number) => texture('tower_xp_' + value, () => drawMenuProgressCanvas(91, 6, sf, value));
+      image(210, y, bar(0), 91, 6);
+      const earned = image(210, y, bar(1), 91, 6);
+      earned.setCrop(0, 0, earned.width * fill, earned.height);
+      text(372, y, target ? `${xp} / ${target} XP` : 'All tiers unlocked', 10, 'value', 1);
     });
     rule(437);
     button(110, 464, 136, 'Clear points', () => {

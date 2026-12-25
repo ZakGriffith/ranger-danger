@@ -1,4 +1,4 @@
-import type { TowerKind } from '../entities/Tower';
+import type { TowerKind } from './towers';
 
 export type BuildKind = 'none' | 'tower' | 'wall';
 

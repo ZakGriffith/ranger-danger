@@ -97,7 +97,7 @@ test('only the two exact spire footprints snap to build sites and both remain so
   }
 });
 
-test('every falling lane is covered within basic arrow and cannon range from a reachable spire', () => {
+test('basic arrow, cannon and laser towers cover every falling lane from a reachable spire', () => {
   const { net, grid } = fixture();
   for (const site of NORTH_FALLS_FOUNDATIONS) {
     const bankX = site.x < 16 ? 8 : 23;
@@ -114,8 +114,23 @@ test('every falling lane is covered within basic arrow and cannon range from a r
       assert.equal(pose.stage, 'drop');
       const distance = Math.min(...NORTH_FALLS_FOUNDATIONS.map(({ x, y }) =>
         Math.hypot((x + 1) * CFG.tile - pose.x, (y + 1) * CFG.tile - pose.y)));
-      for (const kind of Object.values(CFG.tower.kinds)) assert.ok(distance <= kind.levels[0].range);
+      for (const kind of ['arrow', 'cannon', 'laser']) assert.ok(distance <= CFG.tower.kinds[kind].levels[0].range);
     }
+  }
+});
+
+test('Lightning covers each outer lane during the drop and reaches the central lane at Tier 3', () => {
+  for (const lane of [0, 1, 2]) {
+    const route = new NorthFallsCurrent(lane, 0);
+    let closest = Infinity;
+    for (let time = 1100; time < 1820; time += 10) {
+      const pose = route.sample(time, 0, west);
+      for (const { x, y } of NORTH_FALLS_FOUNDATIONS) {
+        closest = Math.min(closest, Math.hypot((x + 1) * CFG.tile - pose.x, (y + 1) * CFG.tile - pose.y));
+      }
+    }
+    const first = CFG.tower.kinds.lightning.levels.findIndex(level => level.range >= closest);
+    assert.equal(first, lane === 1 ? 2 : 0);
   }
 });
 

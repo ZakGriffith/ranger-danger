@@ -2,9 +2,8 @@ import type Phaser from 'phaser';
 import type { ViewportInfo } from '../viewport';
 import type { Biome } from '../levels';
 import type { BuildKind } from '../state/BuildState';
-import type { TowerKind } from '../entities/Tower';
+import type { TowerKind } from '../state/towers';
 import type { GameEndState } from './registry';
-import type { UnlockDef } from '../state/unlocks';
 
 export type XpBreakdown = {
   rows: { label: string; value: number }[];
@@ -14,7 +13,6 @@ export type XpBreakdown = {
 export type LevelUpPayload = {
   oldLevel: number;
   newLevel: number;
-  unlocked: UnlockDef[];
 };
 
 /** Payload of the `hud` event — assembled by GameScene.hudState(). */

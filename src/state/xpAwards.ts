@@ -68,7 +68,7 @@ export function awardXp(scene: GameScene, xp: XpBreakdown, record?: { key: strin
   getEvents(scene.game.events).emit('xp-gained', xp);
   if (result.leveled) {
     getEvents(scene.game.events).emit('level-up', {
-      oldLevel: result.oldLevel, newLevel: result.newLevel, unlocked: result.unlocked,
+      oldLevel: result.oldLevel, newLevel: result.newLevel,
     });
   }
   return result;

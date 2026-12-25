@@ -29,7 +29,7 @@ test('existing ranks give points, free respec conserves the budget and a reload 
   store.set('td_player_progress', JSON.stringify({ v: 1, totalXp: 1000 }));
   const progress = PlayerProgressState.load();
   assert.equal(progress.availablePoints, 5);
-  assert.ok(progress.isUnlocked('tower_arrow_tier3'));
+  assert.equal(progress.towers.tier('arrow'), 3);
   const draft = { ...emptyPoints(), atkPower: 4, atkRange: 1 };
   assert.ok(progress.allocate(draft));
   assert.equal(progress.availablePoints, 0);
@@ -106,4 +106,57 @@ test('victory repeats, but first clears, chapter awards and medals do not', () =
   }
   assert.equal(endlessWaveXp(19).total, 30);
   assert.equal(endlessWaveXp(20).total, 8);
+});
+
+const { towerAvailable, TOWER_KINDS } = require('../src/state/towers.ts');
+
+test('tower availability uses campaign order, including missions whose IDs predate the new map', () => {
+  const available = id => TOWER_KINDS.filter(kind => towerAvailable(kind, id));
+  assert.deepEqual(available(1), ['arrow']);
+  assert.deepEqual(available(2), ['arrow', 'cannon']);
+  for (const id of [18, 19]) assert.deepEqual(available(id), ['arrow', 'cannon', 'laser']);
+  for (const level of LEVELS.slice(4)) assert.deepEqual(available(level.id), TOWER_KINDS);
+});
+
+test('tower types share their own XP across hits, overkill, rank changes and reloads', () => {
+  const ranger = new PlayerProgressState();
+  const t = ranger.towers;
+  assert.equal(t.tier('arrow'), 2);
+  assert.equal(t.tier('laser'), 1);
+  assert.equal(t.recordHit('laser', 80, 0), 85);
+  assert.equal(t.recordHit('laser', 1, -79), 6);
+  assert.equal(t.recordHit('laser', 0, -99), 0);
+  assert.equal(t.recordHit('laser', 10, 10), 0);
+  assert.equal(t.recordHit('lightning', 10, 8), 2);
+  t.recordHit('laser', 510, 2);
+  assert.equal(t.xp.laser, 599);
+  assert.equal(t.tier('laser'), 1);
+  t.recordHit('laser', 2, 1);
+  assert.equal(t.tier('laser'), 2);
+  assert.equal(t.nextThreshold('laser'), 3000);
+  assert.equal(ranger.totalXp, 0);
+  ranger.setLevel(16);
+  const saved = PlayerProgressState.load();
+  assert.deepEqual(saved.towers.xp, { arrow: 0, cannon: 0, laser: 600, lightning: 2 });
+  assert.equal(saved.towers.tier('cannon'), 1);
+  assert.equal(saved.towers.tier('arrow'), 2);
+  saved.towers.recordHit('laser', 2500, 100);
+  assert.equal(saved.towers.tier('laser'), 3);
+  assert.equal(saved.towers.nextThreshold('laser'), undefined);
+});
+
+test('old saves keep earned tiers once without linking future Ranger ranks to towers', () => {
+  for (const [level, arrow, cannon] of [[4,2,1], [5,3,1], [7,3,2], [10,3,3]]) {
+    const ranger = new PlayerProgressState();
+    ranger.setLevel(level);
+    store.set('td_player_progress', JSON.stringify({v:2, totalXp:ranger.totalXp, best:{'1/easy':80}}));
+    const imported = PlayerProgressState.load();
+    imported.setLevel(20);
+    const saved = PlayerProgressState.load();
+    assert.equal(saved.missionBest('1/easy'), 80);
+    assert.equal(saved.towers.tier('arrow'), arrow);
+    assert.equal(saved.towers.tier('cannon'), cannon);
+    assert.equal(saved.towers.tier('laser'), 1);
+    assert.equal(saved.towers.tier('lightning'), 1);
+  }
 });

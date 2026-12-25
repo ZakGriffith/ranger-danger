@@ -144,7 +144,7 @@ test('the tower demo counts both attackers and never spawns extra snakes', () =>
   }
   assert.equal(ctx.spawned, 9);
   assert.equal(ctx.active, 0);
-  assert.deepEqual(ctx.actions, [['game_press_4', 600]]);
+  assert.deepEqual(ctx.actions, [['game_press_wall', 600]]);
 });
 
 test('the upgrade prompt tracks the shortfall and stops spawning once funded', () => {

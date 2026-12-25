@@ -23,7 +23,7 @@ export class GameWatchTowerStep implements Step {
     if (time < this.spawnAt) return;
     const active = ctx.gameScene.enemies.countActive();
     if (this.kills >= SNAKES && active === 0) {
-      ctx.advanceTo('game_press_4', 600);
+      ctx.advanceTo('game_press_wall', 600);
       return;
     }
     // Both the Ranger and the tower score kills. Avoid spawning a spare pair

@@ -9,7 +9,7 @@ import { GameKillStep } from './steps/gameKill';
 import { gamePress1 } from './steps/gamePress1';
 import { gamePlaceTower } from './steps/gamePlaceTower';
 import { GameWatchTowerStep } from './steps/gameWatchTower';
-import { gamePress4 } from './steps/gamePress4';
+import { gamePressWall } from './steps/gamePressWall';
 import { GamePlaceWallsStep } from './steps/gamePlaceWalls';
 import { GameSellStructuresStep } from './steps/gameSellStructures';
 import { gameFinishWalls } from './steps/gameFinishWalls';
@@ -46,7 +46,7 @@ export function buildStepRegistry(): Map<TutorialStepName, Step> {
   reg.set('game_press_1', gamePress1);
   reg.set('game_place_tower', gamePlaceTower);
   reg.set('game_watch_tower', new GameWatchTowerStep());
-  reg.set('game_press_4', gamePress4);
+  reg.set('game_press_wall', gamePressWall);
   reg.set('game_place_walls', new GamePlaceWallsStep());
   reg.set('game_finish_walls', gameFinishWalls);
   reg.set('game_sell_structures', new GameSellStructuresStep());

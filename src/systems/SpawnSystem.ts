@@ -6,7 +6,7 @@ import { Enemy, EnemyKind } from '../entities/Enemy';
 import { Boss, BossKind } from '../entities/Boss';
 import { Projectile } from '../entities/Projectile';
 import { SFX } from '../audio/sfx';
-import { Biome, isWaveOnlyLevel, STONEBRIDGE_ID } from '../levels';
+import { Biome, isWaveOnlyLevel, DEEPWOOD_RUINS_ID, FORKS_ID, STONEBRIDGE_ID } from '../levels';
 import { STONEBRIDGE_WALKER_ENTRANCES } from '../terrain/stonebridge';
 import type { RiverWalkerKind } from '../assets/art/riverEnemies/walkers';
 import { computeViewport, viewportWorldSize } from '../viewport';
@@ -182,7 +182,7 @@ function pickCampaignDesertKind(levelId: number, wave: number, heavyChance: numb
  *  / spread now that endless mode mixes kinds across biomes. */
 function biomeOfKind(kind: EnemyKind): SpawnBiome {
   switch (kind) {
-    case 'bear': case 'spider': case 'wolf':
+    case 'stone_guardian': case 'bear': case 'spider': case 'wolf':
       return 'forest';
     case 'toad': case 'infected_basic': case 'infected_heavy': case 'infected_runner':
       return 'infected';
@@ -264,6 +264,8 @@ const STONEBRIDGE_GROUND_GROUPS: readonly (readonly {
 ];
 
 export class SpawnSystem {
+  private guardianWave = -1;
+  private nextGuardian = 0;
   private stonebridgeGroundWave = -1;
   private nextStonebridgeGroup = 0;
 
@@ -792,7 +794,8 @@ export class SpawnSystem {
     }
 
     // Runner/wolf pack bursts, independent of the normal spawn cadence.
-    if (scene.waveState.wave >= CFG.spawn.runnerPackStartWave && scene.waveState.waveSpawned < waveSize) {
+    const forks = scene.levelId === FORKS_ID && scene.difficulty !== 'endless';
+    if ((forks || scene.waveState.wave >= CFG.spawn.runnerPackStartWave) && scene.waveState.waveSpawned < waveSize) {
       const cdMin = scene.biome === 'forest' ? CFG.forest.wolfPackCooldownMin
                   : scene.biome === 'infected' ? CFG.infected.runnerPackCooldownMin
                   : scene.biome === 'river' ? CFG.river.dragonflyPackCooldownMin
@@ -823,9 +826,14 @@ export class SpawnSystem {
     const packAngle = sideAngle + (Math.random() - 0.5) * (Math.PI / 2);
     const ca = Math.cos(packAngle), sa = Math.sin(packAngle);
     const tx = -sa, ty = ca;
-    const computeSpawnPos = () => {
+    const forks = scene.levelId === FORKS_ID && scene.difficulty !== 'endless';
+    const computeSpawnPos = (index: number) => {
       const px = scene.player.x, py = scene.player.y;
       const jitter = Phaser.Math.Between(-18, 18);
+      if (forks) {
+        const angle = packAngle + (index % 3) * 2 * Math.PI / 3;
+        return { cx: px + Math.cos(angle) * spawnR + jitter, cy: py + Math.sin(angle) * spawnR };
+      }
       return {
         cx: px + ca * spawnR + tx * jitter,
         cy: py + sa * spawnR + ty * jitter,
@@ -851,13 +859,14 @@ export class SpawnSystem {
                : packBiome === 'castle' ? CFG.castle.impPackSize
                : packBiome === 'desert' ? CFG.desert.mitePackSize
                : CFG.spawn.runnerPackSize;
-    const n = packBiome === 'forest' ? base + Phaser.Math.Between(0, 5) : base;
-    const delay = 150;
+    const n = forks ? (scene.waveState.wave === 0 ? 6 : 9)
+      : packBiome === 'forest' ? base + Phaser.Math.Between(0, 5) : base;
+    const delay = forks ? 70 : 150;
     const toSpawn = Math.min(n, waveSize - scene.waveState.waveSpawned);
     for (let i = 0; i < toSpawn; i++) {
       scene.waveState.recordSpawn();
       if (i === 0) {
-        const { cx, cy } = computeSpawnPos();
+        const { cx, cy } = computeSpawnPos(i);
         const safe = this.safeSpawnPos(cx, cy);
         const e = new Enemy(scene, safe.x, safe.y, packKind);
         this.applyEnemyDifficulty(e);
@@ -865,7 +874,7 @@ export class SpawnSystem {
       } else {
         scene.time.delayedCall(delay * i, () => {
           if (scene.endState.gameOver) return;
-          const { cx, cy } = computeSpawnPos();
+          const { cx, cy } = computeSpawnPos(i);
           const safe = this.safeSpawnPos(cx + Phaser.Math.Between(-8, 8), cy + Phaser.Math.Between(-8, 8));
           const e = new Enemy(scene, safe.x, safe.y, packKind);
           this.applyEnemyDifficulty(e);
@@ -947,7 +956,19 @@ export class SpawnSystem {
     if (scene.difficulty === 'endless') {
       kind = pickEndlessEnemyKind(scene.biome as SpawnBiome, scene.bossState.endlessBossesCleared, scene.heavyChance, blockToads);
     } else if (scene.biome === 'forest') {
-      kind = Math.random() < scene.heavyChance ? 'bear' : 'spider';
+      const wave = scene.waveState;
+      if (wave.wave !== this.guardianWave) {
+        this.guardianWave = wave.wave;
+        this.nextGuardian = 0;
+      }
+      const progress = wave.waveSpawned / scene.levelWaveSize;
+      const interval = wave.wave === 0 ? .22 : .14;
+      if (scene.levelId === DEEPWOOD_RUINS_ID && progress >= .04 + this.nextGuardian * interval && progress < .83) {
+        kind = 'stone_guardian';
+        this.nextGuardian++;
+      } else {
+        kind = Math.random() < scene.heavyChance ? 'bear' : 'spider';
+      }
     } else if (scene.biome === 'infected') {
       if (blockToads) {
         kind = Math.random() < scene.heavyChance ? 'infected_heavy' : 'infected_basic';

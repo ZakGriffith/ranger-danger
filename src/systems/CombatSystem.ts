@@ -14,6 +14,9 @@ import { CANNON_TOWER_BALL_RADIUS } from '../assets/art/cannonTower/ball';
 import { CANNON_TOWER_WEAPON_SCALE } from '../assets/art/cannonTower/base';
 import { CANNON_TOWER_RECOIL_DURATION, CANNON_TOWER_RELEASE } from '../assets/art/cannonTower/gun';
 import { getCannonTowerAim, getCannonTowerShot } from '../assets/art/cannonTower/rig';
+import { TowerProgressSystem } from './TowerProgressSystem';
+import { CrystalTowerSystem } from './CrystalTowerSystem';
+import type { TowerKind } from '../state/towers';
 import type { Tower } from '../entities/Tower';
 import type { GameScene } from '../scenes/GameScene';
 
@@ -30,10 +33,17 @@ const CANNON_FUSE_MS = 180;
  * (including the cannon explosion VFX + crater).
  */
 export class CombatSystem {
-  constructor(private scene: GameScene) {}
+  readonly towerProgress: TowerProgressSystem;
+  private readonly crystals: CrystalTowerSystem;
+
+  constructor(private scene: GameScene) {
+    this.crystals = new CrystalTowerSystem(scene);
+    this.towerProgress = new TowerProgressSystem(scene);
+  }
 
   updateTowers(time: number) {
     const scene = this.scene;
+    this.crystals.beginFrame();
     for (const tower of scene.towers) {
       tower.drawHpBar();
       // Pending sale — tower stops firing during the sell countdown so the
@@ -41,14 +51,17 @@ export class CombatSystem {
       // Walls keep blocking enemies until the timer completes (handled by
       // the grid still containing them until executeSell).
       if (scene.sellTimers.has(tower)) {
+        tower.charge = null;
         if (tower.kind === 'cannon') tower.poseCannon(0);
         continue;
       }
 
       if (tower.kind === 'cannon') {
         this.updateCannonTower(tower, time);
-      } else {
+      } else if (tower.kind === 'arrow') {
         this.updateArrowTower(tower, time);
+      } else {
+        this.crystals.update(tower, time);
       }
     }
   }
@@ -83,6 +96,7 @@ export class CombatSystem {
     const scale = CANNON_TOWER_WEAPON_SCALE * (1 + tier / CANNON_TOWER_BALL_RADIUS);
     SFX.play('cannonShoot');
     const projectile = this.spawnProjectile(muzzle.x, muzzle.y, aim.x, aim.y, projectileSpeed, damage, splashRadius, scale);
+    projectile.towerKind = tower.kind;
     const flightDistance = Math.max(0, projectile.totalDist - CANNON_IMPACT_RADIUS);
     const groundAngle = Math.atan2(aim.y - tower.y, aim.x - tower.x);
     const southward = (1 + Math.sin(groundAngle)) / 2;
@@ -130,7 +144,7 @@ export class CombatSystem {
     const scale = .5 + tower.level * .12;
     const tint = tower.level === 2 ? 0xffd67a : tower.level === 1 ? 0x9fd9ff : 0;
     SFX.play('arrowShoot');
-    this.spawnProjectile(x, y, aimX, aimY, projectileSpeed, damage, 0, scale, tint, target, ARROW_TOWER_PROJECTILE_TEXTURE);
+    this.spawnProjectile(x, y, aimX, aimY, projectileSpeed, damage, 0, scale, tint, target, ARROW_TOWER_PROJECTILE_TEXTURE).towerKind = tower.kind;
   }
 
   /**
@@ -347,23 +361,25 @@ export class CombatSystem {
     if (!pr.active || !b.active || b.dying) return;
     // Cannonballs ignore direct hits — they explode on reaching their ground target
     if (pr.groundTarget) return;
-    const damage = pr.damage;
+    const { damage, towerKind } = pr;
     const spark = scene.add.sprite(pr.x, pr.y, 'fx_hit_0').setDepth(15).setScale(0.5);
     spark.play('fx-hit');
     spark.once('animationcomplete', () => spark.destroy());
     pr.destroy();
-    this.applyDamageToBoss(b, damage);
+    this.applyDamageToBoss(b, damage, towerKind);
   }
 
-  applyDamageToBoss(b: Boss, damage: number) {
+  applyDamageToBoss(b: Boss, damage: number, source?: TowerKind) {
     const scene = this.scene;
     if (!b.active || b.dying) return;
-    SFX.play('hit');
-    const dmgApplied = Math.min(damage, Math.max(0, b.hp));
+    if (source !== 'lightning') SFX.play('hit');
+    const before = b.hp;
     const mirageActive = !!(b as any)._mirageActive;
     const mirageLethal = mirageActive && damage >= b.hp;
+    const { x, y } = b;
     b.hurt(damage);
-    scene.runStats.damageDealt += dmgApplied;
+    scene.runStats.damageDealt += before - Math.max(0, b.hp);
+    if (source) this.towerProgress.credit(source, before, b.hp, x, y);
     if (mirageLethal) {
       scene.enemyBoss.resolveMirageDeath(b);
       return;
@@ -417,7 +433,7 @@ export class CombatSystem {
     // Cannonballs ignore direct hits — they explode on reaching their ground target
     if (pr.groundTarget) return;
 
-    this.applyDamageToEnemy(e, pr.damage);
+    this.applyDamageToEnemy(e, pr.damage, pr.towerKind);
     const spark = scene.add.sprite(pr.x, pr.y, 'fx_hit_0').setDepth(15).setScale(0.5);
     spark.play('fx-hit');
     spark.once('animationcomplete', () => spark.destroy());
@@ -425,18 +441,19 @@ export class CombatSystem {
   }
 
   /** Damage a single enemy and handle its death drops/counts. */
-  applyDamageToEnemy(e: Enemy, dmg: number) {
+  applyDamageToEnemy(e: Enemy, dmg: number, source?: TowerKind) {
     const scene = this.scene;
     if (!e?.targetable) return;
-    SFX.play('hit');
-    const dmgApplied = Math.min(dmg, Math.max(0, e.hp));
+    if (source !== 'lightning') SFX.play('hit');
+    const before = e.hp;
     const { x, y } = e;
     e.hurt(dmg);
-    scene.runStats.damageDealt += dmgApplied;
+    scene.runStats.damageDealt += before - Math.max(0, e.hp);
+    if (source) this.towerProgress.credit(source, before, e.hp, x, y);
     if (e.hp <= 0) {
       if (!e.noCoinDrop) {
         const tier =
-          e.kind === 'heavy' || e.kind === 'badger' || e.kind === 'bear' || e.kind === 'infected_heavy' ? 'silver' :
+          e.kind === 'heavy' || e.kind === 'badger' || e.kind === 'bear' || e.kind === 'stone_guardian' || e.kind === 'infected_heavy' ? 'silver' :
                                                      'bronze';
         scene.coinSystem.drop(x + Phaser.Math.Between(-4, 4), y + Phaser.Math.Between(-4, 4), tier);
       }
@@ -555,20 +572,13 @@ export class CombatSystem {
     });
     for (const en of hitList) {
       this.spawnCannonSplashHitFeedback(en, x, y);
-      this.applyDamageToEnemy(en, dmg);
+      this.applyDamageToEnemy(en, dmg, 'cannon');
     }
 
-    // Also chip the boss if in range
-    if (scene.bossState.boss && scene.bossState.boss.active && !scene.bossState.boss.dying) {
-      const dx = scene.bossState.boss.x - x, dy = scene.bossState.boss.y - y;
-      if (dx * dx + dy * dy <= r2) {
-        scene.bossState.boss.hurt(Math.floor(dmg * 0.6));
-        getEvents(scene.game.events).emit('boss-hp', { hp: scene.bossState.boss.hp, maxHp: scene.bossState.boss.maxHp });
-        getRegistry(scene.game).set('bossHp', scene.bossState.boss.hp);
-        if (scene.bossState.boss.dying) {
-          getRegistry(scene.game).set('bossActive', false);
-          this.dropBossLoot(scene.bossState.boss);
-        }
+    const { boss, midBoss } = scene.bossState;
+    for (const b of midBoss && midBoss !== boss ? [boss, midBoss] : [boss]) {
+      if (b?.active && !b.dying && b.visible && (b.x - x) ** 2 + (b.y - y) ** 2 <= r2) {
+        this.applyDamageToBoss(b, Math.floor(dmg * .6), 'cannon');
       }
     }
   }

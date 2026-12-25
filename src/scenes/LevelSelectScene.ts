@@ -68,7 +68,7 @@ export class LevelSelectScene extends Phaser.Scene {
 
   /** Unlocked-for-the-UI: wraps the medal-based isLevelUnlocked check
    *  with the testing override that opens every level. */
-  private unlockedFor(levelId: number): boolean {
+  unlockedFor(levelId: number): boolean {
     if (this.testUnlockAll) return true;
     return isLevelUnlocked(this.medalStore, levelId);
   }

@@ -1,3 +1,4 @@
+import { drawCrystalTower } from './crystalTowers';
 import { CFG } from '../../config';
 import { drawArrowTowerBase } from './arrowTower/base';
 import { drawArrowTowerArcher } from './arrowTower/archer';
@@ -94,7 +95,7 @@ export function drawGoldCoinCanvas(r: number, sf: number): HTMLCanvasElement {
   return c;
 }
 
-export type HotbarIcon = 'arrow' | 'cannon' | 'wall';
+export type HotbarIcon = 'arrow' | 'cannon' | 'laser' | 'lightning' | 'wall';
 
 /** A hotbar icon: the tower or wall drawn from its own art at a size that fits a px square. */
 export function drawHotbarIconCanvas(kind: HotbarIcon, px: number, sf: number): HTMLCanvasElement {
@@ -109,6 +110,9 @@ export function drawHotbarIconCanvas(kind: HotbarIcon, px: number, sf: number): 
     drawFoundryBase(b, 0);
     b.translate(0, CANNON_TOWER_DECK_Y); b.scale(CANNON_TOWER_WEAPON_SIZE_MULTIPLIER, CANNON_TOWER_WEAPON_SIZE_MULTIPLIER);
     drawCannonTowerGun(b, 0, 0, 0);
+  } else if (kind === 'laser' || kind === 'lightning') {
+    b.scale(D, D); b.translate(40, 54);
+    drawCrystalTower(b, kind, 0, 'full');
   } else {
     b.scale(D, D); b.translate(40 - WALL_TEXTURE_SIZE / 2 + (WALL_TEXTURE_SIZE - CFG.tile) / 2, 50 - WALL_TEXTURE_SIZE / 2 + (WALL_TEXTURE_SIZE - CFG.tile) / 2);
     drawFieldstoneWall(b, 0);

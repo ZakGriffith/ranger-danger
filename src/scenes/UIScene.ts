@@ -2,7 +2,8 @@ import Phaser from 'phaser';
 import { getRegistry } from '../core/registry';
 import { getEvents } from '../core/events';
 import { CFG } from '../config';
-import { DIFFICULTY_LABELS, LEVELS, isWaveOnlyLevel } from '../levels';
+import { TOWERS, towerAvailable, type TowerKind } from '../state/towers';
+import { DEEPWOOD_RUINS_ID, FORKS_ID, DIFFICULTY_LABELS, LEVELS, isWaveOnlyLevel } from '../levels';
 import { SFX } from '../audio/sfx';
 import { VirtualJoystick } from '../ui/VirtualJoystick';
 import { drawRewardTally, tallyHeight } from '../ui/RewardTally';
@@ -45,7 +46,8 @@ export class UIScene extends Phaser.Scene {
   moneyText!: Phaser.GameObjects.Text;
   btnTower!: SelectableContainer;
   btnCannon!: SelectableContainer;
-  btnMage!: Phaser.GameObjects.Container;
+  btnLaser!: SelectableContainer;
+  btnLightning!: SelectableContainer;
   btnWall!: SelectableContainer;
   btnSpeed!: Phaser.GameObjects.Container;
   speedLabel!: Phaser.GameObjects.Text;
@@ -121,11 +123,8 @@ export class UIScene extends Phaser.Scene {
     // feels noisy.
     const game = this.scene.get('Game') as GameScene;
     if (game?.endState?.gameOver) return;
-    const unlocks = p.unlocked.length > 0
-      ? ` • UNLOCKED: ${p.unlocked.map((u) => u.label).join(', ')}`
-      : '';
     this.showIntroToast(
-      `LEVEL UP!  LVL ${p.oldLevel} → ${p.newLevel}${unlocks}`,
+      `LEVEL UP!  LVL ${p.oldLevel} → ${p.newLevel}`,
       0x8a78ff, // progression purple
       this.p(150),
       3500,
@@ -151,6 +150,8 @@ export class UIScene extends Phaser.Scene {
     if (!active) this.buildErrorText.setVisible(false);
     this.btnTower.setSelected?.(active && kind === 'tower' && towerKind === 'arrow');
     this.btnCannon.setSelected?.(active && kind === 'tower' && towerKind === 'cannon');
+    this.btnLaser.setSelected?.(active && kind === 'tower' && towerKind === 'laser');
+    this.btnLightning.setSelected?.(active && kind === 'tower' && towerKind === 'lightning');
     this.btnWall.setSelected?.(active && kind === 'wall');
   };
 
@@ -357,25 +358,13 @@ export class UIScene extends Phaser.Scene {
     this.menuButton = this.makeMenuButton(menuX, menuY);
 
     // Bottom-center equipment slots
-    const slotSize = this.p(this.isMobile ? 48 : 56);
-    const slotGap = this.p(10);
-    const slots = 5;
+    const slots = 6;
+    const slotGap = this.p(this.isMobile ? 5 : 10);
+    const slotSize = Math.min(this.p(this.isMobile ? 48 : 56), (W - slotGap * (slots + 1)) / slots);
     const hotbarY = H - slotSize - this.p(32); // extra room for labels below
     const barCenterX = W / 2;
 
     const slotX = (i: number) => barCenterX - (slots * slotSize + (slots - 1) * slotGap) / 2 + i * (slotSize + slotGap) + slotSize / 2;
-
-    this.btnTower = this.makeHotbarSlot(slotX(0), hotbarY, slotSize, slotSize, 'arrow', 'ARROW', CFG.tower.kinds.arrow.cost,
-      () => getEvents(this.game.events).emit('ui-build', 'tower', 'arrow'));
-    // Cannon is locked on the meadow level (intro) — unlocks from forest on.
-    const cannonLocked = this.levelId === 1;
-    this.btnCannon = this.makeHotbarSlot(slotX(1), hotbarY, slotSize, slotSize, 'cannon', 'CANNON',
-      cannonLocked ? undefined : CFG.tower.kinds.cannon.cost,
-      cannonLocked
-        ? () => { /* locked on meadow */ }
-        : () => getEvents(this.game.events).emit('ui-build', 'tower', 'cannon'));
-    this.btnMage = this.makeHotbarSlot(slotX(2), hotbarY, slotSize, slotSize, 'mage', 'MAGE', undefined,
-      () => { /* locked — mage tower not yet implemented */ });
 
     /** Build the padlock + dim overlay used on locked hotbar slots. */
     const buildLockOverlay = () => {
@@ -394,11 +383,22 @@ export class UIScene extends Phaser.Scene {
       g.fillRect(lx - this.p(1), ly + this.p(5), this.p(2), this.p(3));
       return g;
     };
-    this.btnMage.add(buildLockOverlay());
-    if (cannonLocked) this.btnCannon.add(buildLockOverlay());
-    this.btnWall = this.makeHotbarSlot(slotX(3), hotbarY, slotSize, slotSize, 'wall', 'WALL', CFG.wall.cost,
+    const towerSlot = (i: number, kind: TowerKind) => {
+      const unlocked = towerAvailable(kind, this.levelId);
+      const slot = this.makeHotbarSlot(slotX(i), hotbarY, slotSize, slotSize, kind, TOWERS[kind].name.toUpperCase(),
+        unlocked ? CFG.tower.kinds[kind].cost : undefined, () => {
+          if (unlocked) getEvents(this.game.events).emit('ui-build', 'tower', kind);
+        });
+      if (!unlocked) slot.add(buildLockOverlay());
+      return slot;
+    };
+    this.btnTower = towerSlot(0, 'arrow');
+    this.btnCannon = towerSlot(1, 'cannon');
+    this.btnLaser = towerSlot(2, 'laser');
+    this.btnLightning = towerSlot(3, 'lightning');
+    this.btnWall = this.makeHotbarSlot(slotX(4), hotbarY, slotSize, slotSize, 'wall', 'WALL', CFG.wall.cost,
       () => getEvents(this.game.events).emit('ui-build', 'wall'));
-    this.btnSpeed = this.makeHotbarSlot(slotX(4), hotbarY, slotSize, slotSize, 'speed', 'SPEED', undefined,
+    this.btnSpeed = this.makeHotbarSlot(slotX(5), hotbarY, slotSize, slotSize, 'speed', 'SPEED', undefined,
       () => { if (!this.speedLocked) this.cycleSpeed(); });
     // Speed cycle text overlay — initial text matches the persisted speedIdx
     // so a restart (e.g. viewport rotation) doesn't desync from GameScene.
@@ -416,8 +416,9 @@ export class UIScene extends Phaser.Scene {
     if (!this.isMobile) {
       this.addHotbarKey(this.btnTower, '1', slotSize);
       this.addHotbarKey(this.btnCannon, '2', slotSize);
-      this.addHotbarKey(this.btnMage, '3', slotSize);
-      this.addHotbarKey(this.btnWall, '4', slotSize);
+      this.addHotbarKey(this.btnLaser, '3', slotSize);
+      this.addHotbarKey(this.btnLightning, '4', slotSize);
+      this.addHotbarKey(this.btnWall, '5', slotSize);
       this.addHotbarKey(this.btnSpeed, 'SPC', slotSize);
     }
 
@@ -522,7 +523,7 @@ export class UIScene extends Phaser.Scene {
     ]);
 
     // Build mode cancel hint (sits closest to the hotbar)
-    const hotbarTop = H - this.p(this.isMobile ? 48 : 56) - this.p(32); // matches hotbarY
+    const hotbarTop = hotbarY;
     this.buildHintText = this.add.text(W / 2, hotbarTop - this.p(18),
       this.isMobile
         ? 'Tap the selected button again to stop building'
@@ -584,6 +585,15 @@ export class UIScene extends Phaser.Scene {
     if (!bootingForResize && this.levelId === 2 && localStorage.getItem('td_seen_forest_intro') !== 'true') {
       this.showForestIntroToast();
       localStorage.setItem('td_seen_forest_intro', 'true');
+    }
+
+    if (!bootingForResize && this.levelId === DEEPWOOD_RUINS_ID && !localStorage.getItem('td_seen_laser')) {
+      this.showIntroToast('Laser Tower unlocked!\nA charged beam hits the strongest enemy.\nWatch for Stone Guardians.', 0xce6846, this.p(150));
+      localStorage.setItem('td_seen_laser', 'true');
+    }
+    if (!bootingForResize && this.levelId === FORKS_ID && !localStorage.getItem('td_seen_lightning')) {
+      this.showIntroToast('Lightning Tower unlocked!\nIt zaps every enemy nearby.\nLead dragonflies through its range.', 0x5ac9ef, this.p(150));
+      localStorage.setItem('td_seen_lightning', 'true');
     }
 
     // First time the player drops into the infected level (level 3),
@@ -831,7 +841,7 @@ export class UIScene extends Phaser.Scene {
     const controls = this.isMobile
       ? [
           ['Move ranger', 'On-screen joystick'],
-          ['Choose build item', 'Tap Arrow, Cannon, Wall, or Speed slot'],
+          ['Choose build item', 'Tap a tower or Wall'],
           ['Place build item', 'Tap a valid tile'],
           ['Place/select tower', 'Tap the map or an existing tower'],
           ['Leave build menu', 'Tap the selected hotbar item again'],
@@ -839,9 +849,9 @@ export class UIScene extends Phaser.Scene {
         ]
       : [
           ['Move ranger', 'WASD or Arrow Keys'],
-          ['Choose build item', '1 Arrow Tower, 2 Cannon, 4 Wall'],
+          ['Choose build item', '1 Arrow, 2 Cannon, 3 Laser, 4 Lightning, 5 Wall'],
           ['Place/select tower', 'Left-click'],
-          ['Sell walls', '4, then click a wall or Shift-drag a row'],
+          ['Sell walls', '5, then click a wall or Shift-drag a row'],
           ['Leave build menu', 'Right-click, B, or ESC'],
           ['Cycle speed', 'Space or hotbar speed slot'],
           ['Pause/menu', 'M or MENU button'],
@@ -886,7 +896,7 @@ export class UIScene extends Phaser.Scene {
     slot.add([badge, label]);
   }
 
-  makeHotbarSlot(cx: number, topY: number, w: number, h: number, icon: string, name: string, cost: number | undefined, onClick: () => void): SelectableContainer {
+  makeHotbarSlot(cx: number, topY: number, w: number, h: number, icon: HotbarIcon | 'speed', name: string, cost: number | undefined, onClick: () => void): SelectableContainer {
     const my = topY + h / 2;
     const c = this.add.container(cx, my) as SelectableContainer;
 
@@ -905,9 +915,9 @@ export class UIScene extends Phaser.Scene {
     hitRect.on('pointerout', () => { isHover = false; drawSlot(); });
 
     const items: Phaser.GameObjects.GameObject[] = [g, hitRect];
-    if (icon === 'arrow' || icon === 'cannon' || icon === 'wall') {
+    if (icon !== 'speed') {
       const iconPx = bw;
-      const iconImg = this.add.image(0, 0, this.canvasTexture(`hud_icon_${icon}_${iconPx}`, () => drawHotbarIconCanvas(icon as HotbarIcon, iconPx, this.sf)))
+      const iconImg = this.add.image(0, 0, this.canvasTexture(`hud_icon_${icon}_${iconPx}`, () => drawHotbarIconCanvas(icon, iconPx, this.sf)))
         .setDisplaySize(this.p(iconPx), this.p(iconPx));
       items.push(iconImg);
     }
@@ -1235,7 +1245,7 @@ export class UIScene extends Phaser.Scene {
                        t.y > wv.y - margin && t.y < wv.bottom + margin;
       let ind = this.towerIndicators.get(t);
       if (!ind) {
-        const texKey = t.kind === 'arrow' ? 'ind_arrow' : 'ind_cannon';
+        const texKey = `ind_${t.kind}`;
         const bg = this.add.sprite(0, 0, texKey)
           .setDepth(950).setScale(iconScale).setAlpha(0.9).setVisible(false);
         const ptr = this.add.sprite(0, 0, 'ind_ptr')

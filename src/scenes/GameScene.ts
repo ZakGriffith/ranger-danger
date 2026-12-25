@@ -16,7 +16,8 @@ import { CFG } from '../config';
 import { Player } from '../entities/Player';
 import { Enemy, EnemyKind } from '../entities/Enemy';
 import { DEBUG } from '../debug.config';
-import { Tower, TowerKind } from '../entities/Tower';
+import type { TowerKind } from '../state/towers';
+import { Tower } from '../entities/Tower';
 import { Wall } from '../entities/Wall';
 import { Projectile } from '../entities/Projectile';
 import { Coin } from '../entities/Coin';
@@ -87,7 +88,7 @@ type GameSceneInitData = {
 };
 
 type GameKeys = Record<
-  'W' | 'A' | 'S' | 'D' | 'UP' | 'DOWN' | 'LEFT' | 'RIGHT' | 'ONE' | 'TWO' | 'THREE' | 'FOUR' | 'X' | 'ESC',
+  'W' | 'A' | 'S' | 'D' | 'UP' | 'DOWN' | 'LEFT' | 'RIGHT' | 'ONE' | 'TWO' | 'THREE' | 'FOUR' | 'FIVE' | 'X' | 'ESC',
   Phaser.Input.Keyboard.Key
 >;
 
@@ -578,22 +579,20 @@ export class GameScene extends Phaser.Scene {
     // boss overlaps set up when boss spawns (since it's created later)
 
     // input
-    this.keys = this.input.keyboard!.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT,ONE,TWO,THREE,FOUR,X,ESC') as GameKeys;
+    this.keys = this.input.keyboard!.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT,ONE,TWO,THREE,FOUR,FIVE,X,ESC') as GameKeys;
     this.input.keyboard!.on('keydown-ONE', () => {
       const ts = getRegistry(this.game).get('tutorialStep');
       if (ts && ts !== 'game_press_1' && ts !== 'game_place_tower') return;
       this.build.toggleBuild('tower', 'arrow');
     });
-    this.input.keyboard!.on('keydown-TWO', () => {
-      if (getRegistry(this.game).get('tutorialStep')) return; // blocked during tutorial
-      // Cannon is locked on the meadow level (intro). Unlocked from forest on.
-      if (this.biome === 'grasslands') return;
-      this.build.toggleBuild('tower', 'cannon');
-    });
-    // Key 3 reserved for mage tower (not yet implemented)
+    for (const [key, kind] of [['TWO', 'cannon'], ['THREE', 'laser'], ['FOUR', 'lightning']] as const) {
+      this.input.keyboard!.on(`keydown-${key}`, () => {
+        if (!getRegistry(this.game).get('tutorialStep')) this.build.toggleBuild('tower', kind);
+      });
+    }
     const wallToolAllowed = (step: string) =>
-      step === 'game_press_4' || step === 'game_place_walls' || step === 'game_finish_walls';
-    this.input.keyboard!.on('keydown-FOUR', () => {
+      step === 'game_press_wall' || step === 'game_place_walls' || step === 'game_finish_walls';
+    this.input.keyboard!.on('keydown-FIVE', () => {
       const ts = getRegistry(this.game).get('tutorialStep');
       if (ts && !wallToolAllowed(ts)) return;
       this.build.toggleBuild('wall');
@@ -603,7 +602,7 @@ export class GameScene extends Phaser.Scene {
       else this.build.setBuild('none');
     });
     // 'B' is a dedicated build-cancel key — handy while wall-building since
-    // the wall hotkey is '4' (not adjacent to ESC). No-ops outside of
+    // the wall hotkey is '5' (not adjacent to ESC). No-ops outside of
     // build mode so it won't fight other bindings.
     this.input.keyboard!.on('keydown-B', () => {
       if (this.buildState.kind !== 'none') this.build.setBuild('none');

@@ -214,7 +214,9 @@ export class EndSystem {
 
   private finish(win: boolean) {
     const scene = this.scene;
+    scene.combat.towerProgress.flush();
     const payload: GameEndState = {
+      towerXp: { ...scene.combat.towerProgress.gained },
       win, kills: scene.player.kills, money: scene.player.money,
       xpBreakdown: { rows: [], total: 0 },
     };
@@ -232,10 +234,7 @@ export class EndSystem {
       const { xp, progress } = campaignXp(scene, scene.difficulty, win, loadMedals(), best);
       payload.xpBreakdown = xp;
       payload.missionProgress = progress;
-      if (xp.total) {
-        const result = awardXp(scene, xp, { key, value: progress });
-        if (result.leveled) payload.levelUp = result;
-      }
+      if (xp.total) awardXp(scene, xp, { key, value: progress });
       if (win) saveMedal(scene.levelId, scene.difficulty);
     }
     getRegistry(scene.game).set('gameEndState', payload);

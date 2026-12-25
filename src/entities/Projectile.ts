@@ -1,8 +1,10 @@
+import type { TowerKind } from '../state/towers';
 import Phaser from 'phaser';
 import { RANGER_ARROW_TIP_X } from '../assets/art/ranger/textures';
 import { CANNON_TOWER_PROJECTILE_TEXTURE } from '../assets/art/cannonTower/textures';
 
 export class Projectile extends Phaser.Physics.Arcade.Sprite {
+  towerKind?: TowerKind;
   damage = 10;
   lifetime = 1500;
   born = 0;

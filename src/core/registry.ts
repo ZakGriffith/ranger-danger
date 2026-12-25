@@ -1,7 +1,7 @@
 import type { Biome } from '../levels';
 import type { RunStatsSnapshot } from '../state/RunStats';
 import type { PlayerProgressState } from '../state/PlayerProgressState';
-import type { UnlockDef } from '../state/unlocks';
+import type { TowerXp } from '../state/TowerProgressState';
 import type { XpBreakdown } from './events';
 
 /**
@@ -16,9 +16,7 @@ export type GameEndState = {
   runStats?: RunStatsSnapshot;
   xpBreakdown: XpBreakdown;
   missionProgress?: number;
-  /** Set when this run's XP gain crossed at least one level boundary.
-   *  Used by the summary UI to show the level-up pop / unlock callout. */
-  levelUp?: { oldLevel: number; newLevel: number; unlocked: UnlockDef[] };
+  towerXp: TowerXp;
 };
 
 /**
@@ -69,7 +67,7 @@ export interface RegistrySchema {
   gameEndState: GameEndState | undefined;
 
   // ---- Meta-progression (persists across runs/levels) ----
-  /** Player XP/level + unlocks. Loaded once from localStorage at game
+  /** Ranger and tower progression. Loaded once from localStorage at game
    *  boot in main.ts, mutated by EndSystem on win and per-wave in
    *  endless. Saves to localStorage on every addXp(). */
   playerProgress: PlayerProgressState;

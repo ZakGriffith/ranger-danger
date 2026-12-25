@@ -18,7 +18,7 @@ export type TutorialStepName =
   | 'game_press_1'
   | 'game_place_tower'
   | 'game_watch_tower'
-  | 'game_press_4'
+  | 'game_press_wall'
   | 'game_place_walls'
   | 'game_finish_walls'
   | 'game_sell_structures'

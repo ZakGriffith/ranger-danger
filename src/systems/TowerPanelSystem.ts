@@ -3,33 +3,10 @@ import { getRegistry } from '../core/registry';
 import { getEvents } from '../core/events';
 import { Tower } from '../entities/Tower';
 import { SFX } from '../audio/sfx';
-import { UNLOCKS, type UnlockId } from '../state/unlocks';
 import type { GameScene } from '../scenes/GameScene';
-import type { TowerKind } from '../entities/Tower';
+import { TOWERS } from '../state/towers';
 import { centerGoldPrice, goldCoinTexture } from '../ui/goldPrice';
 import { menuTexture, menuTextStyle, menuButtonTextKind, journalCard, drawMenuButtonCanvas, type MenuButtonState, type MenuTextKind } from '../assets/art/menuChrome';
-
-/** Lookup table: which player-level unlock gates the NEXT upgrade for
- *  a tower of the given kind sitting at the given level. Absent
- *  entries (e.g. arrow level 0 → 1) are always free. */
-const TIER_UNLOCK: Partial<Record<TowerKind, Record<number, UnlockId>>> = {
-  arrow: {
-    1: 'tower_arrow_tier3',
-  },
-  cannon: {
-    0: 'tower_cannon_tier2',
-    1: 'tower_cannon_tier3',
-  },
-};
-
-function tierUnlockInfo(scene: GameScene, t: Tower): { id: UnlockId; required: number; unlocked: boolean } | null {
-  const id = TIER_UNLOCK[t.kind]?.[t.level];
-  if (!id) return null;
-  const def = UNLOCKS.find((u) => u.id === id);
-  if (!def) return null;
-  const progress = getRegistry(scene.game).get('playerProgress');
-  return { id, required: def.requiredLevel, unlocked: progress.isUnlocked(id) };
-}
 
 /**
  * Tower selection ring + the upgrade/sell panel that appears above (or
@@ -101,13 +78,14 @@ export class TowerPanelSystem {
     const scale = scene.sf / camera.zoom;
     const current = t.stats();
     const next = CFG.tower.kinds[t.kind].levels[t.level + 1];
-    const gate = tierUnlockInfo(scene, t);
+    const mastery = getRegistry(scene.game).get('playerProgress').towers;
+    const locked = next && mastery.tier(t.kind) < t.level + 2;
     const cost = t.upgradeCost();
     const selling = scene.sellTimers.has(t);
     const tutorial = getRegistry(scene.game).get('tutorialActive');
     const refund = Math.floor(t.totalSpent * 0.5);
     const message = selling ? 'Sale pending • Cancel to keep this tower'
-      : gate && !gate.unlocked ? `Unlock Tier ${t.level + 2} at Ranger rank ${gate.required}`
+      : locked ? `Tier ${t.level + 2}   ·   ${mastery.xp[t.kind]} / ${mastery.nextThreshold(t.kind)} ${TOWERS[t.kind].name} XP`
       : next && scene.player.money < cost ? `Need ${cost - scene.player.money} more gold to upgrade` : '';
     const width = 268;
     const height = 180 + (current.splashRadius ? 20 : 0) + (message ? 22 : 0);
@@ -146,7 +124,7 @@ export class TowerPanelSystem {
     const rule = (y: number) => panel.add(scene.add.rectangle(width / 2, y, width - 28, 1, 0xcfc3a4));
     const left = 15, right = width - left;
     const now = next ? 171 : right;
-    text(left, 20, t.kind === 'arrow' ? 'Arrow Tower' : 'Cannon Tower', 'title', 18);
+    text(left, 20, TOWERS[t.kind].name + ' Tower', 'title', 18);
     text(right, 20, `Tier ${t.level + 1}`, 'label', 13, 1);
     rule(36);
     text(now, 49, 'Now', 'label', 11, 1);
@@ -158,8 +136,8 @@ export class TowerPanelSystem {
       if (next) text(right, rowY, format(next), 'value', 13, 1);
       rowY += 20;
     };
-    stat('Damage per hit', s => String(s.damage));
-    stat('Shots per sec', s => (1000 / s.fireRate).toFixed(2));
+    stat(t.kind === 'lightning' ? 'Damage per target' : 'Damage per hit', s => String(s.damage));
+    stat(t.kind === 'lightning' ? 'Pulses per sec' : 'Shots per sec', s => (1000 / s.fireRate).toFixed(2));
     stat('Range', s => `${(s.range / CFG.tile).toFixed(1)} tiles`);
     if (current.splashRadius) stat('Blast radius', s => `${(s.splashRadius / CFG.tile).toFixed(1)} tiles`);
     stat('Health', s => `${s === current ? t.hp : Math.ceil(s.hp * (t.hp / t.maxHp))} / ${s.hp}`);
@@ -203,8 +181,7 @@ export class TowerPanelSystem {
     const t = scene.selectedTower;
     if (!t) return;
     if (!t.canUpgrade() || scene.sellTimers.has(t)) return;
-    const gate = tierUnlockInfo(scene, t);
-    if (gate && !gate.unlocked) return;
+    if (getRegistry(scene.game).get('playerProgress').towers.tier(t.kind) < t.level + 2) return;
     const cost = t.upgradeCost();
     if (scene.player.money < cost) return;
     scene.player.money -= cost;

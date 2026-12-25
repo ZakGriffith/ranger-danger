@@ -1,14 +1,15 @@
-import { UNLOCKS, unlocksAtLevel, type UnlockDef, type UnlockId } from './unlocks';
+import { TowerProgressState, emptyTowerXp, TIER_2_XP, TIER_3_XP, type TowerXp } from './TowerProgressState';
 import { UPGRADABLE_STATS, emptyPoints, POINTS_PER_STAT, POINT_CAP, type RangerPoints } from './PlayerUpgradeState';
 
 const STORAGE_KEY = 'td_player_progress';
-const STORAGE_VERSION = 2;
+const STORAGE_VERSION = 3;
 
 const XP_PER_LEVEL_BASE = 100;
 const XP_PER_LEVEL_STEP = 50;
 
 interface PersistedShape {
   v: number;
+  towerXp: TowerXp;
   totalXp: number;
   points: RangerPoints;
   best: Record<string, number>;
@@ -51,14 +52,12 @@ export interface AddXpResult {
   oldLevel: number;
   /** Post-add level. */
   newLevel: number;
-  /** Unlocks first crossed by this XP gain. Empty when not levelled or
-   *  when no unlock is gated at any crossed level. */
-  unlocked: UnlockDef[];
 }
 
 export class PlayerProgressState {
   totalXp: number;
 
+  readonly towers = new TowerProgressState();
   private allocation = emptyPoints();
   private best: Record<string, number> = {};
 
@@ -102,20 +101,6 @@ export class PlayerProgressState {
     return XP_PER_LEVEL_BASE + this.level * XP_PER_LEVEL_STEP;
   }
 
-  // ---------- unlocks ----------
-
-  isUnlocked(id: UnlockId): boolean {
-    const def = UNLOCKS.find((u) => u.id === id);
-    if (!def) return false;
-    return this.level >= def.requiredLevel;
-  }
-
-  /** All defs currently unlocked at the player's level. */
-  unlockedDefs(): UnlockDef[] {
-    const lvl = this.level;
-    return UNLOCKS.filter((u) => u.requiredLevel <= lvl);
-  }
-
   // ---------- mutation ----------
 
   addXp(amount: number, record?: { key: string; value: number }): AddXpResult {
@@ -124,10 +109,8 @@ export class PlayerProgressState {
     const oldLevel = this.level;
     this.totalXp += xp;
     const newLevel = this.level;
-    const unlocked: UnlockDef[] = [];
-    for (let l = oldLevel + 1; l <= newLevel; l++) unlocked.push(...unlocksAtLevel(l));
     this.save();
-    return { leveled: newLevel > oldLevel, oldLevel, newLevel, unlocked };
+    return { leveled: newLevel > oldLevel, oldLevel, newLevel };
   }
 
   /** Dev convenience: jump to the start of a given level. */
@@ -142,6 +125,7 @@ export class PlayerProgressState {
     this.totalXp = 0;
     this.allocation = emptyPoints();
     this.best = {};
+    this.towers.restore(emptyTowerXp());
     this.save();
   }
 
@@ -149,7 +133,7 @@ export class PlayerProgressState {
 
   save(): void {
     try {
-      const payload: PersistedShape = { v: STORAGE_VERSION, totalXp: this.totalXp, points: this.allocation, best: this.best };
+      const payload: PersistedShape = { v: STORAGE_VERSION, totalXp: this.totalXp, points: this.allocation, best: this.best, towerXp: this.towers.xp };
       localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
     } catch {
       // private mode / quota exceeded — drop silently
@@ -168,6 +152,14 @@ export class PlayerProgressState {
           if (Number.isInteger(value) && value > 0 && value <= 100) progress.best[key] = value;
         }
       }
+      if (parsed.v === 1 || parsed.v === 2) {
+        // Preserve purchases made possible by rank in pre-tower-XP saves, exactly once.
+        progress.towers.restore({
+          arrow: progress.level >= 5 ? TIER_3_XP : 0,
+          cannon: progress.level >= 10 ? TIER_3_XP : progress.level >= 7 ? TIER_2_XP : 0,
+        });
+        progress.save();
+      } else if (parsed.towerXp) progress.towers.restore(parsed.towerXp);
       return progress;
     } catch {
       return new PlayerProgressState(0);

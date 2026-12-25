@@ -1,6 +1,7 @@
 import type Phaser from 'phaser';
 import type { UIScene } from '../scenes/UIScene';
 import { getRegistry, type GameEndState } from '../core/registry';
+import { TOWERS, TOWER_KINDS } from '../state/towers';
 import { rankProgress } from '../state/PlayerProgressState';
 import { POINT_CAP } from '../state/PlayerUpgradeState';
 import { SFX } from '../audio/sfx';
@@ -13,8 +14,15 @@ const ROW_HEIGHT = 23;
 const ROW_DELAY = 250;
 const COUNT_MS = 460;
 
+function towerLines(s: GameEndState) {
+  const gains = TOWER_KINDS.filter(k => s.towerXp[k] > 0).map(k => TOWERS[k].name + ' +' + s.towerXp[k]);
+  const lines: string[] = [];
+  for (let i = 0; i < gains.length; i += 2) lines.push(gains.slice(i, i + 2).join('   ·   '));
+  return lines;
+}
+
 export function tallyHeight(s: GameEndState) {
-  return Math.max(1, s.xpBreakdown.rows.length) * ROW_HEIGHT + 156 + (s.levelUp?.unlocked.length ? 18 : 0);
+  return Math.max(1, s.xpBreakdown.rows.length) * ROW_HEIGHT + 156 + towerLines(s).length * 17;
 }
 
 /** All XP is already banked. Skipping or reconstructing this panel only changes the presentation. */
@@ -44,7 +52,7 @@ export function drawRewardTally(scene: UIScene, s: GameEndState, cx: number, top
   }
   const base = Math.max(1, rows.length) * ROW_HEIGHT + 13;
   rule(base);
-  text(left, base + 21, 'Experience earned', 'title', 16);
+  text(left, base + 21, 'Ranger XP', 'title', 16);
   const sum = text(right, base + 21, '', 'label', 17, 1).setColor('#855916');
   const cy = base + 65;
   const medal = scene.add.image(left + p(23), top + p(cy),
@@ -68,8 +76,11 @@ export function drawRewardTally(scene: UIScene, s: GameEndState, cx: number, top
     : !s.win && !s.runStats && total ? 'New best   ·   ' + total + ' XP banked'
     : total ? total + ' XP banked' : 'Rank progress saved';
   const status = text(cx, base + 109, 'Click to skip tally', 'muted', 11, .5);
-  const unlocks = s.levelUp?.unlocked.map(u => u.label).join('  ·  ');
-  const unlocked = unlocks ? text(cx, base + 129, 'Unlocked   ' + unlocks, 'label', 11, .5).setVisible(false) : null;
+  const towerRows = towerLines(s).flatMap((line, i) => {
+    const y = base + 129 + i * 17;
+    const row = text(right, y, line, 'value', 11, 1).setVisible(false);
+    return i ? [row] : [text(left, y, 'Tower XP', 'label', 11).setVisible(false), row];
+  });
   const pop = (target: Phaser.GameObjects.Text) => {
     scene.tweens.add({ targets: target, scale: { from: 1.18, to: 1 }, duration: 190, ease: 'Quad.Out' });
   };
@@ -115,7 +126,7 @@ export function drawRewardTally(scene: UIScene, s: GameEndState, cx: number, top
     lastRank = level;
     if (elapsed >= duration) {
       status.setText(news).setStyle(menuTextStyle('value', scene.fs(13), sf));
-      unlocked?.setVisible(true);
+      for (const row of towerRows) row.setVisible(true);
       if (animate) { pop(status); pop(sum); }
     }
   };

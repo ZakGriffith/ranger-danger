@@ -1,8 +1,8 @@
 import { pointAtSlot } from '../highlight';
 import type { Step, StepContext } from '../Step';
 
-export const gamePress4: Step = {
-  name: 'game_press_4',
+export const gamePressWall: Step = {
+  name: 'game_press_wall',
 
   enter(ctx: StepContext) {
     ctx.pauseGame();
@@ -13,7 +13,7 @@ export const gamePress4: Step = {
     ctx.showPrompt(
       ctx.isMobile
         ? 'Use walls to steer enemies toward your tower.\nTap Wall.'
-        : 'Use walls to steer enemies toward your tower.\nPress 4 or click Wall.',
+        : 'Use walls to steer enemies toward your tower.\nPress 5 or click Wall.',
       H - p(166),
     );
     pointAtSlot(ctx, 'btnWall');

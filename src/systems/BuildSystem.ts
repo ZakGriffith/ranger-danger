@@ -3,7 +3,8 @@ import { getRegistry } from '../core/registry';
 import { getEvents } from '../core/events';
 import { CFG } from '../config';
 import { wallTextureKey } from '../assets/art/fieldstone';
-import { Tower, TowerKind } from '../entities/Tower';
+import { towerAvailable, TOWERS, type TowerKind } from '../state/towers';
+import { Tower } from '../entities/Tower';
 import { Wall } from '../entities/Wall';
 import { SFX } from '../audio/sfx';
 import { gridGet, gridKey, gridSet } from './Pathfinding';
@@ -36,7 +37,7 @@ function* wallStroke(from: Tile, to: Tile): Generator<Tile> {
 }
 
 /**
- * Build-mode state machine: choose tower / cannon / mage / wall, position
+ * Build-mode state machine: choose a tower or wall, then position
  * the ghost cursor, validate placement (gold, pathing, screen bounds), and
  * commit on tap/click. Owns the grid overlay redraw cache so canvas resizes
  * during build mode invalidate it correctly.
@@ -101,6 +102,7 @@ export class BuildSystem {
 
   setBuild(k: BuildKind, towerKind?: TowerKind) {
     const scene = this.scene;
+    if (k === 'tower' && !towerAvailable(towerKind ?? scene.buildState.towerKind, scene.levelId)) return;
     this.cancelWallDraft();
     scene.buildState.setKind(k, towerKind);
     scene.northFalls?.showFoundations(k === 'tower', (x, y) => this.inBuildRange(x, y, CFG.tower.tiles));
@@ -114,9 +116,8 @@ export class BuildSystem {
       this.lastBuildErr = '';
     }
     if (k === 'tower') {
-      scene.ghost.setTexture(scene.buildState.towerKind === 'cannon' ? 'c_base' : 't_base');
-      const baseTint = Tower.TIER_TINT[scene.buildState.towerKind][0];
-      scene.ghost.setTint(baseTint);
+      const kind = scene.buildState.towerKind;
+      scene.ghost.setTexture(kind === 'laser' || kind === 'lightning' ? kind + '_full' : TOWERS[kind].base).clearTint();
     }
     if (k === 'wall') {
       scene.ghost.setTexture(wallTextureKey());
