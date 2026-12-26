@@ -12,6 +12,7 @@ import {
 } from '../levels';
 import { isTutorialNeeded, markTutorialDone } from './TutorialScene';
 import { drawRangerPortrait } from '../assets/art/ranger/portrait';
+import { unlockedTowers } from '../state/towers';
 import { PlayerProfilePanel } from '../ui/PlayerProfilePanel';
 import { menuTexture, menuTextStyle, INK as MENU_INK, JOURNAL_MARGIN, journalPanel, drawMenuButtonCanvas, drawMenuCloseCanvas, drawMenuMedalCanvas, drawMenuRuleCanvas, type MenuButtonState } from '../assets/art/menuChrome';
 import {
@@ -175,6 +176,8 @@ export class LevelSelectScene extends Phaser.Scene {
     this.textures.get('campaign_map').setFilter(Phaser.Textures.FilterMode.LINEAR);
     this.add.image(fx0, fy0, 'campaign_map').setOrigin(0).setDisplaySize(fw, fh);
     const revealed = new Set(LEVELS.filter(level => this.unlockedFor(level.id)).map(level => level.id));
+    const direct = data.openProfile === undefined ? requestedDirectLevel() : null;
+    getRegistry(this.game).set('unlockedTowers', unlockedTowers(direct ? [...revealed, direct.level.id] : revealed));
     if (revealed.size < LEVELS.length) {
       const fog = this.canvasTexture('campaign_fog', () =>
         drawCampaignFogCanvas(this.textures.get('campaign_map').getSourceImage() as HTMLImageElement, revealed));
@@ -217,7 +220,6 @@ export class LevelSelectScene extends Phaser.Scene {
 
     if (data.openProfile) this.openPlayerProfile();
     // A direct launch URL must not restart the mission when a results button returns to the map.
-    const direct = data.openProfile === undefined ? requestedDirectLevel() : null;
     if (direct) {
       this.selectedLevel = direct.level;
       this.selectedDiff = direct.diff;

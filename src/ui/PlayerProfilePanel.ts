@@ -109,12 +109,13 @@ export class PlayerProfilePanel {
     text(42, 349, 'Tower progress', 15, 'title');
     text(372, 349, `Damage dealt + ${KILL_BONUS} XP per kill`, 10, 'muted', 1);
     const mastery = progress.towers;
+    const unlocked = getRegistry(scene.game).get('unlockedTowers');
     TOWER_KINDS.forEach((kind, i) => {
       const y = 369 + i * 18;
       const tier = mastery.tier(kind), target = mastery.nextThreshold(kind);
       const xp = mastery.xp[kind];
-      const debut = LEVELS[TOWERS[kind].mission - 1];
-      if (!xp && !scene.unlockedFor(debut.id)) {
+      if (!unlocked.has(kind)) {
+        const debut = LEVELS[TOWERS[kind].mission - 1];
         text(42, y, TOWERS[kind].name, 11, 'muted');
         text(372, y, 'Unlocks in ' + debut.name, 10, 'muted', 1);
         return;

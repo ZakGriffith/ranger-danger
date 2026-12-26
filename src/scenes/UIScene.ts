@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { getRegistry } from '../core/registry';
 import { getEvents } from '../core/events';
 import { CFG } from '../config';
-import { TOWERS, towerAvailable, type TowerKind } from '../state/towers';
+import { TOWERS, type TowerKind } from '../state/towers';
 import { DEEPWOOD_RUINS_ID, FORKS_ID, DIFFICULTY_LABELS, LEVELS, isWaveOnlyLevel } from '../levels';
 import { SFX } from '../audio/sfx';
 import { VirtualJoystick } from '../ui/VirtualJoystick';
@@ -388,7 +388,7 @@ export class UIScene extends Phaser.Scene {
       return g;
     };
     const towerSlot = (i: number, kind: TowerKind) => {
-      const unlocked = towerAvailable(kind, this.levelId);
+      const unlocked = getRegistry(this.game).get('unlockedTowers').has(kind);
       const slot = this.makeHotbarSlot(slotX(i), hotbarY, slotSize, slotSize, kind, TOWERS[kind].name.toUpperCase(),
         unlocked ? CFG.tower.kinds[kind].cost : undefined, () => {
           if (unlocked) getEvents(this.game.events).emit('ui-build', 'tower', kind);

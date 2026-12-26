@@ -13,7 +13,7 @@ require.extensions['.ts'] = (module, filename) => {
 const { PlayerProgressState } = require('../src/state/PlayerProgressState.ts');
 const { PlayerUpgradeState, UPGRADABLE_STATS, emptyPoints } = require('../src/state/PlayerUpgradeState.ts');
 const { campaignXp, endlessWaveXp } = require('../src/state/xpAwards.ts');
-const { LEVELS } = require('../src/levels.ts');
+const { LEVELS, isLevelUnlocked, loadMedals, saveMedal } = require('../src/levels.ts');
 const store = new Map();
 global.localStorage = { getItem: key => store.get(key), setItem: (key, value) => store.set(key, value) };
 
@@ -108,14 +108,36 @@ test('victory repeats, but first clears, chapter awards and medals do not', () =
   assert.equal(endlessWaveXp(20).total, 8);
 });
 
-const { towerAvailable, TOWER_KINDS } = require('../src/state/towers.ts');
+const { unlockedTowers, TOWER_KINDS } = require('../src/state/towers.ts');
 
 test('tower availability uses campaign order, including missions whose IDs predate the new map', () => {
-  const available = id => TOWER_KINDS.filter(kind => towerAvailable(kind, id));
+  const available = id => [...unlockedTowers([id])];
   assert.deepEqual(available(1), ['arrow']);
   assert.deepEqual(available(2), ['arrow', 'cannon']);
   for (const id of [18, 19]) assert.deepEqual(available(id), ['arrow', 'cannon', 'laser']);
   for (const level of LEVELS.slice(4)) assert.deepEqual(available(level.id), TOWER_KINDS);
+});
+
+test('replaying Meadow keeps towers from the furthest mission opened by saved medals', () => {
+  const roster = () => {
+    const medals = loadMedals();
+    const revealed = LEVELS.filter(level => isLevelUnlocked(medals, level.id)).map(level => level.id);
+    return [...unlockedTowers(revealed)];
+  };
+  store.delete('td_medals');
+  assert.deepEqual(roster(), ['arrow']);
+  saveMedal(1, 'easy');
+  saveMedal(1, 'hard');
+  assert.deepEqual(roster(), ['arrow', 'cannon']);
+  saveMedal(2, 'medium');
+  assert.deepEqual(roster(), ['arrow', 'cannon', 'laser']);
+  saveMedal(18, 'oneHP');
+  assert.deepEqual(roster(), ['arrow', 'cannon', 'laser']);
+  saveMedal(19, 'easy');
+  assert.deepEqual(roster(), TOWER_KINDS);
+  store.set('td_medals', JSON.stringify({ 4: { hard: true } }));
+  assert.deepEqual(roster(), TOWER_KINDS);
+  store.delete('td_medals');
 });
 
 test('tower types share their own XP across hits, overkill, rank changes and reloads', () => {

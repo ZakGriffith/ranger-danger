@@ -11,6 +11,8 @@ export const TOWERS = {
 
 export const TOWER_KINDS = Object.keys(TOWERS) as TowerKind[];
 
-export function towerAvailable(kind: TowerKind, levelId: number) {
-  return campaignPosition(levelId) >= TOWERS[kind].mission;
+export function unlockedTowers(levelIds: Iterable<number>): ReadonlySet<TowerKind> {
+  // Older campaigns can have medals beyond missions inserted later in the route.
+  const furthest = Math.max(...Array.from(levelIds, campaignPosition));
+  return new Set(TOWER_KINDS.filter(kind => TOWERS[kind].mission <= furthest));
 }

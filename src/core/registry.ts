@@ -1,6 +1,7 @@
 import type { Biome } from '../levels';
 import type { RunStatsSnapshot } from '../state/RunStats';
 import type { PlayerProgressState } from '../state/PlayerProgressState';
+import type { TowerKind } from '../state/towers';
 import type { TowerXp } from '../state/TowerProgressState';
 import type { XpBreakdown } from './events';
 
@@ -71,6 +72,7 @@ export interface RegistrySchema {
    *  boot in main.ts, mutated by EndSystem on win and per-wave in
    *  endless. Saves to localStorage on every addXp(). */
   playerProgress: PlayerProgressState;
+  unlockedTowers: ReadonlySet<TowerKind>;
 }
 
 /**

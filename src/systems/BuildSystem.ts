@@ -3,7 +3,7 @@ import { getRegistry } from '../core/registry';
 import { getEvents } from '../core/events';
 import { CFG } from '../config';
 import { wallTextureKey } from '../assets/art/fieldstone';
-import { towerAvailable, TOWERS, type TowerKind } from '../state/towers';
+import { TOWERS, type TowerKind } from '../state/towers';
 import { Tower } from '../entities/Tower';
 import { Wall } from '../entities/Wall';
 import { SFX } from '../audio/sfx';
@@ -102,7 +102,7 @@ export class BuildSystem {
 
   setBuild(k: BuildKind, towerKind?: TowerKind) {
     const scene = this.scene;
-    if (k === 'tower' && !towerAvailable(towerKind ?? scene.buildState.towerKind, scene.levelId)) return;
+    if (k === 'tower' && !getRegistry(scene.game).get('unlockedTowers').has(towerKind ?? scene.buildState.towerKind)) return;
     this.cancelWallDraft();
     scene.buildState.setKind(k, towerKind);
     scene.northFalls?.showFoundations(k === 'tower', (x, y) => this.inBuildRange(x, y, CFG.tower.tiles));
