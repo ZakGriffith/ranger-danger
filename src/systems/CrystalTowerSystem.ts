@@ -1,3 +1,5 @@
+import { SFX } from '../audio/sfx';
+import { hoverLaserGem } from '../assets/art/crystalTowers';
 import { Boss } from '../entities/Boss';
 import type { Enemy } from '../entities/Enemy';
 import type { Tower } from '../entities/Tower';
@@ -8,6 +10,7 @@ const CHARGE_MS = 380;
 type Target = Enemy | Boss;
 
 export class CrystalTowerSystem {
+  private hoverMs = 0;
   private readonly effects: Phaser.GameObjects.Graphics;
   private readonly targets: Target[] = [];
 
@@ -15,7 +18,8 @@ export class CrystalTowerSystem {
     this.effects = scene.add.graphics().setDepth(1600);
   }
 
-  beginFrame() {
+  beginFrame(delta: number) {
+    this.hoverMs += delta;
     this.effects.clear();
     this.targets.length = 0;
   }
@@ -45,9 +49,9 @@ export class CrystalTowerSystem {
   update(tower: Tower, time: number) {
     const { fireRate } = tower.stats();
     const crystal = tower.top;
-    crystal.y = tower.y - 24 + Math.sin(time * .003 + tower.x) * 1.25;
     const elapsed = time - tower.lastShot;
     if (tower.kind === 'lightning') {
+      crystal.y = tower.y - 24 + Math.sin(time * .003 + tower.x) * 1.25;
       if (elapsed < fireRate) return;
       // A hit can remove a child from the live enemy group. Snapshot before applying a pulse.
       const targets = this.collect(tower);
@@ -62,6 +66,7 @@ export class CrystalTowerSystem {
       return;
     }
 
+    hoverLaserGem(crystal, tower.y, this.hoverMs);
     if (elapsed < fireRate - CHARGE_MS) return;
     if (tower.charge && !this.inRange(tower, tower.charge.target)) tower.charge = null;
     if (!tower.charge) {
@@ -69,6 +74,7 @@ export class CrystalTowerSystem {
       if (!targets.length) return;
       const target = targets.reduce((strongest, other) => other.hp > strongest.hp ? other : strongest);
       tower.charge = { target, started: time };
+      SFX.play('laserCharge', this.scene.timeMult);
     }
     const { target, started } = tower.charge;
     if (time - started < CHARGE_MS) {
@@ -80,6 +86,7 @@ export class CrystalTowerSystem {
     tower.charge = null;
     const beam = this.scene.add.graphics().setDepth(1600);
     drawArc(beam, crystal, target, false);
+    SFX.play('laserFire');
     this.strike(tower, target);
     this.fade(beam, 175);
   }

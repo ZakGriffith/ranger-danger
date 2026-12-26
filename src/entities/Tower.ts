@@ -116,7 +116,7 @@ export class Tower extends Phaser.Physics.Arcade.Sprite {
     if (!this.scene) return;
     const suffix = this.level ? '_' + this.level : '';
     this.setTexture(TOWERS[this.kind].base + suffix).clearTint();
-    if (this.kind === 'laser' || this.kind === 'lightning') this.top.setTexture(this.kind + '_gem' + suffix);
+    if (this.kind === 'laser' || this.kind === 'lightning') this.top.setTexture(this.kind + '_gem' + suffix, this.top.frame.name);
     this.top.clearTint();
   }
 

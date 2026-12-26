@@ -17,6 +17,8 @@ import {
 const SFX_KEYS = [
   'arrowShoot',   // player & arrow tower fires
   'cannonShoot',  // cannon tower fires
+  'laserCharge',
+  'laserFire',
   'hit',          // enemy takes damage
   'coin',         // coin collected
   'towerPlace',   // tower built
@@ -48,6 +50,8 @@ export type SfxKey = typeof SFX_KEYS[number];
 const AUDIO_FILES: Partial<Record<SfxKey, string>> = {
   arrowShoot: '/audio/arrow_1.wav',
   cannonShoot: '/audio/cannonfire.flac',
+  laserCharge: '/audio/laser-charge.wav',
+  laserFire: '/audio/laser-fire.wav',
   hit: '/audio/arrowhit.wav',
   towerUnlock: '/audio/tower-unlocked.mp3',
   // coin: '/audio/coin.wav',
@@ -121,6 +125,8 @@ class SfxManager {
     coin: 50,
     arrowShoot: 60,
     cannonShoot: 100,
+    laserCharge: 95,
+    laserFire: 65,
     wallPlace: 80,
     // A whole stroke of wall sales can start and finish on the same frame.
     click: 25,
@@ -132,12 +138,10 @@ class SfxManager {
   /** Per-sound volume multipliers (0–1, default 1) */
   private volumes: Partial<Record<SfxKey, number>> = {
     cannonShoot: 0.5,
+    laserCharge: 0.54,
     playerHurt: 0.85,
     spikeRise: 0.3,
   };
-  /** Per-sound playback-rate multipliers (1 = original pitch). <1 = lower
-   *  pitch, >1 = higher. */
-  private rates: Partial<Record<SfxKey, number>> = {};
 
   private createContext() {
     const ctx = this.ctx = new AudioContext();
@@ -373,7 +377,7 @@ class SfxManager {
   }
 
   /** Play a sound effect. Uses Web Audio API for instant playback. */
-  play(key: SfxKey) {
+  play(key: SfxKey, rate = 1) {
     if (this._muted || !this.ctx || !this.gainNode) return;
     const buf = this.buffers[key];
     if (!buf) return;
@@ -391,8 +395,7 @@ class SfxManager {
 
     const source = this.ctx.createBufferSource();
     source.buffer = buf;
-    const rate = this.rates[key];
-    if (rate !== undefined && rate !== 1) source.playbackRate.value = rate;
+    if (rate !== 1) source.playbackRate.value = rate;
     const vol = this.volumes[key];
     if (vol !== undefined && vol < 1) {
       const g = this.ctx.createGain();

@@ -41,9 +41,9 @@ export class CombatSystem {
     this.towerProgress = new TowerProgressSystem(scene);
   }
 
-  updateTowers(time: number) {
+  updateTowers(time: number, delta: number) {
     const scene = this.scene;
-    this.crystals.beginFrame();
+    this.crystals.beginFrame(delta);
     for (const tower of scene.towers) {
       tower.drawHpBar();
       // Pending sale — tower stops firing during the sell countdown so the
@@ -372,7 +372,7 @@ export class CombatSystem {
   applyDamageToBoss(b: Boss, damage: number, source?: TowerKind) {
     const scene = this.scene;
     if (!b.active || b.dying) return;
-    if (source !== 'lightning') SFX.play('hit');
+    if (source !== 'lightning' && source !== 'laser') SFX.play('hit');
     const before = b.hp;
     const mirageActive = !!(b as any)._mirageActive;
     const mirageLethal = mirageActive && damage >= b.hp;
@@ -443,7 +443,7 @@ export class CombatSystem {
   applyDamageToEnemy(e: Enemy, dmg: number, source?: TowerKind) {
     const scene = this.scene;
     if (!e?.targetable) return;
-    if (source !== 'lightning') SFX.play('hit');
+    if (source !== 'lightning' && source !== 'laser') SFX.play('hit');
     const before = e.hp;
     const { x, y } = e;
     e.hurt(dmg);

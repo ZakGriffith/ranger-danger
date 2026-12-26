@@ -1001,7 +1001,7 @@ export class GameScene extends Phaser.Scene {
     this.quicksand.update(vd);
     if (this.endState.dying) return;
     this.updatePlayer(time, vd);
-    this.combat.updateTowers(time);
+    this.combat.updateTowers(time, delta);
     this.toadPoison.update(vd);
     if (this.endState.dying) return;
     this.infectedBlobs.update(vd);
