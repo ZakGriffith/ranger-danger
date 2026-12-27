@@ -14,7 +14,7 @@ function load(file) {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true },
   }).outputText;
   vm.runInNewContext(code, { exports, console, document: { createElement: () => createCanvas(1,1) }, require(id) {
-    if (id === 'phaser') return { Textures: { FilterMode: { LINEAR: 1 } } };
+    if (id === 'phaser') return { Textures: { FilterMode: { LINEAR: 1 } }, Math: { Between: min => min } };
     if (id.includes('/entities/')) return {};
     if (id.endsWith('/audio/sfx')) return { SFX: { play() {} } };
     if (id.endsWith('/debug.config')) return { DEBUG: {} };
@@ -108,6 +108,64 @@ function finalWave(levelId, live = 0) {
   scene.spawn = new SpawnSystem(scene);
   return scene;
 }
+
+test('wave openings spawn one regular group on time and give packs a fresh cooldown', () => {
+  const scene = finalWave(19);
+  const wave = scene.waveState;
+  wave.reset();
+  wave.startInitialBuildPhase(10000);
+  Object.assign(scene, { spawnTimer: 0, spawnInterval: 2600, rampTimer: 0, nextRunnerPack: 0 });
+  const events = [];
+  scene.spawn.spawnEnemy = () => events.push('group');
+  scene.spawn.spawnRunnerPack = () => events.push('pack');
+  const tick = time => { scene.vTime = time; scene.spawn.updateSpawning(time, 16); };
+  tick(9999);
+  assert.deepEqual(events, []);
+  tick(10000);
+  tick(10016);
+  assert.deepEqual(events, ['group']);
+  assert.equal(wave.waveSpawned, 1);
+
+  scene.nextRunnerPack = 12000;
+  scene.spawnTimer = 9000;
+  wave.enterWaveBreak(11000, 15000);
+  tick(25999);
+  assert.deepEqual(events, ['group']);
+  tick(26000);
+  tick(26016);
+  assert.deepEqual(events, ['group', 'group']);
+  assert.equal(wave.waveSpawned, 1);
+  assert.equal(scene.nextRunnerPack, 34000);
+  tick(34000);
+  assert.deepEqual(events, ['group', 'group', 'pack']);
+});
+
+test('first groups start just beyond each camera edge, then return to the normal radius', () => {
+  const scene = finalWave(18);
+  const view = { left: -800, right: 800, top: -320, bottom: 320 };
+  scene.cameras = { main: { worldView: view } };
+  scene.player = { x: 20, y: -12 };
+  scene.spawnDist = 32;
+  scene.waveState.enterWaveBreak(1000, 15000);
+  scene.vTime = scene.waveState.waveBreakUntil;
+  for (const [angle, axis, edge] of [[0, 'x', 800], [Math.PI, 'x', -800],
+      [Math.PI / 2, 'y', 320], [-Math.PI / 2, 'y', -320]]) {
+    const point = scene.spawn.waveSpawnPoint(angle);
+    assert.equal(point[axis], edge + Math.sign(edge) * 96);
+  }
+  scene.vTime += 12000;
+  assert.equal(scene.spawn.waveSpawnPoint(0).x, scene.player.x + 32 * scene.spawnDist);
+});
+
+test('a blocked wave spawn stays offscreen when choosing a nearby free tile', () => {
+  const scene = finalWave(18);
+  scene.grid = new Map([['0,10', 3]]);
+  const view = { contains: (x, y) => Math.abs(x) < 480 && Math.abs(y) < 320 };
+  scene.cameras = { main: { worldView: view } };
+  const point = scene.spawn.safeSpawnPos(16, 336, true);
+  assert.equal(view.contains(point.x, point.y), false);
+  assert.ok(point.x !== 16 || point.y !== 336);
+});
 
 test('Forest and Deepwood end after the last wave, without spawning another wave or boss', () => {
   for (const id of [2, 18]) {

@@ -279,7 +279,7 @@ export class SpawnSystem {
    *  tree/wall blockers — when a dynamic body is fully inside a static body,
    *  Phaser's separation step can shove the enemy out on the opposite side,
    *  which on Forest reads as the enemy "walking through" a tree cluster. */
-  safeSpawnPos(wx: number, wy: number): { x: number; y: number } {
+  safeSpawnPos(wx: number, wy: number, keepOffscreen = false): { x: number; y: number } {
     const t = CFG.tile;
     const grid = this.scene.grid;
     const tx = Math.floor(wx / t), ty = Math.floor(wy / t);
@@ -291,7 +291,10 @@ export class SpawnSystem {
           if (Math.abs(dx) !== r && Math.abs(dy) !== r) continue;
           const nv = gridGet(grid, tx + dx, ty + dy);
           if (nv === 0 || nv === 5) {
-            return { x: (tx + dx) * t + t / 2, y: (ty + dy) * t + t / 2 };
+            const x = (tx + dx + .5) * t, y = (ty + dy + .5) * t;
+            // Snapping past a tree must not bring a wave entrant into view.
+            if (keepOffscreen && this.scene.cameras.main.worldView.contains(x, y)) continue;
+            return { x, y };
           }
         }
       }
@@ -645,10 +648,7 @@ export class SpawnSystem {
       return;
     }
 
-    // Break just ended — force a HUD push so the "WAVE N IN 1s" label
-    // flips to "WAVE N" the instant the timer expires, instead of
-    // lingering until the first enemy spawn (~spawnInterval later)
-    // happens to push for some other reason.
+    // Expire the break label even on boss-only waves.
     if (scene.hud.lastWaveBreakUntil > 0) {
       scene.hud.lastWaveBreakUntil = 0;
       scene.hud.lastWaveBreakSecond = -1;
@@ -783,7 +783,8 @@ export class SpawnSystem {
       scene.waveState.finalePackTriggered = true;
       this.spawnRunnerPack();
     }
-    if (scene.spawnTimer > effectiveInterval && scene.waveState.waveSpawned < waveSize) {
+    const opening = scene.waveState.waveSpawned === 0;
+    if ((opening || scene.spawnTimer > effectiveInterval) && scene.waveState.waveSpawned < waveSize) {
       scene.spawnTimer = 0;
       this.spawnEnemy();
       scene.waveState.recordSpawn();
@@ -808,7 +809,8 @@ export class SpawnSystem {
                   : scene.biome === 'castle' ? CFG.castle.impPackCooldownMax
                   : scene.biome === 'desert' ? CFG.desert.mitePackCooldownMax
                   : CFG.spawn.runnerPackCooldownMax;
-      if (scene.nextRunnerPack === 0) {
+      // A deadline from the previous wave can expire during the build break.
+      if (opening) {
         scene.nextRunnerPack = time + Phaser.Math.Between(cdMin, cdMax);
       } else if (time >= scene.nextRunnerPack) {
         this.spawnRunnerPack();
@@ -916,6 +918,22 @@ export class SpawnSystem {
     return true;
   }
 
+  private waveSpawnPoint(angle: number) {
+    const { player, cameras, spawnDist, waveState, vTime } = this.scene;
+    const radius = spawnDist * CFG.tile;
+    const age = vTime - Math.max(waveState.waveStartAt, waveState.waveBreakUntil);
+    const dx = Math.cos(angle), dy = Math.sin(angle);
+    // A circular ring gives north/south groups a much longer walk on wide screens.
+    // Start outside the actual view, then ease back to the usual ring over one ramp.
+    const view = cameras.main.worldView;
+    const margin = 3 * CFG.tile;
+    const edgeX = dx > 0 ? view.right + margin - player.x : player.x - view.left + margin;
+    const edgeY = dy > 0 ? view.bottom + margin - player.y : player.y - view.top + margin;
+    const start = Math.min(radius, edgeX / Math.abs(dx), edgeY / Math.abs(dy));
+    const distance = start + (radius - start) * Math.min(1, age / CFG.spawn.rampEvery);
+    return { x: player.x + dx * distance, y: player.y + dy * distance };
+  }
+
   spawnEnemy() {
     const scene = this.scene;
     if (scene.northFalls && scene.difficulty !== 'endless') {
@@ -933,8 +951,6 @@ export class SpawnSystem {
       }
     }
     if (this.spawnStonebridgeGroundGroup()) return;
-    const spawnR = scene.spawnDist * CFG.tile;
-    const px = scene.player.x, py = scene.player.y;
     const vx = (scene.player.body as Phaser.Physics.Arcade.Body).velocity.x;
     const vy = (scene.player.body as Phaser.Physics.Arcade.Body).velocity.y;
 
@@ -947,8 +963,10 @@ export class SpawnSystem {
       }
     }
 
-    const x = px + Math.cos(angle) * spawnR;
-    const y = py + Math.sin(angle) * spawnR;
+    const { x, y } = this.waveSpawnPoint(angle);
+    const clusterPoint = (spread: number) => this.safeSpawnPos(
+      x + Phaser.Math.Between(-spread, spread), y + Phaser.Math.Between(-spread, spread), true,
+    );
     let kind: EnemyKind;
     // Last 15% of the wave: drop toads from the picker so the wave doesn't
     // end on a trail of slow hoppers the player has to wait out.
@@ -1007,7 +1025,7 @@ export class SpawnSystem {
       const waveSize = scene.levelWaveSize;
       const toSpawn = Math.min(n, waveSize - scene.waveState.waveSpawned);
       for (let i = 0; i < toSpawn; i++) {
-        const safe = this.safeSpawnPos(x + Phaser.Math.Between(-spread, spread), y + Phaser.Math.Between(-spread, spread));
+        const safe = clusterPoint(spread);
         const se = new Enemy(scene, safe.x, safe.y, 'spider');
         this.applyEnemyDifficulty(se);
         scene.enemies.add(se);
@@ -1022,7 +1040,7 @@ export class SpawnSystem {
       const waveSize = scene.levelWaveSize;
       const toSpawn = Math.min(n, waveSize - scene.waveState.waveSpawned);
       for (let i = 0; i < toSpawn; i++) {
-        const safe = this.safeSpawnPos(x + Phaser.Math.Between(-spread, spread), y + Phaser.Math.Between(-spread, spread));
+        const safe = clusterPoint(spread);
         const se = new Enemy(scene, safe.x, safe.y, kind);
         this.applyEnemyDifficulty(se);
         scene.enemies.add(se);
@@ -1037,7 +1055,7 @@ export class SpawnSystem {
       const waveSize = scene.levelWaveSize;
       const toSpawn = Math.min(n, waveSize - scene.waveState.waveSpawned);
       for (let i = 0; i < toSpawn; i++) {
-        const safe = this.safeSpawnPos(x + Phaser.Math.Between(-spread, spread), y + Phaser.Math.Between(-spread, spread));
+        const safe = clusterPoint(spread);
         const se = new Enemy(scene, safe.x, safe.y, kind);
         this.applyEnemyDifficulty(se);
         scene.enemies.add(se);
@@ -1052,7 +1070,7 @@ export class SpawnSystem {
       const waveSize = scene.levelWaveSize;
       const toSpawn = Math.min(n, waveSize - scene.waveState.waveSpawned);
       for (let i = 0; i < toSpawn; i++) {
-        const safe = this.safeSpawnPos(x + Phaser.Math.Between(-spread, spread), y + Phaser.Math.Between(-spread, spread));
+        const safe = clusterPoint(spread);
         const se = new Enemy(scene, safe.x, safe.y, kind);
         this.applyEnemyDifficulty(se);
         scene.enemies.add(se);
@@ -1067,7 +1085,7 @@ export class SpawnSystem {
       const waveSize = scene.levelWaveSize;
       const toSpawn = Math.min(n, waveSize - scene.waveState.waveSpawned);
       for (let i = 0; i < toSpawn; i++) {
-        const safe = this.safeSpawnPos(x + Phaser.Math.Between(-spread, spread), y + Phaser.Math.Between(-spread, spread));
+        const safe = clusterPoint(spread);
         const se = new Enemy(scene, safe.x, safe.y, kind);
         this.applyEnemyDifficulty(se);
         scene.enemies.add(se);
@@ -1076,7 +1094,7 @@ export class SpawnSystem {
       return;
     }
 
-    const safe = this.safeSpawnPos(x, y);
+    const safe = this.safeSpawnPos(x, y, true);
     const e = new Enemy(scene, safe.x, safe.y, kind);
     this.applyEnemyDifficulty(e);
     scene.enemies.add(e);
