@@ -114,6 +114,25 @@ let browser;
     })()`);
     if (levelId === 18) { assert.equal(finished.gameOver, true); assert.equal(finished.medal, true); }
     else { assert.equal(finished.boss, 'fboss'); assert.equal(finished.spawned, true); }
+    if (levelId === 19) {
+      const lane = await page.evaluate(`(() => {
+        const s = window.__rdGame.scene.getScene('Game');
+        s.player.money = 1000;
+        for (const worldY of [-64, 32]) {
+          s.buildState.setKind('tower', 'lightning');
+          s.build.handleClick({ worldX: 64, worldY, rightButtonDown: () => false });
+        }
+        const blocked = y => s.pathing.bodyLineBlocked(170, y, 16, y, 10, 10);
+        return {
+          centered: s.towers.map(t => t.body.center.x === t.x && t.body.center.y === t.y
+            && t.body.halfWidth === t.body.radius && t.body.halfHeight === t.body.radius),
+          throughGap: blocked(-16), throughTower: blocked(32),
+        };
+      })()`);
+      assert.deepEqual(lane.centered, [true, true], 'Shock collision circles should match their configured radius and center');
+      assert.equal(lane.throughGap, false, 'Ground enemies must fit in a one-tile lane between Shock Towers');
+      assert.equal(lane.throughTower, true, 'Tower bases must still block movement');
+    }
     assert.equal(page.errors.length, 0, JSON.stringify(page.errors));
     console.log(JSON.stringify({ ...state, ...result, runtimeErrors: page.errors.length }));
     await browser.send('Target.closeTarget', { targetId }); page.ws.close();

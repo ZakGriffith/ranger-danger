@@ -50,12 +50,11 @@ export class Tower extends Phaser.Physics.Arcade.Sprite {
     this.setDepth(6);
     const bodyRadius = (CFG.tile * this.size - 20) / 2;
     const body = this.body as Phaser.Physics.Arcade.StaticBody;
-    // Set the offset before refreshing so the static collision tree indexes
-    // the circle at the grid center, independent of the art dimensions.
     const offX = this.displayWidth / 2 - bodyRadius;
     const offY = this.displayHeight / 2 - bodyRadius;
     body.setCircle(bodyRadius, offX, offY);
-    body.updateFromGameObject();
+    // reset applies the offset without resizing the blocker to the full sprite bounds.
+    body.reset();
 
     this.top = (kind === 'arrow' ? createArrowTowerArcher(scene, wx, wy)
       : kind === 'cannon' ? createCannonTowerGun(scene, wx, wy + CANNON_TOWER_PLATFORM_Y)
