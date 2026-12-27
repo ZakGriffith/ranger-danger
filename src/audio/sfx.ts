@@ -19,6 +19,7 @@ const SFX_KEYS = [
   'cannonShoot',  // cannon tower fires
   'laserCharge',
   'laserFire',
+  'shockPulse',
   'hit',          // enemy takes damage
   'coin',         // coin collected
   'towerPlace',   // tower built
@@ -52,6 +53,7 @@ const AUDIO_FILES: Partial<Record<SfxKey, string>> = {
   cannonShoot: '/audio/cannonfire.flac',
   laserCharge: '/audio/laser-charge.wav',
   laserFire: '/audio/laser-fire.wav',
+  shockPulse: '/audio/shock-pulse.wav',
   hit: '/audio/arrowhit.wav',
   towerUnlock: '/audio/tower-unlocked.mp3',
   // coin: '/audio/coin.wav',
@@ -127,6 +129,8 @@ class SfxManager {
     cannonShoot: 100,
     laserCharge: 95,
     laserFire: 65,
+    // Shared across towers so grouped pulses and fast-forward stay quiet.
+    shockPulse: 285,
     wallPlace: 80,
     // A whole stroke of wall sales can start and finish on the same frame.
     click: 25,
@@ -140,6 +144,7 @@ class SfxManager {
     cannonShoot: 0.5,
     laserCharge: 0.40,
     laserFire: 0.67,
+    shockPulse: 0.24,
     playerHurt: 0.85,
     spikeRise: 0.3,
   };

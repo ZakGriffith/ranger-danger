@@ -57,6 +57,7 @@ export class CrystalTowerSystem {
       const targets = this.collect(tower);
       if (!targets.length) return;
       tower.lastShot = time;
+      SFX.play('shockPulse', .9 + Math.random() * .18);
       const arcs = this.scene.add.graphics().setDepth(1600);
       for (const target of targets) {
         drawArc(arcs, crystal, target, true);
