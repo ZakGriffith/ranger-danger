@@ -25,6 +25,13 @@ export class TowerProgressState {
     return tier === 3 ? undefined : tier === 2 ? TIER_3_XP : TIER_2_XP;
   }
 
+  displayXp(kind: TowerKind): number {
+    const rounded = Math.round(this.earned[kind]);
+    const next = this.nextThreshold(kind);
+    // A locked tier must never read as fully earned after rounding.
+    return next === undefined ? rounded : Math.min(rounded, next - 1);
+  }
+
   recordHit(kind: TowerKind, before: number, after: number): number {
     const damage = before - Math.max(0, after);
     if (damage <= 0) return 0;
@@ -36,7 +43,7 @@ export class TowerProgressState {
   restore(saved: Partial<TowerXp>) {
     for (const kind of TOWER_KINDS) {
       const xp = saved[kind];
-      if (xp !== undefined && Number.isSafeInteger(xp) && xp >= 0) this.earned[kind] = xp;
+      if (typeof xp === 'number' && xp >= 0 && xp <= Number.MAX_SAFE_INTEGER) this.earned[kind] = xp;
     }
   }
 }

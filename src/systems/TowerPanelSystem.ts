@@ -85,7 +85,7 @@ export class TowerPanelSystem {
     const tutorial = getRegistry(scene.game).get('tutorialActive');
     const refund = Math.floor(t.totalSpent * 0.5);
     const message = selling ? 'Sale pending • Cancel to keep this tower'
-      : locked ? `Tier ${t.level + 2}   ·   ${mastery.xp[t.kind]} / ${mastery.nextThreshold(t.kind)} ${TOWERS[t.kind].name} XP`
+      : locked ? `Tier ${t.level + 2}   ·   ${mastery.displayXp(t.kind)} / ${mastery.nextThreshold(t.kind)} ${TOWERS[t.kind].name} XP`
       : next && scene.player.money < cost ? `Need ${cost - scene.player.money} more gold to upgrade` : '';
     const width = 268;
     const height = 180 + (current.splashRadius ? 20 : 0) + (message ? 22 : 0);

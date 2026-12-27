@@ -15,7 +15,10 @@ const ROW_DELAY = 250;
 const COUNT_MS = 460;
 
 function towerLines(s: GameEndState) {
-  const gains = TOWER_KINDS.filter(k => s.towerXp[k] > 0).map(k => TOWERS[k].name + ' +' + s.towerXp[k]);
+  const gains = TOWER_KINDS.flatMap(kind => {
+    const xp = Math.round(s.towerXp[kind]);
+    return xp > 0 ? [TOWERS[kind].name + ' +' + xp] : [];
+  });
   const lines: string[] = [];
   for (let i = 0; i < gains.length; i += 2) lines.push(gains.slice(i, i + 2).join('   ·   '));
   return lines;

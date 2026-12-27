@@ -167,6 +167,24 @@ test('tower types share their own XP across hits, overkill, rank changes and rel
   assert.equal(saved.towers.nextThreshold('laser'), undefined);
 });
 
+test('tower XP rounds for display while fractional hits persist and unlock tiers at the exact threshold', () => {
+  const ranger = new PlayerProgressState();
+  ranger.towers.recordHit('arrow', 20.0002929919283, 1);
+  ranger.towers.recordHit('laser', 600.75, 1);
+  ranger.save();
+
+  const t = PlayerProgressState.load().towers;
+  assert.equal(t.xp.arrow, 19.0002929919283);
+  assert.equal(t.displayXp('arrow'), 19);
+  t.recordHit('arrow', 1, 0.25);
+  assert.equal(t.displayXp('arrow'), 20);
+  assert.equal(t.displayXp('laser'), 599);
+  assert.equal(t.tier('laser'), 1);
+  t.recordHit('laser', 1, 0.75);
+  assert.equal(t.tier('laser'), 2);
+  assert.equal(t.displayXp('laser'), 600);
+});
+
 test('old saves keep earned tiers once without linking future Ranger ranks to towers', () => {
   for (const [level, arrow, cannon] of [[4,2,1], [5,3,1], [7,3,2], [10,3,3]]) {
     const ranger = new PlayerProgressState();

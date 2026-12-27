@@ -113,7 +113,7 @@ export class PlayerProfilePanel {
     TOWER_KINDS.forEach((kind, i) => {
       const y = 369 + i * 18;
       const tier = mastery.tier(kind), target = mastery.nextThreshold(kind);
-      const xp = mastery.xp[kind];
+      const xp = mastery.displayXp(kind);
       if (!unlocked.has(kind)) {
         const debut = LEVELS[TOWERS[kind].mission - 1];
         text(42, y, TOWERS[kind].name, 11, 'muted');
