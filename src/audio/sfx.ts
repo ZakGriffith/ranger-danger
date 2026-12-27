@@ -144,7 +144,7 @@ class SfxManager {
     cannonShoot: 0.5,
     laserCharge: 0.40,
     laserFire: 0.67,
-    shockPulse: 0.24,
+    shockPulse: 0.30,
     playerHurt: 0.85,
     spikeRise: 0.3,
   };
