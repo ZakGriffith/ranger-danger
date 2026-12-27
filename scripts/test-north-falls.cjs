@@ -119,7 +119,7 @@ test('basic arrow, cannon and laser towers cover every falling lane from a reach
   }
 });
 
-test('Lightning covers each outer lane during the drop and reaches the central lane at Tier 3', () => {
+test('Shock Tower covers each outer lane during the drop and reaches the central lane at Tier 3', () => {
   for (const lane of [0, 1, 2]) {
     const route = new NorthFallsCurrent(lane, 0);
     let closest = Infinity;

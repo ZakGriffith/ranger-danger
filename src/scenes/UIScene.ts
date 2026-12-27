@@ -600,7 +600,7 @@ export class UIScene extends Phaser.Scene {
       localStorage.setItem('td_seen_laser', 'true');
     }
     if (!bootingForResize && this.levelId === FORKS_ID && !localStorage.getItem('td_seen_lightning')) {
-      this.showIntroToast('Lightning Tower unlocked!\nIt zaps every enemy nearby.\nLead dragonflies through its range.', 0x5ac9ef, this.p(150));
+      this.showIntroToast(`${TOWERS.lightning.name} Tower unlocked!\nIt zaps every enemy nearby.\nLead dragonflies through its range.`, 0x5ac9ef, this.p(150));
       localStorage.setItem('td_seen_lightning', 'true');
     }
 
@@ -857,7 +857,7 @@ export class UIScene extends Phaser.Scene {
         ]
       : [
           ['Move ranger', 'WASD or Arrow Keys'],
-          ['Choose build item', '1 Arrow, 2 Cannon, 3 Laser, 4 Lightning, 5 Wall'],
+          ['Choose build item', `1 ${TOWERS.arrow.name}, 2 ${TOWERS.cannon.name}, 3 ${TOWERS.laser.name}, 4 ${TOWERS.lightning.name}, 5 Wall`],
           ['Place/select tower', 'Left-click'],
           ['Sell walls', '5, then click a wall or Shift-drag a row'],
           ['Leave build menu', 'Right-click, B, or ESC'],
