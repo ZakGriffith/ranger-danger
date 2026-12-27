@@ -132,6 +132,25 @@ let browser;
       assert.deepEqual(lane.centered, [true, true], 'Shock collision circles should match their configured radius and center');
       assert.equal(lane.throughGap, false, 'Ground enemies must fit in a one-tile lane between Shock Towers');
       assert.equal(lane.throughTower, true, 'Tower bases must still block movement');
+
+      const recovered = await page.evaluate(`(() => {
+        const s = window.__rdGame.scene.getScene('Game');
+        // A winding exit leaves no straight shot to the Ranger from the spawn ring.
+        for (let x = -4; x <= 4; x++) for (let y = -4; y <= 4; y++) {
+          if (Math.max(Math.abs(x), Math.abs(y)) === 4 && !(x === -4 && y === 0)) s.grid.set(x + ',' + y, 1);
+        }
+        s.grid.set('-6,0', 1);
+        const r = s.spawnDist;
+        for (let x = r - 2; x <= r + 1; x++) for (let y = -2; y <= 1; y++) {
+          if (x === r - 2 || x === r + 1 || y === -2 || y === 1) s.grid.set(x + ',' + y, 3);
+        }
+        s.gridVersion++;
+        const wolf = window.debugSpawn('wolf', { dx: r * 32, dy: 0 });
+        s.enemyBoss.teleportEnemyToSpawnRing(wolf, s.vTime);
+        const v = s.groundNavigation.velocity(wolf, s.vTime, 16);
+        return Math.hypot(v.x, v.y) > 0 && wolf.path.length > 0;
+      })()`);
+      assert.ok(recovered, 'A trapped wolf must recover to a route through the maze');
     }
     assert.equal(page.errors.length, 0, JSON.stringify(page.errors));
     console.log(JSON.stringify({ ...state, ...result, runtimeErrors: page.errors.length }));

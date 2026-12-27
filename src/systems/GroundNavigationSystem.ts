@@ -33,6 +33,18 @@ export class GroundNavigationSystem {
     }
   }
 
+  alignSpawn(actor: Walker) {
+    const body = actor.body as Phaser.Physics.Arcade.Body;
+    body.updateFromGameObject();
+    const point = this.reachableSpawnPoint(actor, body.center.x, body.center.y);
+    if (!point) return;
+    actor.setPosition(actor.x + point.x - body.center.x, actor.y + point.y - body.center.y);
+    body.updateFromGameObject();
+    actor.path = [];
+    actor.pathIdx = 0;
+    actor.lastPath = -Infinity;
+  }
+
   reachableSpawnPoint(actor: Walker, x: number, y: number): { x: number; y: number } | undefined {
     const body = actor.body as Phaser.Physics.Arcade.Body;
     const player = this.scene.player.body as Phaser.Physics.Arcade.Body;
@@ -104,14 +116,17 @@ export class GroundNavigationSystem {
     // Tile-center steps are too coarse to represent the diagonal deck between its parapets.
     const archStep = routeBlocked && !destination && this.scene.riverNet instanceof StonebridgeRiverNet
       ? this.archWaypoint(x, y, targetX, targetY, clear) : undefined;
+    if (!routeBlocked || archStep) this.routes.delete(actor);
     if (archStep) {
       targetX = archStep.x;
       targetY = archStep.y;
     } else if (routeBlocked) {
       const goal = this.scene.pathing.worldToTile(targetX, targetY);
       const cached = this.routes.get(actor);
+      // Replanning a usable path mid-turn can alternate between opposite sides of a maze.
+      const retry = !actor.path.length && time >= actor.lastPath + 400;
       if (!cached || cached.goalX !== goal.x || cached.goalY !== goal.y || cached.version !== this.scene.gridVersion
-        || cached.width !== body.width || cached.height !== body.height || time >= actor.lastPath + 400) {
+        || cached.width !== body.width || cached.height !== body.height || retry) {
         actor.lastPath = time;
         const start = this.scene.pathing.worldToTile(x, y);
         const standable = new Map<string, boolean>();
@@ -121,15 +136,16 @@ export class GroundNavigationSystem {
           return standable.get(key)!;
         };
         const approach = this.approachTile(targetX, targetY, canStand);
+        // A wide body may need to center itself before turning through a one-tile opening.
+        const canCenter = canStand(start.x, start.y) && clear(x, y, (start.x + .5) * CFG.tile, (start.y + .5) * CFG.tile);
         actor.path = approach ? findPath(this.scene.grid, start.x, start.y, approach.x, approach.y, canStand,
           (x0, y0, x1, y1) => {
             // Shortcuts can leave a body in a tile whose center is inside a tower or gap blocker.
-            const firstStep = x0 === start.x && y0 === start.y;
-            return clear(firstStep ? x : (x0 + .5) * CFG.tile, firstStep ? y : (y0 + .5) * CFG.tile,
+            const fromBody = !canCenter && x0 === start.x && y0 === start.y;
+            return clear(fromBody ? x : (x0 + .5) * CFG.tile, fromBody ? y : (y0 + .5) * CFG.tile,
               (x1 + .5) * CFG.tile, (y1 + .5) * CFG.tile);
           }) : [];
-        if (actor.path.length && canStand(start.x, start.y)
-          && clear(x, y, (start.x + .5) * CFG.tile, (start.y + .5) * CFG.tile)) actor.path.unshift(start);
+        if (actor.path.length && canCenter) actor.path.unshift(start);
         actor.pathIdx = 0;
         this.routes.set(actor, { goalX: goal.x, goalY: goal.y, version: this.scene.gridVersion, width: body.width, height: body.height });
       }
@@ -138,7 +154,10 @@ export class GroundNavigationSystem {
         const node = actor.path[i];
         if (clear(x, y, (node.x + .5) * CFG.tile, (node.y + .5) * CFG.tile)) { selected = i; break; }
       }
-      if (selected < 0) return { x: 0, y: 0 };
+      if (selected < 0) {
+        if (actor.path.length) this.routes.delete(actor);
+        return { x: 0, y: 0 };
+      }
       actor.pathIdx = selected;
       targetX = (actor.path[selected].x + .5) * CFG.tile;
       targetY = (actor.path[selected].y + .5) * CFG.tile;

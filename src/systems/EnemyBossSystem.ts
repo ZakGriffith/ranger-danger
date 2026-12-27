@@ -136,7 +136,8 @@ export class EnemyBossSystem {
     }
     e.setPosition(nx, ny);
     if (scene.biome === 'castle' && !e.flying) scene.castleNavigation.alignSpawn(e);
-    if (scene.biome === 'desert' && !e.flying) scene.desertTerrain.alignSpawn(e);
+    // A wall maze can block every sightline. The original bearing may lead back to a sealed tree pocket.
+    if ((scene.biome === 'forest' || scene.biome === 'desert') && !e.flying) scene.groundNavigation.alignSpawn(e);
     if (e.body && (e.body as any).enable) e.setVelocity(0, 0);
     e.path = [];
     e.pathIdx = 0;
@@ -394,7 +395,7 @@ export class EnemyBossSystem {
 
       // Castle detours can legitimately lead away from the ranger before reaching a doorway.
       if (dist2 > TELEPORT_DIST_SQ && !e.desertChampion && (scene.biome !== 'castle' || e.flying) && !DEBUG.disableStuckRecovery) {
-        if ((scene.biome === 'desert' || scene.northFalls) && !e.flying) {
+        if ((scene.biome === 'forest' || scene.biome === 'desert' || scene.northFalls) && !e.flying) {
           this.teleportEnemyToSpawnRing(e, time, 'distance');
           return true;
         }
@@ -414,7 +415,7 @@ export class EnemyBossSystem {
       // wedged-on-tree case is handled by the displacement check above; this
       // covers the complementary "AI couldn't even pick a velocity" case.
       if (stragglersPhase && !e.desertChampion && !skipsStuckCheck && !DEBUG.disableStuckRecovery && time - e.lastMovingAt > STUCK_TELEPORT_MS) {
-        if ((scene.biome === 'desert' || scene.northFalls) && !e.flying) {
+        if ((scene.biome === 'forest' || scene.biome === 'desert' || scene.northFalls) && !e.flying) {
           this.teleportEnemyToSpawnRing(e, time, 'straggler');
           return true;
         }

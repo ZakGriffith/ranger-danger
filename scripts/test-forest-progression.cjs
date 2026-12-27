@@ -252,3 +252,25 @@ test('ruins and grove remain reachable by large ground enemies from all four sid
     assert.ok(reached, `level ${id}: approach ${sx},${sy}`);
   }
 });
+
+test('a bear can line up with a one-tile maze opening from either edge of the approach', () => {
+  const scene = { grid: new Map(), gridVersion: 0, towers: [],
+    player: { body: { center: { x: 16, y: 16 } } } };
+  scene.pathing = new PathingSystem(scene);
+  const navigation = new GroundNavigationSystem(scene);
+  for (let x = -4; x <= 4; x++) for (let y = -4; y <= 4; y++) {
+    if (Math.max(Math.abs(x), Math.abs(y)) === 4 && !(x === -4 && y === 0)) scene.grid.set(`${x},${y}`, 1);
+  }
+  for (const y of [6, 26]) {
+    const center = { x: -144, y };
+    const bear = { speed: 36, path: [], pathIdx: 0, lastPath: -Infinity, body: { width: 24, height: 18, center } };
+    for (let time = 1000; time < 7000; time += 16) {
+      const v = navigation.velocity(bear, time, 16);
+      const nx = center.x + v.x * .016, ny = center.y + v.y * .016;
+      assert.equal(scene.pathing.bodyLineBlocked(center.x, center.y, nx, ny, 12, 9), false);
+      center.x = nx;
+      center.y = ny;
+    }
+    assert.ok(Math.hypot(center.x - 16, center.y - 16) < 2, `stalled approaching the opening from y=${y}`);
+  }
+});

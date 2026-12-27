@@ -231,7 +231,7 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     const bounds = measureOpaqueBounds(scene, this.texture.key);
     this.spriteBottom = ((bounds?.bottom ?? this.height) - this.displayOriginY) * this.scaleY;
     if ((scene as GameScene).biome === 'castle' && !this.flying) (scene as GameScene).castleNavigation.alignSpawn(this);
-    if ((scene as GameScene).biome === 'desert' && !this.flying) (scene as GameScene).desertTerrain.alignSpawn(this);
+    if ((scene as GameScene).biome === 'desert' && !this.flying) (scene as GameScene).groundNavigation.alignSpawn(this);
     this.randomizeCurrentAnimationProgress();
 
     // Snakes slither directly on the ground, without a separate cast shadow.
