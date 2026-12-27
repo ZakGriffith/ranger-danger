@@ -86,7 +86,8 @@ export class TowerPanelSystem {
     const refund = Math.floor(t.totalSpent * 0.5);
     const message = selling ? 'Sale pending • Cancel to keep this tower'
       : locked ? `Tier ${t.level + 2}   ·   ${mastery.displayXp(t.kind)} / ${mastery.nextThreshold(t.kind)} ${TOWERS[t.kind].name} XP`
-      : next && scene.player.money < cost ? `Need ${cost - scene.player.money} more gold to upgrade` : '';
+      : '';
+    const canUpgrade = !!next && !selling && !locked && scene.player.money >= cost;
     const width = 268;
     const height = 180 + (current.splashRadius ? 20 : 0) + (message ? 22 : 0);
     const w = width * scale, h = height * scale;
@@ -170,7 +171,7 @@ export class TowerPanelSystem {
       hit.on('pointerout', () => img.setTexture(texture(idle)).setDisplaySize(bw, bh));
       panel.add(hit);
     };
-    button(left, 133, next ? 'Upgrade' : 'Max tier', true, !!next && !message,
+    button(left, 133, next ? 'Upgrade' : 'Max tier', true, canUpgrade,
       () => this.doUpgradeSelected(), next ? cost : undefined);
     button(156, right - 156, selling ? 'Cancel sale' : 'Sell', false, !tutorial,
       () => this.doSellSelected(), selling ? undefined : refund);
