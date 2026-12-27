@@ -1,5 +1,5 @@
 import { SFX } from '../audio/sfx';
-import { hoverLaserGem } from '../assets/art/crystalTowers';
+import { hoverCrystalGem } from '../assets/art/crystalTowers';
 import { Boss } from '../entities/Boss';
 import type { Enemy } from '../entities/Enemy';
 import type { Tower } from '../entities/Tower';
@@ -49,9 +49,9 @@ export class CrystalTowerSystem {
   update(tower: Tower, time: number) {
     const { fireRate } = tower.stats();
     const crystal = tower.top;
+    hoverCrystalGem(crystal, tower.y, this.hoverMs);
     const elapsed = time - tower.lastShot;
     if (tower.kind === 'lightning') {
-      crystal.y = tower.y - 24 + Math.sin(time * .003 + tower.x) * 1.25;
       if (elapsed < fireRate) return;
       // A hit can remove a child from the live enemy group. Snapshot before applying a pulse.
       const targets = this.collect(tower);
@@ -67,7 +67,6 @@ export class CrystalTowerSystem {
       return;
     }
 
-    hoverLaserGem(crystal, tower.y, this.hoverMs);
     if (elapsed < fireRate - CHARGE_MS) return;
     if (tower.charge && !this.inRange(tower, tower.charge.target)) tower.charge = null;
     if (!tower.charge) {

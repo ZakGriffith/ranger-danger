@@ -123,20 +123,20 @@ export function drawCrystalTower(c: Ctx, kind: Kind, tier: number, part: 'base' 
 // fractional part of a one-pixel move into the frames so the rest of the map stays crisp.
 const HOVER_STEPS = 16;
 
-function laserGemFrames(scene: Phaser.Scene, tier: number, key: string) {
+function generateGemFrames(scene: Phaser.Scene, kind: Kind, tier: number, key: string) {
   const size = 96;
   if (scene.textures.exists(key)) scene.textures.remove(key);
   const texture = scene.textures.createCanvas(key, size * HOVER_STEPS, size)!;
   const c = texture.context;
   for (let i = 0; i < HOVER_STEPS; i++) {
     c.setTransform(2, 0, 0, 2, size * (i + .5), size / 2 + 2 * i / HOVER_STEPS);
-    drawCrystalTower(c, 'laser', tier, 'gem');
+    drawCrystalTower(c, kind, tier, 'gem');
     texture.add(String(i), 0, size * i, 0, size, size);
   }
   texture.refresh();
 }
 
-export function hoverLaserGem(sprite: Phaser.GameObjects.Sprite, baseY: number, elapsedMs: number) {
+export function hoverCrystalGem(sprite: Phaser.GameObjects.Sprite, baseY: number, elapsedMs: number) {
   const y = baseY - 24 + 1.75 * Math.sin(elapsedMs * Math.PI * 2 / 2800 + sprite.x);
   sprite.y = Math.round(y * HOVER_STEPS) / HOVER_STEPS;
   const frame = String((sprite.y - Math.floor(sprite.y)) * HOVER_STEPS);
@@ -149,12 +149,12 @@ export function generateCrystalTowers(scene: Phaser.Scene) {
       for (const part of ['base', 'gem', 'full'] as const) {
         if (tier && part === 'full') continue;
         const key = `${kind}_${part}${tier ? '_' + tier : ''}`;
-        if (kind === 'laser' && part === 'gem') {
-          laserGemFrames(scene, tier, key);
+        if (part === 'gem') {
+          generateGemFrames(scene, kind, tier, key);
           continue;
         }
         const canvas = document.createElement('canvas');
-        canvas.width = canvas.height = part === 'gem' ? 96 : 192;
+        canvas.width = canvas.height = 192;
         const c = canvas.getContext('2d')!;
         c.translate(canvas.width / 2, canvas.height / 2);
         c.scale(2, 2);
