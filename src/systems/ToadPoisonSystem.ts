@@ -1,5 +1,6 @@
 import type Phaser from 'phaser';
 import { CFG } from '../config';
+import { createTargetCue, paintLandingCue } from '../assets/art/impactWarning';
 import { LANTERN_MAW_GOO_FRAMES } from '../assets/art/infectedEnemies/lanternMawThrow';
 import { TOAD_ATTACK_RELEASE_MS, toadSpitOrigin } from '../assets/art/toad';
 import { TOAD_BOMB_FRAMES, TOAD_BOMB_FRAME_MS, TOAD_VENOM_TRAIL, toadBombTextureKey } from '../assets/art/toadPoison';
@@ -30,7 +31,7 @@ type BombLaunch = {
   duration: number;
   arcHeight: number;
   style: BombStyle;
-  landingCue?: Phaser.GameObjects.Graphics;
+  landingCue: Phaser.GameObjects.Graphics;
 };
 type Bomb = BombLaunch & {
   sprite: Phaser.GameObjects.Image;
@@ -185,6 +186,7 @@ export class ToadPoisonSystem {
       duration: distance / CFG.infected.toadBombSpeed * 1000,
       arcHeight: CFG.infected.toadBombArcHeight,
       style: TOAD_BOMBS[variant],
+      landingCue: createTargetCue(this.scene, 'toad-poison-target', tx, ty),
     });
   }
 
@@ -192,7 +194,7 @@ export class ToadPoisonSystem {
     const { sx, sy, startGroundY, tx, ty, born, duration, style, landingCue } = launch;
     if (duration === 0) {
       this.addCloud(tx, ty, born, style.cloud);
-      landingCue?.destroy();
+      landingCue.destroy();
       return;
     }
     const [projectileName, shadowName, trailName] = style.names;
@@ -213,6 +215,7 @@ export class ToadPoisonSystem {
     const groundY = bomb.startGroundY + (bomb.ty - bomb.startGroundY) * progress;
     const depth = 100 + groundY * 0.1;
     const { style } = bomb;
+    paintLandingCue(bomb.landingCue, style.cloud.radius, POISON_SMOKE_DEPTH, progress);
     const frame = Math.floor(age / TOAD_BOMB_FRAME_MS) % style.frameCount;
     bomb.sprite.setPosition(groundX, this.bombFlightY(bomb, progress))
       .setDepth(depth + 3).setTexture(style.frameKey(frame));
@@ -326,7 +329,7 @@ export class ToadPoisonSystem {
     bomb.sprite.destroy();
     bomb.shadow.destroy();
     bomb.trail.destroy();
-    bomb.landingCue?.destroy();
+    bomb.landingCue.destroy();
   }
 
   private resumeSourceAnimation(pending: PendingThrow): void {

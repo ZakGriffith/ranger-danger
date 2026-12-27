@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { CFG } from '../config';
+import { createTargetCue, paintLandingCue, paintOrbGuide } from '../assets/art/impactWarning';
 import { Enemy, EnemyKind } from '../entities/Enemy';
 import { Boss } from '../entities/Boss';
 import { Wall } from '../entities/Wall';
@@ -31,11 +32,13 @@ const MELEE_EXIT_RADIUS = 40;
  * so much surface area that a single class keeps the call graph readable.
  */
 export class EnemyBossSystem {
+  private readonly orbGuides: Phaser.GameObjects.Graphics;
   private readonly lanternMawToss: LanternMawTossSystem;
   private readonly galeclawCombat: GaleclawCombat;
   private readonly pendingFungalPunches = new WeakSet<Enemy>();
 
   constructor(private scene: GameScene) {
+    this.orbGuides = createTargetCue(scene, 'queen-orb-guides');
     this.lanternMawToss = new LanternMawTossSystem(scene);
     this.galeclawCombat = new GaleclawCombat(scene);
   }
@@ -1449,10 +1452,13 @@ export class EnemyBossSystem {
     sprite.play('boulder-spin');
     const shadowSprite = scene.add.sprite(b.x, b.y, 'boulder_shadow').setDepth(5).setScale(0.3).setAlpha(0.35);
 
+    const splashRadius = 48;
+    const cue = createTargetCue(scene, 'boulder-target', tx, ty);
+    paintLandingCue(cue, splashRadius, 1, 0);
     scene.boulders.push({
-      sprite, shadow: shadowSprite,
+      sprite, shadow: shadowSprite, cue,
       sx: b.x, sy: b.y, tx, ty,
-      totalDist: dist, speed, dmg: 40, splashRadius: 48,
+      totalDist: dist, speed, dmg: 40, splashRadius,
       born: scene.vTime
     });
 
@@ -1468,11 +1474,17 @@ export class EnemyBossSystem {
     const scene = this.scene;
     for (let i = scene.boulders.length - 1; i >= 0; i--) {
       const bl = scene.boulders[i];
-      if (!bl.sprite.active) { scene.boulders.splice(i, 1); continue; }
-
       const elapsed = time - bl.born;
-      const travelTime = bl.totalDist / bl.speed;
-      const t = Math.min(elapsed / (travelTime * 1000), 1);
+      const t = elapsed / (bl.totalDist / bl.speed * 1000);
+      if (!bl.sprite.active || t >= 1 || elapsed > 5000) {
+        if (bl.sprite.active && t >= 1) this.boulderImpact(bl.tx, bl.ty, bl.splashRadius, bl.dmg);
+        bl.cue.destroy();
+        bl.sprite.destroy();
+        bl.shadow.destroy();
+        scene.boulders.splice(i, 1);
+        continue;
+      }
+      paintLandingCue(bl.cue, bl.splashRadius, 1, t);
 
       const cx = bl.sx + (bl.tx - bl.sx) * t;
       const cy = bl.sy + (bl.ty - bl.sy) * t;
@@ -1482,18 +1494,6 @@ export class EnemyBossSystem {
       bl.shadow.setPosition(cx, cy);
       bl.shadow.setScale(0.2 + Math.sin(t * Math.PI) * 0.3);
       bl.shadow.setAlpha(0.4 - Math.sin(t * Math.PI) * 0.2);
-
-      if (t >= 1) {
-        this.boulderImpact(bl.tx, bl.ty, bl.splashRadius, bl.dmg);
-        bl.sprite.destroy();
-        bl.shadow.destroy();
-        scene.boulders.splice(i, 1);
-      }
-      else if (elapsed > 5000) {
-        bl.sprite.destroy();
-        bl.shadow.destroy();
-        scene.boulders.splice(i, 1);
-      }
     }
   }
 
@@ -1752,9 +1752,12 @@ export class EnemyBossSystem {
       if (scene.vTime - c._born > CFG.castle.warlockBoltLifetime) { c.destroy(); return true; }
       return true;
     });
+    this.orbGuides.clear();
     scene.queenOrbs.children.iterate((c: any) => {
       if (!c || !c.active) return true;
-      if (scene.vTime - c._born > CFG.castle.queenOrbLifetime) { c.destroy(); return true; }
+      const remaining = CFG.castle.queenOrbLifetime - (scene.vTime - c._born);
+      if (remaining < 0) { c.destroy(); return true; }
+      paintOrbGuide(this.orbGuides, c, remaining);
       return true;
     });
     const fbToExplode: Phaser.Physics.Arcade.Sprite[] = [];

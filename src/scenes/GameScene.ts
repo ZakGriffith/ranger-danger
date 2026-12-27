@@ -231,7 +231,7 @@ export class GameScene extends Phaser.Scene {
   levelWaveSize = CFG.spawn.waveSize;
   levelClusterMax = 4;
   levelWaveCount = CFG.spawn.waveCount;
-  boulders: { sprite: Phaser.GameObjects.Sprite; shadow: Phaser.GameObjects.Sprite; sx: number; sy: number; tx: number; ty: number; totalDist: number; speed: number; dmg: number; splashRadius: number; born: number }[] = [];
+  boulders: { cue: Phaser.GameObjects.Graphics; sprite: Phaser.GameObjects.Sprite; shadow: Phaser.GameObjects.Sprite; sx: number; sy: number; tx: number; ty: number; totalDist: number; speed: number; dmg: number; splashRadius: number; born: number }[] = [];
   webs: { x: number; y: number; sprite: Phaser.GameObjects.Sprite; expireAt: number }[] = [];
   gasClouds: { x: number; y: number; sprites: (Phaser.GameObjects.Arc | Phaser.GameObjects.Sprite)[]; expireAt: number; dmgCd: number }[] = [];
   treeSprites: Phaser.GameObjects.GameObject[] = [];
