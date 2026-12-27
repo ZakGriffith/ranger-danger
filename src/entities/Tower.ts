@@ -6,6 +6,7 @@ import { createArrowTowerArcher, setArrowTowerArcherPose } from '../assets/art/a
 import { CANNON_TOWER_WEAPON_SCALE } from '../assets/art/cannonTower/base';
 import { CANNON_TOWER_BASE_SCALE, CANNON_TOWER_PLATFORM_Y } from '../assets/art/cannonTower/textures';
 import { createCannonTowerGun, setCannonTowerGunPose } from '../assets/art/cannonTower/rig';
+import { createTowerMage } from '../assets/art/crystalTowers';
 import type { Enemy } from './Enemy';
 import type { Boss } from './Boss';
 import { TOWERS, type TowerKind } from '../state/towers';
@@ -58,7 +59,7 @@ export class Tower extends Phaser.Physics.Arcade.Sprite {
 
     this.top = (kind === 'arrow' ? createArrowTowerArcher(scene, wx, wy)
       : kind === 'cannon' ? createCannonTowerGun(scene, wx, wy + CANNON_TOWER_PLATFORM_Y)
-      : scene.add.sprite(wx, wy - 24, kind + '_gem').setScale(.5)).setDepth(7);
+      : createTowerMage(scene, kind, wx, wy)).setDepth(7);
 
     this.hpBar = scene.add.graphics().setDepth(TOWER_HP_BAR_DEPTH);
 
@@ -116,7 +117,6 @@ export class Tower extends Phaser.Physics.Arcade.Sprite {
     if (!this.scene) return;
     const suffix = this.level ? '_' + this.level : '';
     this.setTexture(TOWERS[this.kind].base + suffix).clearTint();
-    if (this.kind === 'laser' || this.kind === 'lightning') this.top.setTexture(this.kind + '_gem' + suffix, this.top.frame.name);
     this.top.clearTint();
   }
 

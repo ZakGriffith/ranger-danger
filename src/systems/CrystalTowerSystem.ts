@@ -1,5 +1,5 @@
 import { SFX } from '../audio/sfx';
-import { hoverCrystalGem } from '../assets/art/crystalTowers';
+import { castMage, restMage } from '../assets/art/crystalTowers';
 import { Boss } from '../entities/Boss';
 import type { Enemy } from '../entities/Enemy';
 import type { Tower } from '../entities/Tower';
@@ -10,7 +10,7 @@ const CHARGE_MS = 380;
 type Target = Enemy | Boss;
 
 export class CrystalTowerSystem {
-  private hoverMs = 0;
+  private idleMs = 0;
   private readonly effects: Phaser.GameObjects.Graphics;
   private readonly targets: Target[] = [];
 
@@ -19,7 +19,7 @@ export class CrystalTowerSystem {
   }
 
   beginFrame(delta: number) {
-    this.hoverMs += delta;
+    this.idleMs += delta;
     this.effects.clear();
     this.targets.length = 0;
   }
@@ -46,46 +46,57 @@ export class CrystalTowerSystem {
     else this.scene.combat.applyDamageToEnemy(target, damage, tower.kind);
   }
 
+  private rest(tower: Tower, elapsed: number) {
+    // Keep the staff extended between consecutive Shock pulses.
+    const hold = tower.kind === 'lightning' ? tower.stats().fireRate : 175;
+    restMage(tower.top, this.idleMs, tower.lastShot ? elapsed : Infinity, hold);
+  }
+
   update(tower: Tower, time: number) {
     const { fireRate } = tower.stats();
-    const crystal = tower.top;
-    hoverCrystalGem(crystal, tower.y, this.hoverMs);
+    const mage = tower.top;
     const elapsed = time - tower.lastShot;
     if (tower.kind === 'lightning') {
-      if (elapsed < fireRate) return;
+      if (elapsed < fireRate) return this.rest(tower, elapsed);
       // A hit can remove a child from the live enemy group. Snapshot before applying a pulse.
       const targets = this.collect(tower);
-      if (!targets.length) return;
+      if (!targets.length) return this.rest(tower, elapsed);
+      // Keep facing the pack while any target remains on this side.
+      if (!targets.some(t => (t.x < tower.x) === mage.flipX)) mage.setFlipX(!mage.flipX);
+      const tip = castMage(mage, 1);
       tower.lastShot = time;
       SFX.play('shockPulse', .9 + Math.random() * .18);
       const arcs = this.scene.add.graphics().setDepth(1600);
       for (const target of targets) {
-        drawArc(arcs, crystal, target, true);
+        drawArc(arcs, tip, target, true);
         this.strike(tower, target);
       }
       this.fade(arcs, 205);
       return;
     }
 
-    if (elapsed < fireRate - CHARGE_MS) return;
+    if (elapsed < fireRate - CHARGE_MS) return this.rest(tower, elapsed);
     if (tower.charge && !this.inRange(tower, tower.charge.target)) tower.charge = null;
     if (!tower.charge) {
       const targets = this.collect(tower);
-      if (!targets.length) return;
+      if (!targets.length) return this.rest(tower, elapsed);
       const target = targets.reduce((strongest, other) => other.hp > strongest.hp ? other : strongest);
       tower.charge = { target, started: time };
       SFX.play('laserCharge', this.scene.timeMult);
     }
     const { target, started } = tower.charge;
-    if (time - started < CHARGE_MS) {
-      drawCharge(this.effects, crystal, target, (time - started) / CHARGE_MS);
+    const progress = Math.min(1, (time - started) / CHARGE_MS);
+    mage.setFlipX(target.x < tower.x);
+    const tip = castMage(mage, progress);
+    if (progress < 1) {
+      drawCharge(this.effects, tip, target, progress);
       return;
     }
 
     tower.lastShot = time;
     tower.charge = null;
     const beam = this.scene.add.graphics().setDepth(1600);
-    drawArc(beam, crystal, target, false);
+    drawArc(beam, tip, target, false);
     SFX.play('laserFire');
     this.strike(tower, target);
     this.fade(beam, 175);

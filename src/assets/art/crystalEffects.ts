@@ -4,8 +4,6 @@ type Point = { x: number; y: number };
 type Graphics = Phaser.GameObjects.Graphics;
 
 export function drawCharge(g: Graphics, source: Point, target: Point, t: number) {
-  g.fillStyle(0xff482e, .24).fillCircle(source.x, source.y, 9 + t * 8);
-  g.fillStyle(0xfff5c0, .9).fillCircle(source.x, source.y, 1 + 4 * t);
   g.lineStyle(1.3, 0xffcf80, .8).strokeCircle(target.x, target.y, 18 - 12 * t);
   g.lineStyle(1, 0xff7142, .45).lineBetween(source.x, source.y, target.x, target.y);
 }
