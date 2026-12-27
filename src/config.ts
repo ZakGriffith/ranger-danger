@@ -37,17 +37,17 @@ export const CFG = {
       cannon: {
         cost: 60,
         levels: [
-          { hp: 180, fireRate: 1400, range: 220, damage: 15, projectileSpeed: 200, splashRadius: 48, upgradeCost: 60 },
-          { hp: 250, fireRate: 1100, range: 240, damage: 22, projectileSpeed: 280, splashRadius: 58, upgradeCost: 110 },
-          { hp: 340, fireRate: 850, range: 260, damage: 32, projectileSpeed: 360, splashRadius: 72, upgradeCost: 0 }
+          { hp: 180, fireRate: 1400, range: 220, damage: 15, projectileSpeed: 200, splashRadius: 53, upgradeCost: 60 },
+          { hp: 250, fireRate: 1100, range: 240, damage: 22, projectileSpeed: 280, splashRadius: 64, upgradeCost: 110 },
+          { hp: 340, fireRate: 850, range: 260, damage: 32, projectileSpeed: 360, splashRadius: 79, upgradeCost: 0 }
         ]
       },
       laser: {
         cost: 70,
         levels: [
-          { hp: 120, fireRate: 2100, range: 288, damage: 80, projectileSpeed: 0, splashRadius: 0, upgradeCost: 60 },
-          { hp: 170, fireRate: 1800, range: 320, damage: 125, projectileSpeed: 0, splashRadius: 0, upgradeCost: 110 },
-          { hp: 240, fireRate: 1500, range: 352, damage: 200, projectileSpeed: 0, splashRadius: 0, upgradeCost: 0 }
+          { hp: 120, fireRate: 3150, range: 288, damage: 160, projectileSpeed: 0, splashRadius: 0, upgradeCost: 60 },
+          { hp: 170, fireRate: 2700, range: 320, damage: 250, projectileSpeed: 0, splashRadius: 0, upgradeCost: 110 },
+          { hp: 240, fireRate: 2250, range: 352, damage: 400, projectileSpeed: 0, splashRadius: 0, upgradeCost: 0 }
         ]
       },
       lightning: {
