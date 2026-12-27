@@ -138,7 +138,8 @@ class SfxManager {
   /** Per-sound volume multipliers (0–1, default 1) */
   private volumes: Partial<Record<SfxKey, number>> = {
     cannonShoot: 0.5,
-    laserCharge: 0.54,
+    laserCharge: 0.40,
+    laserFire: 0.67,
     playerHurt: 0.85,
     spikeRise: 0.3,
   };
