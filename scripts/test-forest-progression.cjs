@@ -49,6 +49,25 @@ test('six ordered chapters have four unique levels and a final boss slot', () =>
   assert.equal(LEVELS.find(l => l.id === 8).name, 'Desert Temple');
 });
 
+test('preview rosters cover only unfinished missions and have art, stats and bodies that fit a lane', () => {
+  const { CHAPTER_ENEMIES, ENEMY_PREVIEWS } = load('src/state/chapterEnemies.ts');
+  const { CHAPTER_ART } = load('src/assets/art/chapterEnemies/textures.ts');
+  const { CFG } = load('src/config.ts');
+  const unfinished = LEVELS.filter(level => !level.implemented);
+  assert.deepEqual(Object.keys(ENEMY_PREVIEWS).sort(), Array.from(unfinished, level => String(level.id)).sort());
+  assert.deepEqual(new Set(Object.values(ENEMY_PREVIEWS).flat()), new Set(Object.keys(CHAPTER_ENEMIES)));
+  for (const level of unfinished) {
+    const roster = ENEMY_PREVIEWS[level.id];
+    assert.ok(roster.some(kind => CHAPTER_ENEMIES[kind].biome === level.biome), level.name);
+    for (const kind of roster) {
+      const { width, height, scale, draw } = CHAPTER_ART[kind];
+      assert.equal(typeof draw, 'function');
+      assert.ok(CFG.enemy[kind].hp > 0 && CFG.enemy[kind].dmg > 0 && CFG.enemy[kind].speed > 0, kind);
+      if (!CHAPTER_ENEMIES[kind].flying) assert.ok(Math.max(width, height) * scale * 1.15 < CFG.tile, kind);
+    }
+  }
+});
+
 test('Deepwood props stream out and return without duplicates or recreating shared textures', () => {
   const { ForestLandmarkSystem } = load('src/systems/ForestLandmarkSystem.ts');
   const textures=new Set(), images=[];

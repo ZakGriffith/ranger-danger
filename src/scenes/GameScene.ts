@@ -48,6 +48,8 @@ import { RunStats } from '../state/RunStats';
 import { PlayerUpgradeState } from '../state/PlayerUpgradeState';
 import { SFX } from '../audio/sfx';
 import { generateAllArt, registerAnimations } from '../assets/generateArt';
+import { ensureChapterArt } from '../assets/art/chapterEnemies/textures';
+import { ENEMY_PREVIEWS } from '../state/chapterEnemies';
 import { wallTextureKey } from '../assets/art/fieldstone';
 import { Difficulty, Biome, LEVELS, STONEBRIDGE_ID, NORTH_FALLS_ID } from '../levels';
 import { NorthFallsNet, NORTH_FALLS_START } from '../terrain/northFalls';
@@ -405,6 +407,11 @@ export class GameScene extends Phaser.Scene {
     // Generate art on first game start (deferred from boot for instant level select)
     generateAllArt(this);
     registerAnimations(this);
+    if (this.difficulty !== 'endless') {
+      for (const kind of ENEMY_PREVIEWS[this.levelId] ?? []) {
+        if (kind) ensureChapterArt(this, kind);
+      }
+    }
     applySpriteOverrides(this);
     reregisterSpriteOverrideAnimations(this);
     if (DEBUG_EXPORT_STATIC_SPRITES) exportStaticSprites(this);

@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ranger Danger · Field notes</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#172326;color:#f5e6c5;font:15px system-ui,sans-serif}
+main{margin:auto;padding:30px 24px 42px;max-width:1160px}
+header,nav,footer,.sample{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header,footer,.sample{justify-content:space-between}
+small,button{font:bold 12px system-ui,sans-serif;letter-spacing:.1em;text-transform:uppercase;color:#d5b781}
+h1,h2{font-family:Georgia,serif;margin:0}h1{font-size:34px;margin-top:4px}
+button{background:#202f31;padding:10px 15px;border:1px solid #72664e;border-radius:6px;cursor:pointer}
+button:hover,button[aria-pressed=true]{background:#efcc89;color:#2f271c}
+section{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(315px,100%),1fr));gap:16px;margin-top:21px}
+article{border:1px solid #6d604c;border-radius:12px;background:#253335;overflow:hidden;box-shadow:0 6px 8px #121b1d77}
+.portrait{position:relative;height:196px;background:radial-gradient(ellipse at 46% 42%,var(--sky),var(--shade));overflow:hidden}
+.portrait small{position:absolute;left:15px;top:13px;color:#ffefcc;font-size:11px;text-shadow:0 1px 4px #111}
+.portrait canvas{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:208px}
+footer,.sample{margin:0 16px}
+footer{padding:12px 0 10px;border-bottom:1px solid #ffffff1c}
+h2{font-size:23px}footer span{font-size:13px;color:#e4cc9f}
+.sample{height:67px;font-size:13px;line-height:1.5;color:#c4cfc7}
+.sample canvas{image-rendering:pixelated}
+p{color:#c4cfc7;margin:14px 0 0;font-size:14px}
+</style>
+<main>
+<header><div><small>Ranger Danger &nbsp; / &nbsp; Field notes</small><h1>Beyond the temple</h1></div>
+<nav aria-label="Animation controls"><button id="move" aria-pressed="true">Move</button><button id="atk" aria-pressed="false">Attack</button><button id="pause">Pause</button><button id="step">Step</button></nav>
+</header>
+<section></section>
+<p>Each study includes the in-game sprite at its base size. Stats are provisional. Use Step to inspect individual frames.</p>
+</main>
+<script type="module">
+import { CHAPTER_ENEMIES } from '../../src/state/chapterEnemies.ts';
+import { CHAPTER_ART, drawChapterEnemy, FRAME_WIDTH, FRAME_HEIGHT, MOVE_COUNT, ATTACK_COUNT, ATTACK_FPS } from '../../src/assets/art/chapterEnemies/textures.ts';
+import { CFG } from '../../src/config.ts';
+import { BIOME_LABELS } from '../../src/levels.ts';
+
+const cards = [];
+const colors = {
+  desert: ['#dca365','#83533c'], infected: ['#92739d','#473653'],
+  tundra: ['#8eb6c7','#3a596d'], volcanic: ['#b55435','#4a2931'],
+};
+for (const [kind, creature] of Object.entries(CHAPTER_ENEMIES)) {
+  const data = CFG.enemy[kind], art = CHAPTER_ART[kind];
+  const [sky,shade] = colors[creature.biome];
+  const article = document.createElement('article');
+  article.style.cssText = `--sky:${sky};--shade:${shade}`;
+  article.innerHTML = `<div class="portrait"><canvas width="576" height="512"></canvas><small>${BIOME_LABELS[creature.biome]}</small></div>
+    <footer><h2>${creature.name}</h2><span>${creature.flying?'Flying':'Ground'}</span></footer>
+    <div class="sample"><div>${data.hp} HP &nbsp; · &nbsp; ${data.dmg} damage<br>${data.speed} px/s</div>
+      <canvas width="${FRAME_WIDTH}" height="${FRAME_HEIGHT}" style="width:${FRAME_WIDTH*art.scale}px"></canvas></div>`;
+  document.querySelector('section').append(article);
+  cards.push({ kind, art, canvases: article.querySelectorAll('canvas') });
+}
+let attacking = false, paused = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let time = 0, last = performance.now(), steps = 0;
+const pause = document.querySelector('#pause');
+function setPaused(value) {
+  paused = value;
+  pause.textContent = paused ? 'Play' : 'Pause';
+}
+function select(value) {
+  document.querySelector('#move').setAttribute('aria-pressed', String(!value));
+  document.querySelector('#atk').setAttribute('aria-pressed', String(value));
+  attacking = value; time = 0; steps = 0;
+}
+document.querySelector('#move').onclick = () => select(false);
+document.querySelector('#atk').onclick = () => select(true);
+pause.onclick = () => setPaused(!paused);
+document.querySelector('#step').onclick = () => {
+  setPaused(true);
+  steps++;
+};
+setPaused(paused);
+function draw(now) {
+  if (!paused) time += (now-last)/1000;
+  last = now;
+  for (const card of cards) {
+    const { kind, art, canvases } = card;
+    const n = attacking ? ATTACK_COUNT : MOVE_COUNT;
+    const frame = (steps + Math.floor(time * (attacking ? ATTACK_FPS : n * art.cycles))) % n;
+    const key = frame + (attacking ? 100 : 0);
+    if (key === card.key) continue;
+    card.key = key;
+    for (const canvas of canvases) {
+      const ctx = canvas.getContext('2d');
+      ctx.save();
+      ctx.scale(canvas.width / FRAME_WIDTH, canvas.height / FRAME_HEIGHT);
+      ctx.clearRect(0,0,FRAME_WIDTH,FRAME_HEIGHT);
+      ctx.fillStyle = '#231e2c40';
+      ctx.beginPath();
+      ctx.ellipse(72,CHAPTER_ENEMIES[kind].flying ? 101 : 91,36,6,0,0,Math.PI*2);
+      ctx.fill();
+      drawChapterEnemy(ctx,kind,frame/n,attacking);
+      ctx.restore();
+    }
+  }
+  requestAnimationFrame(draw);
+}
+requestAnimationFrame(draw);
+</script>
+</html>

@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { CFG } from '../config';
+import { isChapterEnemy } from '../state/chapterEnemies';
 import { createTargetCue, paintLandingCue, paintOrbGuide } from '../assets/art/impactWarning';
 import { Enemy, EnemyKind } from '../entities/Enemy';
 import { Boss } from '../entities/Boss';
@@ -587,7 +588,7 @@ export class EnemyBossSystem {
         } else if (e.kind !== 'bear' && e.kind !== 'wolf') {
           e.setFlipX(tx - e.x < 0);
         }
-        const animatePerHit = salamander || e.kind === 'river_otter' || e.kind === 'badger';
+        const animatePerHit = isChapterEnemy(e.kind) || salamander || e.kind === 'river_otter' || e.kind === 'badger';
         if (!animatePerHit && e.kind !== 'bear' && e.kind !== 'wolf' && e.kind !== 'infected_heavy' && e.anims.currentAnim?.key !== `${prefix}-atk`) e.play(`${prefix}-atk`);
         if (time > e.attackCd) {
           e.attackCd = time + 800;

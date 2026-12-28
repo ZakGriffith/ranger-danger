@@ -1,5 +1,7 @@
 import Phaser from 'phaser';
 import { CFG } from '../config';
+import { CHAPTER_ENEMIES, isChapterEnemy, type ChapterEnemy } from '../state/chapterEnemies';
+import { CHAPTER_ART, ensureChapterArt, FRAME_WIDTH, FRAME_HEIGHT } from '../assets/art/chapterEnemies/textures';
 import { applyEntityVisual } from '../assets/spriteOverrides';
 import { Shadow } from './Shadow';
 import { measureOpaqueBounds } from './spriteBounds';
@@ -23,7 +25,7 @@ import {
 } from '../assets/art/riverEnemies/walkers';
 import type { GameScene } from '../scenes/GameScene';
 
-export type EnemyKind = RiverWalkerKind | 'basic' | 'heavy' | 'runner' | 'snake' | 'rat' | 'badger' | 'wolf' | 'bear' | 'stone_guardian' | 'spider' | 'infected_basic' | 'infected_heavy' | 'infected_runner' | 'toad' | 'crow' | 'bat' | 'dragonfly' | 'mosquito' | 'skeleton' | 'warlock' | 'golem' | 'shadow_imp' | 'castle_bat' | 'castle_rat' | 'scorpion' | 'boss_scorpion' | 'scarab' | 'sand_mite' | 'cactus_hopper' | 'dune_strider' | 'sand_wraith' | 'temple_guardian' | 'sun_mote' | 'dune_behemoth';
+export type EnemyKind = ChapterEnemy | RiverWalkerKind | 'basic' | 'heavy' | 'runner' | 'snake' | 'rat' | 'badger' | 'wolf' | 'bear' | 'stone_guardian' | 'spider' | 'infected_basic' | 'infected_heavy' | 'infected_runner' | 'toad' | 'crow' | 'bat' | 'dragonfly' | 'mosquito' | 'skeleton' | 'warlock' | 'golem' | 'shadow_imp' | 'castle_bat' | 'castle_rat' | 'scorpion' | 'boss_scorpion' | 'scarab' | 'sand_mite' | 'cactus_hopper' | 'dune_strider' | 'sand_wraith' | 'temple_guardian' | 'sun_mote' | 'dune_behemoth';
 
 export class Enemy extends Phaser.Physics.Arcade.Sprite {
   kind: EnemyKind;
@@ -71,22 +73,9 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
   windowStartedAt = 0;
 
   constructor(scene: Phaser.Scene, x: number, y: number, kind: EnemyKind, sizeFactor = randomEnemySize()) {
-    const dataMap: Record<EnemyKind, typeof CFG.enemy.basic> = {
-      basic: CFG.enemy.basic, heavy: CFG.enemy.heavy, runner: CFG.enemy.runner,
-      snake: CFG.enemy.snake, rat: CFG.enemy.rat, badger: CFG.enemy.badger,
-      wolf: CFG.enemy.wolf, bear: CFG.enemy.bear, stone_guardian: CFG.enemy.stone_guardian, spider: CFG.enemy.spider,
-      infected_basic: CFG.enemy.basic, infected_heavy: CFG.enemy.heavy, infected_runner: CFG.enemy.runner, toad: CFG.enemy.toad,
-      crow: CFG.enemy.crow, bat: CFG.enemy.bat, dragonfly: CFG.enemy.dragonfly, mosquito: CFG.enemy.mosquito,
-      river_otter: CFG.enemy.river_otter, giant_salamander: CFG.enemy.giant_salamander,
-      river_crab: CFG.enemy.river_crab, mink: CFG.enemy.mink, wild_boar: CFG.enemy.wild_boar,
-      skeleton: CFG.enemy.skeleton, warlock: CFG.enemy.warlock, golem: CFG.enemy.golem,
-      shadow_imp: CFG.enemy.shadow_imp, castle_bat: CFG.enemy.castle_bat, castle_rat: CFG.enemy.castle_rat,
-      scorpion: CFG.enemy.scorpion, boss_scorpion: CFG.enemy.boss_scorpion, scarab: CFG.enemy.scarab, sand_mite: CFG.enemy.sand_mite,
-      cactus_hopper: CFG.enemy.cactus_hopper, dune_strider: CFG.enemy.dune_strider,
-      sand_wraith: CFG.enemy.sand_wraith, temple_guardian: CFG.enemy.temple_guardian,
-      sun_mote: CFG.enemy.sun_mote, dune_behemoth: CFG.enemy.dune_behemoth,
-    };
-    const data = dataMap[kind];
+    const data = kind === 'infected_basic' ? CFG.enemy.basic : kind === 'infected_heavy' ? CFG.enemy.heavy
+      : kind === 'infected_runner' ? CFG.enemy.runner : CFG.enemy[kind];
+    if (isChapterEnemy(kind)) ensureChapterArt(scene, kind);
     const variant = Enemy.pickVariant(kind);
     const texPrefix = Enemy.texPrefix(kind, variant);
     super(scene, x, y, `${texPrefix}_${kind === 'toad' ? 'idle0' : 'move0'}`);
@@ -102,7 +91,13 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     scene.physics.add.existing(this);
     this.setDepth(8);
 
-    switch (kind) {
+    if (isChapterEnemy(kind)) {
+      const { scale, width, height } = CHAPTER_ART[kind];
+      this.flying = CHAPTER_ENEMIES[kind].flying;
+      this.setScale(scale).setSize(width, height)
+        .setOffset((FRAME_WIDTH - width) / 2, (FRAME_HEIGHT - height) / 2 + (this.flying ? 0 : 6));
+      this.play(`${texPrefix}-move`);
+    } else switch (kind) {
       case 'basic':
         applyEntityVisual(this, 'basic', 'move', 0.5, 24, 24, 20, 24);
         this.play('eb-move');
@@ -260,6 +255,7 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
   }
 
   static texPrefix(kind: EnemyKind, variant = 0): string {
+    if (isChapterEnemy(kind)) return kind;
     switch (kind) {
       case 'heavy': return 'eh';
       case 'snake': return 'esnk';

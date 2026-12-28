@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { getRegistry } from '../core/registry';
 import { getEvents } from '../core/events';
 import { CFG } from '../config';
+import { CHAPTER_ENEMIES, ENEMY_PREVIEWS, isChapterEnemy } from '../state/chapterEnemies';
 import { Enemy, EnemyKind } from '../entities/Enemy';
 import { Boss, BossKind } from '../entities/Boss';
 import { Projectile } from '../entities/Projectile';
@@ -180,7 +181,8 @@ function pickCampaignDesertKind(levelId: number, wave: number, heavyChance: numb
 
 /** Maps an enemy kind back to its "home" biome — used for cluster sizing
  *  / spread now that endless mode mixes kinds across biomes. */
-function biomeOfKind(kind: EnemyKind): SpawnBiome {
+function biomeOfKind(kind: EnemyKind): Biome {
+  if (isChapterEnemy(kind)) return CHAPTER_ENEMIES[kind].biome;
   switch (kind) {
     case 'stone_guardian': case 'bear': case 'spider': case 'wolf':
       return 'forest';
@@ -845,7 +847,7 @@ export class SpawnSystem {
     // are cleared; campaign mode stays on the home biome's pack.
     const packKind: EnemyKind = scene.difficulty === 'endless'
       ? pickEndlessPackKind(scene.biome as SpawnBiome, scene.bossState.endlessBossesCleared)
-      : (scene.biome === 'forest' ? 'wolf'
+      : ENEMY_PREVIEWS[scene.levelId]?.[0] ?? (scene.biome === 'forest' ? 'wolf'
         : scene.biome === 'infected' ? 'infected_runner'
         : scene.biome === 'river' ? 'dragonfly'
         : scene.biome === 'castle'
@@ -967,12 +969,18 @@ export class SpawnSystem {
     const clusterPoint = (spread: number) => this.safeSpawnPos(
       x + Phaser.Math.Between(-spread, spread), y + Phaser.Math.Between(-spread, spread), true,
     );
+    const roster = ENEMY_PREVIEWS[scene.levelId];
     let kind: EnemyKind;
     // Last 15% of the wave: drop toads from the picker so the wave doesn't
     // end on a trail of slow hoppers the player has to wait out.
     const blockToads = scene.waveState.waveSpawned / scene.levelWaveSize >= 0.85;
     if (scene.difficulty === 'endless') {
       kind = pickEndlessEnemyKind(scene.biome as SpawnBiome, scene.bossState.endlessBossesCleared, scene.heavyChance, blockToads);
+    } else if (roster && scene.waveState.waveSpawned < roster.length) {
+      kind = roster[scene.waveState.waveSpawned]!;
+    } else if (roster && (scene.biome === 'tundra' || scene.biome === 'volcanic' || Math.random() < .35)) {
+      const [lead, support] = roster;
+      kind = support && Math.random() < scene.heavyChance ? support : lead;
     } else if (scene.biome === 'forest') {
       const wave = scene.waveState;
       if (wave.wave !== this.guardianWave) {
@@ -1079,7 +1087,7 @@ export class SpawnSystem {
       return;
     }
 
-    if (kindBiome === 'desert' && kind !== 'sun_mote' && kind !== 'sand_wraith') {
+    if (kindBiome === 'desert' && kind !== 'sun_mote' && kind !== 'sand_wraith' && kind !== 'sun_jackal') {
       const n = Math.min(Phaser.Math.Between(CFG.desert.clusterMin, CFG.desert.clusterMax), scene.levelClusterMax);
       const spread = CFG.desert.clusterSpread;
       const waveSize = scene.levelWaveSize;

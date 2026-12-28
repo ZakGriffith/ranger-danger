@@ -3,7 +3,7 @@ import { getRegistry } from '../core/registry';
 import { getEvents } from '../core/events';
 import { CFG } from '../config';
 import { NorthFallsNet } from '../terrain/northFalls';
-import { Enemy } from '../entities/Enemy';
+import { Enemy, type EnemyKind } from '../entities/Enemy';
 import { Boss } from '../entities/Boss';
 import { Projectile } from '../entities/Projectile';
 import { SFX } from '../audio/sfx';
@@ -19,6 +19,10 @@ import { CrystalTowerSystem } from './CrystalTowerSystem';
 import type { TowerKind } from '../state/towers';
 import type { Tower } from '../entities/Tower';
 import type { GameScene } from '../scenes/GameScene';
+
+const SILVER_DROPS = new Set<EnemyKind>([
+  'heavy', 'badger', 'bear', 'stone_guardian', 'infected_heavy', 'woolly_mammoth', 'basalt_knight',
+]);
 
 const CANNON_IMPACT_RADIUS = 14;
 const CANNON_NORTH_ARC_HEIGHT = 40;
@@ -451,9 +455,7 @@ export class CombatSystem {
     if (source) this.towerProgress.credit(source, before, e.hp);
     if (e.hp <= 0) {
       if (!e.noCoinDrop) {
-        const tier =
-          e.kind === 'heavy' || e.kind === 'badger' || e.kind === 'bear' || e.kind === 'stone_guardian' || e.kind === 'infected_heavy' ? 'silver' :
-                                                     'bronze';
+        const tier = SILVER_DROPS.has(e.kind) ? 'silver' : 'bronze';
         scene.coinSystem.drop(x + Phaser.Math.Between(-4, 4), y + Phaser.Math.Between(-4, 4), tier);
       }
       scene.player.kills++;

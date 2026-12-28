@@ -111,7 +111,13 @@ export const CFG = {
     sand_wraith:     { hp: 42, speed: 42,  dmg: 12, coin: 2, color: 0xb8a070 },
     temple_guardian: { hp: 58, speed: 32,  dmg: 14, coin: 3, color: 0xb89052 },
     sun_mote:        { hp: 18, speed: 60,  dmg: 6,  coin: 2, color: 0xffd45a },
-    dune_behemoth:   { hp: 110, speed: 28, dmg: 16, coin: 3, color: 0xa59065 }
+    dune_behemoth:   { hp: 110, speed: 28, dmg: 16, coin: 3, color: 0xa59065 },
+    sun_jackal:     { hp: 28, speed: 102, dmg: 9,  coin: 1, color: 0xd19350 },
+    rot_moth:       { hp: 22, speed: 70,  dmg: 8,  coin: 1, color: 0xcd7093 },
+    frost_lynx:     { hp: 36, speed: 100, dmg: 11, coin: 1, color: 0xabdef1 },
+    woolly_mammoth: { hp: 155, speed: 30, dmg: 22, coin: 3, color: 0xa46755 },
+    ember_drake:    { hp: 42, speed: 88,  dmg: 12, coin: 1, color: 0xee7146 },
+    basalt_knight:  { hp: 180, speed: 37, dmg: 24, coin: 3, color: 0x815069 }
   },
 
   coin: { magnetRange: 90, magnetSpeed: 420 },
