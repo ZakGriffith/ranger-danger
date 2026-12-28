@@ -4,6 +4,7 @@ import { Shadow } from '../entities/Shadow';
 import { DesertFinaleState } from '../state/DesertFinaleState';
 import type { GameScene } from '../scenes/GameScene';
 import type Phaser from 'phaser';
+import { LOST_CITY_ID } from '../levels';
 import { CFG } from '../config';
 import { DEBUG } from '../debug.config';
 import { gridGet } from './Pathfinding';
@@ -32,6 +33,7 @@ export class DesertEncounterSystem {
 
   holdWaveEnd(): boolean {
     const scene = this.scene;
+    const stage = scene.levelId === LOST_CITY_ID ? 3 : scene.levelId - 6;
     if (this.state.wave !== scene.waveState.wave) {
       this.state.beginWave(scene.waveState.wave);
       this.nextSpawnAttemptAt = 0;
@@ -41,10 +43,10 @@ export class DesertEncounterSystem {
       const live = (scene.enemies.getChildren() as Enemy[]).some(e => e.active && !e.dying);
       if (live || scene.vTime < this.nextSpawnAttemptAt) return true;
       const ordinaryWave = scene.waveState.wave - Math.floor((scene.waveState.wave + 1) / 3);
-      const champion = CHAMPIONS[(ordinaryWave + scene.levelId - 6) % CHAMPIONS.length];
+      const champion = CHAMPIONS[(ordinaryWave + stage) % CHAMPIONS.length];
       const enemy = new Enemy(scene, scene.player.x, scene.player.y, champion.kind, 1);
       scene.spawn.applyEnemyDifficulty(enemy);
-      const growth = 1 + scene.waveState.wave * .13 + Math.max(0, scene.levelId - 6) * .2;
+      const growth = 1 + scene.waveState.wave * .13 + stage * .2;
       enemy.hp = enemy.maxHp = Math.round(champion.hp * growth * scene.enemyHpMult);
       enemy.speed = champion.speed * scene.enemySpeedMult;
       enemy.dmg = Math.round(enemy.dmg * 1.4);
@@ -72,7 +74,7 @@ export class DesertEncounterSystem {
     const enemy = this.state.enemy!;
     if (enemy.active && !enemy.dying) return true;
     if (enemy.hp <= 0) {
-      const gold = 30 + scene.waveState.wave * 6 + Math.max(0, scene.levelId - 6) * 12;
+      const gold = 30 + scene.waveState.wave * 6 + stage * 12;
       // A guardian can die in terrain the ranger cannot enter; deliver that bounty at the ranger's feet.
       const onQuicksand = gridGet(scene.grid, Math.floor(enemy.x / CFG.tile), Math.floor(enemy.y / CFG.tile)) === 8;
       const drop = onQuicksand ? scene.player : enemy;

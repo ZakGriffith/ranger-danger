@@ -744,6 +744,7 @@ export class ChunkSystem {
   }
 
   placeDesertTerrainInChunk(cx: number, cy: number) {
+    if (this.scene.lostCity) { this.scene.lostCity.generateChunk(cx, cy); return; }
     if (this.scene.levelId === 6) { this.scene.fissures.generateChunk(cx, cy); return; }
     if (this.scene.levelId === 7) { this.scene.sandDunes.generateChunk(cx, cy); return; }
     if (this.scene.levelId === 8) { this.scene.desertTemple.generateChunk(cx, cy); return; }

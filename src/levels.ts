@@ -11,6 +11,7 @@ export const WENDIGO_GROVE_ID = 19;
 export const FORKS_ID = 4;
 export const STONEBRIDGE_ID = 20;
 export const NORTH_FALLS_ID = 21;
+export const LOST_CITY_ID = 22;
 
 export interface LevelDef {
   id: number;
@@ -71,8 +72,10 @@ export const LEVELS: LevelDef[] = [
   { id: 8, name: "Desert Temple", biome: 'desert', chapter: 'desert', x: 620, y: 165,
     connectsTo: [22], unlockCost: 10, implemented: true,
     rampFactor: 0.85, minInterval: 220, waveSize: 110, clusterMax: 3, waveCount: 6 },
-  { id: 22, name: "Desert - Boss", biome: 'desert', chapter: 'desert', x: 550, y: 240,
-    connectsTo: [9], unlockCost: 11, implemented: false, boss: 'biome' },
+  { id: LOST_CITY_ID, name: "The Lost City", biome: 'desert', chapter: 'desert', x: 550, y: 240,
+    connectsTo: [9], unlockCost: 11, implemented: true, boss: 'biome',
+    notes: 'Watch the cracked walls. When they fall, jackals can cut through the alleys.',
+    rampFactor: 0.85, minInterval: 220, waveSize: 115, clusterMax: 3, waveCount: 6 },
   { id: 9, name: "Blighted Sands", biome: 'infected', chapter: 'infected', x: 430, y: 265,
     connectsTo: [3], unlockCost: 12, implemented: false },
   { id: 3, name: "Infected", biome: 'infected', chapter: 'infected', x: 430, y: 350,

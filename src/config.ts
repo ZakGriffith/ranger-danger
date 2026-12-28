@@ -257,6 +257,8 @@ export const CFG = {
     burrowerHp: 1050,
     burrowerSpeed: 34,
     burrowerDmg: 16,
+    citySandstormHp: 1650,
+    cityScorpionHp: 2550,
     scorpionHp: 1250,
     scorpionSpeed: 30,
     scorpionDmg: 18,

@@ -68,6 +68,115 @@ test('preview rosters cover only unfinished missions and have art, stats and bod
   }
 });
 
+const { CFG } = load('src/config.ts');
+const { cityBlock, CITY_FOOTPRINTS } = load('src/terrain/lostCity.ts');
+
+test('The Lost City follows Desert Temple and uses the six-wave Desert finale', () => {
+  const { LOST_CITY_ID, previousLevel } = load('src/levels.ts');
+  const city = LEVELS.find(l => l.id === LOST_CITY_ID);
+  assert.equal(city.implemented, true);
+  assert.equal(city.waveCount, 6);
+  assert.equal(city.boss, 'biome');
+  assert.equal(previousLevel(city.id).name, 'Desert Temple');
+  assert.equal(isLevelUnlocked({}, city.id), false);
+  assert.equal(isLevelUnlocked({8:{easy:true}}, city.id), true);
+  assert.equal(previousLevel(9), city);
+});
+
+test('Jackals give up the alley route when a tower cuts it off', () => {
+  const { LostCitySystem } = load('src/systems/LostCitySystem.ts');
+  let blocked = false;
+  const scene = {
+    player: { x: 0, y: 0 }, vTime: 0,
+    cameras: { main: { worldView: { top: -320, bottom: 320 } } },
+    pathing: { bodyLineBlocked() { return blocked; } },
+  };
+  const city = new LostCitySystem(scene);
+  const entrances = new Set();
+  for (let side=0; side<4; side++) {
+    const entry = city.packEntry(side);
+    assert.ok(Math.abs(entry.y) > 320);
+    entrances.add(entry.x + ',' + entry.y);
+    const enemy = { speed: 102, body: { center: entry, halfWidth: 9, halfHeight: 8 } };
+    city.guidePack(enemy, entry);
+    assert.equal(city.alleyExit(enemy).x, entry.x);
+    blocked = true;
+    assert.equal(city.alleyExit(enemy), undefined);
+    blocked = false;
+    assert.equal(city.alleyExit(enemy), undefined);
+  }
+  assert.equal(entrances.size,4);
+});
+
+test('Lost City streets stay connected on both sides of every collapse', () => {
+  const size = CFG.chunkSize;
+  for (let cy = -8; cy <= 8; cy++) for (let cx = -8; cx <= 8; cx++) {
+    const { sites, lane } = cityBlock(cx, cy);
+    const ox = cx * size, oy = cy * size;
+    const occupied = new Set();
+    for (const site of sites) {
+      const [w,h] = CITY_FOOTPRINTS[site.kind];
+      assert.ok(site.x > ox && site.y > oy && site.x+w < ox+size && site.y+h < oy+size);
+      if (site.kind !== 'breach') assert.ok(site.x + w <= lane || site.x > lane);
+      for (let y=site.y; y<site.y+h; y++) for (let x=site.x; x<site.x+w; x++) {
+        const index = (y-oy)*size + x-ox;
+        assert.ok(!occupied.has(index), `${site.kind} overlaps another site at ${x},${y}`);
+        occupied.add(index);
+      }
+    }
+    const reached = new Set([0]);
+    for (const index of reached) {
+      for (const next of [index-1,index+1,index-size,index+size]) {
+        if (next < 0 || next >= size*size || occupied.has(next)) continue;
+        if (Math.abs(index%size-next%size) > 1) continue;
+        reached.add(next);
+      }
+    }
+    assert.equal(reached.size + occupied.size, size*size, `unreachable pocket in ${cx},${cy}`);
+  }
+});
+
+test('Lost City opens three-tile shortcuts before waves two and four', () => {
+  const { LostCitySystem } = load('src/systems/LostCitySystem.ts');
+  const scene = {
+    player: { x: 0, y: 0 }, waveState: { wave: 0 },
+    grid: new Map(), gridVersion: 0, _wallCheckCache: new Map(),
+    cameras: { main: { worldView: { contains: () => false } } },
+    textures: { exists: () => true }, physics: { add: { existing() {} } },
+    add: {
+      image() { return { setOrigin() { return this; }, setScale() { return this; }, setDepth() { return this; }, setTexture() { return this; } }; },
+      zone() { return { destroy() { bodies.delete(this); } }; },
+    },
+    wallGroup: { add: body => bodies.add(body) },
+    pathing: { syncWallTile(x,y,blocked) { tiles.set(`${x},${y}`,blocked); }, rebuildGapBlockers() {} },
+  };
+  const bodies = new Set(), tiles = new Map();
+  const city = new LostCitySystem(scene);
+  city.generateChunk(-1,-1);
+  city.generateChunk(0,0);
+  const initialBodies = bodies.size;
+  const check = (x,y,blocked) => {
+    for (let i=0;i<3;i++) {
+      assert.equal(scene.grid.has(`${x+i},${y}`),blocked);
+      assert.equal(tiles.get(`${x+i},${y}`),blocked);
+    }
+  };
+  check(-9,-5,true); check(7,5,true);
+  scene.waveState.wave=1; city.update();
+  check(-9,-5,false); check(7,5,true);
+  assert.equal(bodies.size,initialBodies-1);
+  scene.grid.set('-8,-5',1);
+  scene.waveState.wave=3; city.update();
+  check(7,5,false);
+  city.generateChunk(-1,-1);
+  assert.equal(scene.grid.get('-8,-5'),1);
+  assert.equal(bodies.size,initialBodies-2);
+  const other = [1,2,3,4,5,6,7,8].find(cx => cityBlock(cx,0).sites.some(site=>site.kind==='breach'));
+  const sealed = cityBlock(other,0).sites.find(site=>site.kind==='breach');
+  city.generateChunk(other,0);
+  assert.equal(scene.grid.has(`${sealed.x},${sealed.y}`),false);
+});
+
 test('Deepwood props stream out and return without duplicates or recreating shared textures', () => {
   const { ForestLandmarkSystem } = load('src/systems/ForestLandmarkSystem.ts');
   const textures=new Set(), images=[];

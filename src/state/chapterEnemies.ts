@@ -16,7 +16,6 @@ export function isChapterEnemy(kind: string): kind is ChapterEnemy {
 // Unfinished missions are only accessible via direct testing or Unlock All.
 // The first entry also leads packs.
 export const ENEMY_PREVIEWS: Partial<Record<number, readonly [ChapterEnemy, ChapterEnemy?]>> = {
-  22: ['sun_jackal'],
   9: ['sun_jackal', 'rot_moth'],
   23: ['rot_moth'],
   24: ['rot_moth'],

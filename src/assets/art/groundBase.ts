@@ -1,7 +1,8 @@
 import { paintForestLandmarks } from './forestLandmarks';
 import { paintStonebridgeChunk } from './stonebridge';
 import { createDeepwoodGroundCanvas } from './deepwood/ground';
-import { DEEPWOOD_RUINS_ID } from '../../levels';
+import { createCityGround } from './lostCity/ground';
+import { DEEPWOOD_RUINS_ID, LOST_CITY_ID } from '../../levels';
 import { StonebridgeRiverNet } from '../../terrain/stonebridge';
 import { MEADOW_TILE_PX, drawMeadowChunk } from './groundMeadow';
 import { FOREST_TILE_PX, drawForestChunk } from './groundForest';
@@ -21,6 +22,9 @@ export function drawGroundBase(
   const extent = chunkSize * tileSize;
   if (biome === 'forest' && sceneLevelId === DEEPWOOD_RUINS_ID) {
     return createDeepwoodGroundCanvas(chunkX * extent, chunkY * extent, extent);
+  }
+  if (biome === 'desert' && sceneLevelId === LOST_CITY_ID) {
+    return createCityGround(chunkX * extent, chunkY * extent, extent);
   }
   if (biome === 'desert' && (sceneLevelId === 6 || sceneLevelId === 7 || sceneLevelId === 8)) {
     const paint = sceneLevelId === 6 ? createFissuresGroundCanvas : sceneLevelId === 7 ? createDunesGroundCanvas : createTempleGroundCanvas;

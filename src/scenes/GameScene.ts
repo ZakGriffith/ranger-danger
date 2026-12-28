@@ -2,6 +2,7 @@ import { ForestLandmarkSystem } from '../systems/ForestLandmarkSystem';
 import { GroundNavigationSystem } from '../systems/GroundNavigationSystem';
 import { FissuresTerrainSystem } from '../systems/FissuresTerrainSystem';
 import { SandDunesSystem } from '../systems/SandDunesSystem';
+import { LostCitySystem } from '../systems/LostCitySystem';
 import { DesertTempleSystem } from '../systems/DesertTempleSystem';
 import { QuicksandSystem } from '../systems/QuicksandSystem';
 import { DesertTerrainSystem } from '../systems/DesertTerrainSystem';
@@ -51,7 +52,7 @@ import { generateAllArt, registerAnimations } from '../assets/generateArt';
 import { ensureChapterArt } from '../assets/art/chapterEnemies/textures';
 import { ENEMY_PREVIEWS } from '../state/chapterEnemies';
 import { wallTextureKey } from '../assets/art/fieldstone';
-import { Difficulty, Biome, LEVELS, STONEBRIDGE_ID, NORTH_FALLS_ID } from '../levels';
+import { Difficulty, Biome, LEVELS, STONEBRIDGE_ID, NORTH_FALLS_ID, LOST_CITY_ID } from '../levels';
 import { NorthFallsNet, NORTH_FALLS_START } from '../terrain/northFalls';
 import { NorthFallsSystem } from '../systems/NorthFallsSystem';
 import { StonebridgeRiverNet, type StonebridgeStyle } from '../terrain/stonebridge';
@@ -407,6 +408,7 @@ export class GameScene extends Phaser.Scene {
     // Generate art on first game start (deferred from boot for instant level select)
     generateAllArt(this);
     registerAnimations(this);
+    if (this.levelId === LOST_CITY_ID) ensureChapterArt(this, 'sun_jackal');
     if (this.difficulty !== 'endless') {
       for (const kind of ENEMY_PREVIEWS[this.levelId] ?? []) {
         if (kind) ensureChapterArt(this, kind);
@@ -445,6 +447,7 @@ export class GameScene extends Phaser.Scene {
     this.fissures = new FissuresTerrainSystem(this);
     this.sandDunes = new SandDunesSystem(this);
     this.desertTemple = new DesertTempleSystem(this);
+    this.lostCity = this.levelId === LOST_CITY_ID ? new LostCitySystem(this) : undefined;
     this.desertCombat = new DesertCombatSystem(this);
     this.desertEncounters = new DesertEncounterSystem(this);
     this.hud = new HudSystem(this);
@@ -902,6 +905,7 @@ export class GameScene extends Phaser.Scene {
   fissures!: FissuresTerrainSystem;
   sandDunes!: SandDunesSystem;
   desertTemple!: DesertTempleSystem;
+  lostCity?: LostCitySystem;
   quicksand!: QuicksandSystem;
   desertCombat!: DesertCombatSystem;
   desertEncounters!: DesertEncounterSystem;
@@ -1026,6 +1030,7 @@ export class GameScene extends Phaser.Scene {
     this.enemyBoss.updateCastleProjectiles();
     this.coinSystem.update(vd);
     this.spawn.updateSpawning(time, vd);
+    this.lostCity?.update();
     this.depthSort.update();
     this.sell.updateSellTimers();
     this.end.checkEndConditions();

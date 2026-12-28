@@ -611,7 +611,8 @@ export class EnemyBossSystem {
         return true;
       }
 
-      scene.groundNavigation.moveEnemy(e, time, delta, wolfBiting);
+      const exit = e.kind === 'sun_jackal' ? scene.lostCity?.alleyExit(e) : undefined;
+      scene.groundNavigation.moveEnemy(e, time, delta, wolfBiting, exit);
       return true;
     });
   }

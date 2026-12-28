@@ -7,7 +7,7 @@ import { Enemy, EnemyKind } from '../entities/Enemy';
 import { Boss, BossKind } from '../entities/Boss';
 import { Projectile } from '../entities/Projectile';
 import { SFX } from '../audio/sfx';
-import { Biome, isWaveOnlyLevel, DEEPWOOD_RUINS_ID, FORKS_ID, STONEBRIDGE_ID } from '../levels';
+import { Biome, isWaveOnlyLevel, DEEPWOOD_RUINS_ID, FORKS_ID, STONEBRIDGE_ID, LOST_CITY_ID } from '../levels';
 import { STONEBRIDGE_WALKER_ENTRANCES } from '../terrain/stonebridge';
 import type { RiverWalkerKind } from '../assets/art/riverEnemies/walkers';
 import { computeViewport, viewportWorldSize } from '../viewport';
@@ -166,6 +166,14 @@ function pickKindForBiome(biome: SpawnBiome, heavyChance: number, blockToads = f
 }
 
 function pickCampaignDesertKind(levelId: number, wave: number, heavyChance: number): EnemyKind {
+  if (levelId === LOST_CITY_ID) {
+    if (Math.random() < heavyChance) return wave < 2 || Math.random() < .55 ? 'temple_guardian' : 'sand_wraith';
+    const roll = Math.random();
+    if (roll < .36) return 'sun_jackal';
+    if (roll < .62) return 'scarab';
+    if (roll < .8) return wave < 3 ? 'scorpion' : 'sun_mote';
+    return wave < 1 ? 'sand_mite' : 'dune_strider';
+  }
   const pool: EnemyKind[] = ['scorpion', 'scarab', 'sand_mite', 'cactus_hopper'];
   if (levelId === 6 && wave >= 3) pool.push('dune_strider');
   if (levelId >= 7) pool.push('dune_strider', 'sand_wraith', 'sand_wraith');
@@ -451,18 +459,20 @@ export class SpawnSystem {
       { x: px - spawnR, y: py + spawnR },
       { x: px + spawnR, y: py + spawnR }
     ];
-    const pick = corners[Math.floor(Math.random() * corners.length)];
+    const entrance = Math.floor(Math.random() * corners.length);
+    const pick = scene.lostCity ? scene.lostCity.packEntry(entrance) : corners[entrance];
     const b = new Boss(scene, pick.x, pick.y, 'desert', kind);
+    if (scene.lostCity) scene.groundNavigation.alignSpawn(b);
     if (kind === 'fissure_burrower') {
       b.hp = CFG.desert.burrowerHp; b.maxHp = CFG.desert.burrowerHp;
       b.dmg = CFG.desert.burrowerDmg; b.speed = CFG.desert.burrowerSpeed;
       scene.bossState.enterDesertMidBoss(b);
     } else if (kind === 'desert_scorpion') {
-      b.hp = CFG.desert.scorpionHp; b.maxHp = CFG.desert.scorpionHp;
+      b.hp = b.maxHp = scene.lostCity ? CFG.desert.cityScorpionHp : CFG.desert.scorpionHp;
       b.dmg = CFG.desert.scorpionDmg; b.speed = CFG.desert.scorpionSpeed;
       scene.bossState.enterDesertFinalBoss(b);
     } else if (kind === 'sandstorm_beast') {
-      b.hp = CFG.desert.sandstormHp; b.maxHp = CFG.desert.sandstormHp;
+      b.hp = b.maxHp = scene.lostCity ? CFG.desert.citySandstormHp : CFG.desert.sandstormHp;
       b.dmg = CFG.desert.sandstormDmg; b.speed = CFG.desert.sandstormSpeed;
       scene.bossState.enterDesertMidBoss(b);
     } else if (kind === 'dune_wraith') {
@@ -693,6 +703,8 @@ export class SpawnSystem {
             this.spawnCastleBoss('queen');
           } else if (scene.biome === 'castle' && scene.bossState.castlePhase === 2) {
             this.spawnCastleBoss('dragon');
+          } else if (scene.lostCity) {
+            this.spawnDesertBoss(scene.bossState.desertPhase === 0 ? 'sandstorm_beast' : 'desert_scorpion');
           } else if (scene.biome === 'desert' && scene.levelId === 6 && scene.bossState.desertPhase === 0) {
             this.spawnDesertBoss('fissure_burrower');
           } else if (scene.biome === 'desert' && scene.levelId === 6 && scene.bossState.desertPhase === 2) {
@@ -721,6 +733,7 @@ export class SpawnSystem {
                        : scene.biome === 'river' ? 'GALECLAW GRIFFIN'
                        : scene.biome === 'castle' && scene.bossState.castlePhase === 0 ? 'PHANTOM QUEEN'
                        : scene.biome === 'castle' && scene.bossState.castlePhase === 2 ? 'CASTLE DRAGON'
+                       : scene.lostCity ? (scene.bossState.desertPhase === 0 ? 'SANDSTORM BEAST' : 'GIANT SCORPION')
                        : scene.biome === 'desert' && scene.levelId === 6 && scene.bossState.desertPhase === 0 ? 'FISSURE BURROWER'
                        : scene.biome === 'desert' && scene.levelId === 6 && scene.bossState.desertPhase === 2 ? 'GIANT SCORPION'
                        : scene.biome === 'desert' && scene.levelId === 7 && scene.bossState.desertPhase === 0 ? 'SANDSTORM BEAST'
@@ -831,7 +844,9 @@ export class SpawnSystem {
     const ca = Math.cos(packAngle), sa = Math.sin(packAngle);
     const tx = -sa, ty = ca;
     const forks = scene.levelId === FORKS_ID && scene.difficulty !== 'endless';
+    const alley = scene.difficulty !== 'endless' && scene.lostCity?.packEntry(side);
     const computeSpawnPos = (index: number) => {
+      if (alley) return { cx: alley.x, cy: alley.y };
       const px = scene.player.x, py = scene.player.y;
       const jitter = Phaser.Math.Between(-18, 18);
       if (forks) {
@@ -847,6 +862,7 @@ export class SpawnSystem {
     // are cleared; campaign mode stays on the home biome's pack.
     const packKind: EnemyKind = scene.difficulty === 'endless'
       ? pickEndlessPackKind(scene.biome as SpawnBiome, scene.bossState.endlessBossesCleared)
+      : scene.lostCity ? 'sun_jackal'
       : ENEMY_PREVIEWS[scene.levelId]?.[0] ?? (scene.biome === 'forest' ? 'wolf'
         : scene.biome === 'infected' ? 'infected_runner'
         : scene.biome === 'river' ? 'dragonfly'
@@ -873,6 +889,7 @@ export class SpawnSystem {
         const { cx, cy } = computeSpawnPos(i);
         const safe = this.safeSpawnPos(cx, cy);
         const e = new Enemy(scene, safe.x, safe.y, packKind);
+        if (alley) scene.lostCity!.guidePack(e, alley);
         this.applyEnemyDifficulty(e);
         scene.enemies.add(e);
       } else {
@@ -881,6 +898,7 @@ export class SpawnSystem {
           const { cx, cy } = computeSpawnPos(i);
           const safe = this.safeSpawnPos(cx + Phaser.Math.Between(-8, 8), cy + Phaser.Math.Between(-8, 8));
           const e = new Enemy(scene, safe.x, safe.y, packKind);
+          if (alley) scene.lostCity!.guidePack(e, alley);
           this.applyEnemyDifficulty(e);
           scene.enemies.add(e);
         });
@@ -1016,7 +1034,8 @@ export class SpawnSystem {
       else if (r < scene.heavyChance + 0.35) kind = 'shadow_imp';
       else kind = 'skeleton';
     } else if (scene.biome === 'desert') {
-      kind = pickCampaignDesertKind(scene.levelId, scene.waveState.wave, scene.heavyChance);
+      kind = scene.lostCity && scene.waveState.waveSpawned === 0 ? 'sun_jackal'
+        : pickCampaignDesertKind(scene.levelId, scene.waveState.wave, scene.heavyChance);
     } else {
       kind = Math.random() < scene.heavyChance ? 'badger' : 'snake';
     }
