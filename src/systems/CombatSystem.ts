@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { getRegistry } from '../core/registry';
 import { getEvents } from '../core/events';
 import { CFG } from '../config';
+import { isChapterEnemy } from '../state/chapterEnemies';
 import { NorthFallsNet } from '../terrain/northFalls';
 import { Enemy, type EnemyKind } from '../entities/Enemy';
 import { Boss } from '../entities/Boss';
@@ -21,7 +22,7 @@ import type { Tower } from '../entities/Tower';
 import type { GameScene } from '../scenes/GameScene';
 
 const SILVER_DROPS = new Set<EnemyKind>([
-  'heavy', 'badger', 'bear', 'stone_guardian', 'infected_heavy', 'woolly_mammoth', 'basalt_knight',
+  'heavy', 'badger', 'bear', 'stone_guardian', 'infected_heavy',
 ]);
 
 const CANNON_IMPACT_RADIUS = 14;
@@ -455,7 +456,8 @@ export class CombatSystem {
     if (source) this.towerProgress.credit(source, before, e.hp);
     if (e.hp <= 0) {
       if (!e.noCoinDrop) {
-        const tier = SILVER_DROPS.has(e.kind) ? 'silver' : 'bronze';
+        const tier = isChapterEnemy(e.kind) && e.coin === 3 ? 'gold'
+          : SILVER_DROPS.has(e.kind) ? 'silver' : 'bronze';
         scene.coinSystem.drop(x + Phaser.Math.Between(-4, 4), y + Phaser.Math.Between(-4, 4), tier);
       }
       scene.player.kills++;

@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { getRegistry } from '../core/registry';
 import { getEvents } from '../core/events';
 import { CFG } from '../config';
+import type { Formation } from '../state/FrontierWaveState';
 import { FRONTIER, frontierEnemy } from '../state/frontier';
 import { CHAPTER_ENEMIES, isChapterEnemy } from '../state/chapterEnemies';
 import { Enemy, EnemyKind } from '../entities/Enemy';
@@ -781,6 +782,16 @@ export class SpawnSystem {
     // Active wave — clear countdown text, wave bar shows progress
     scene.hud.syncCountdown('');
 
+    const encounters = scene.frontier?.encounters;
+    if (encounters) {
+      const slot = encounters.next(scene.waveState.wave, scene.waveState.waveSpawned, time);
+      if (slot) {
+        this.spawnEnemy(slot.formation);
+        scene.waveState.recordSpawn();
+      }
+      return;
+    }
+
     // Ramp difficulty, spawn until this wave's quota is met.
     scene.spawnTimer += delta;
     scene.rampTimer += delta;
@@ -967,7 +978,7 @@ export class SpawnSystem {
     return { x: player.x + dx * distance, y: player.y + dy * distance };
   }
 
-  spawnEnemy() {
+  spawnEnemy(formation?: Formation) {
     const scene = this.scene;
     if (scene.northFalls && scene.difficulty !== 'endless') {
       const group = scene.northFalls.nextGroup();
@@ -987,9 +998,9 @@ export class SpawnSystem {
     const vx = (scene.player.body as Phaser.Physics.Arcade.Body).velocity.x;
     const vy = (scene.player.body as Phaser.Physics.Arcade.Body).velocity.y;
 
-    let angle = Math.random() * Math.PI * 2;
+    let angle = formation?.angle ?? Math.random() * Math.PI * 2;
     const speed = Math.sqrt(vx * vx + vy * vy);
-    if (speed > 20) {
+    if (!formation && speed > 20) {
       const moveAngle = Math.atan2(vy, vx);
       if (Math.random() < 0.6) {
         angle = moveAngle + (Math.random() - 0.5) * Math.PI;
@@ -1008,7 +1019,7 @@ export class SpawnSystem {
     if (scene.difficulty === 'endless') {
       kind = pickEndlessEnemyKind(scene.biome, scene.bossState.endlessBossesCleared, scene.heavyChance, blockToads);
     } else if (roster) {
-      kind = frontierEnemy(roster, scene.waveState.wave, scene.waveState.waveSpawned, scene.levelWaveSize);
+      kind = formation?.kind ?? frontierEnemy(roster, scene.waveState.wave, scene.waveState.waveSpawned, scene.levelWaveSize);
     } else if (scene.biome === 'forest') {
       const wave = scene.waveState;
       if (wave.wave !== this.guardianWave) {

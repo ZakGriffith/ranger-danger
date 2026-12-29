@@ -3,6 +3,7 @@ import { CFG } from '../config';
 import type { GameScene } from '../scenes/GameScene';
 import { FRONTIER, frontierRoster } from '../state/frontier';
 import { isChapterEnemy } from '../state/chapterEnemies';
+import { FrontierWaveState } from '../state/FrontierWaveState';
 import { FrontierStrikeState, STRIKES } from '../state/FrontierStrikeState';
 import { ensureChapterArt } from '../assets/art/chapterEnemies/textures';
 import { ensureFrontierBoss } from '../assets/art/frontier/bosses';
@@ -14,11 +15,15 @@ import { gridGet, gridSet } from './Pathfinding';
 export class FrontierSystem {
   private blocks = new Map<string, Phaser.GameObjects.Image[]>();
   private faded = new Set<Phaser.GameObjects.Image>();
+  readonly encounters?: FrontierWaveState;
   private strike?: FrontierStrikeState;
   private cue?: Phaser.GameObjects.Graphics;
 
   constructor(private scene: GameScene) {
     const plan = FRONTIER[scene.levelId]!;
+    if (plan.assaults && scene.difficulty !== 'endless') {
+      this.encounters = new FrontierWaveState(plan.assaults, scene.levelWaveSize, scene.levelMinInterval, scene.levelRampFactor);
+    }
     for (const kind of frontierRoster(plan)) {
       if (isChapterEnemy(kind)) ensureChapterArt(scene, kind);
     }
@@ -110,6 +115,7 @@ export class FrontierSystem {
       this.cue!.clear();
       return;
     }
+    if (this.encounters?.recovering && this.strike.phase === 'rest') return;
     const { x, y } = (s.player.body as Phaser.Physics.Arcade.Body).center;
     const hit = this.strike.advance(delta, s.timeMult, x, y);
     paintStrike(this.cue!, this.strike);

@@ -501,3 +501,92 @@ test('a stranded offscreen toad recovers while a visible hop follows its next wa
   ai.updateEnemies(10116, 16);
   assert.deepEqual(rescues, [[10116, 'window']]);
 });
+
+test('mammoths and knights pay a gold coin without changing existing drops', () => {
+  const { CombatSystem } = load('src/systems/CombatSystem.ts');
+  const drops = [];
+  const scene = {
+    game: { registry: { get: () => false } }, player: { kills: 0 },
+    runStats: { damageDealt: 0, enemiesKilled: 0 }, waveState: new WaveState(),
+    coinSystem: { drop(x, y, tier) { drops.push(tier); } }, hud: { pushHud() {} },
+  };
+  const combat = Object.assign(Object.create(CombatSystem.prototype), { scene });
+  for (const [kind, tier] of [
+    ['woolly_mammoth', 'gold'], ['basalt_knight', 'gold'], ['snow_owl', 'bronze'],
+    ['cinder_imp', 'bronze'], ['bear', 'silver'], ['wild_boar', 'bronze'],
+  ]) {
+    const enemy = { kind, ...CFG.enemy[kind], targetable: true, x: 10, y: 10, hurt(d) { this.hp -= d; } };
+    combat.applyDamageToEnemy(enemy, 1);
+    assert.equal(drops.length, 0);
+    combat.applyDamageToEnemy(enemy, enemy.hp);
+    assert.deepEqual(drops.splice(0), [tier], kind);
+  }
+});
+
+test('Ice and Lava formations share the wave quota, switch flanks and leave collection time', () => {
+  const { FrontierWaveState } = load('src/state/FrontierWaveState.ts');
+  for (const level of LEVELS.filter(l => FRONTIER[l.id])) {
+    const plan = FRONTIER[level.id];
+    assert.equal(!!plan.assaults, ['ice', 'lava'].includes(level.chapter));
+    if (!plan.assaults) continue;
+    for (const [size, interval] of [[1, 1], [1.25, .85], [1.5, .7]]) {
+      const quota = Math.round(level.waveSize * size);
+      const state = new FrontierWaveState(plan.assaults, quota, level.minInterval * interval, level.rampFactor);
+      let time = 0;
+      for (let wave = 0; wave < level.waveCount; wave++) {
+        let previous, lastTime = time, recoveries = 0, previousBearing;
+        const kinds = [];
+        for (let i = 0; i < quota; i++) {
+          const resting = state.recovering;
+          let slot = state.next(wave, i, time);
+          if (!i) assert.ok(slot, 'first spawn on wave start');
+          while (!slot && time - lastTime < 11000) slot = state.next(wave, i, time += 25);
+          assert.ok(slot, level.name);
+          if (resting) {
+            assert.ok(time - lastTime >= 5800);
+            assert.equal(slot.formation, undefined);
+            recoveries++;
+          }
+          const group = slot.formation;
+          if (group && !previous) {
+            if (previousBearing !== undefined) assert.ok(Math.abs(group.angle - previousBearing) > 1);
+            previousBearing = group.angle;
+            kinds.push(group.kind);
+          }
+          if (group && previous) {
+            assert.equal(group.kind, previous.kind);
+            assert.ok(Math.abs(group.angle - previous.angle) < .22);
+          }
+          previous = group;
+          lastTime = time;
+        }
+        assert.deepEqual(kinds, Array.from(plan.assaults, (_, i) => plan.assaults[(i + wave) % plan.assaults.length]));
+        assert.equal(recoveries, kinds.length);
+        assert.equal(state.recovering, false);
+        assert.equal(state.next(wave, quota, time + 20000), undefined);
+        time += 15000;
+      }
+    }
+  }
+});
+
+test('scripted wave releases no extra packs after a long frame or during build breaks', () => {
+  const { FrontierWaveState } = load('src/state/FrontierWaveState.ts');
+  const scene = finalWave(11);
+  const w = scene.waveState;
+  w.reset();
+  w.startInitialBuildPhase(10000);
+  scene.levelWaveSize = 112;
+  scene.frontier = { encounters: new FrontierWaveState(FRONTIER[11].assaults, 112, 230, .85) };
+  const releases = [];
+  scene.spawn.spawnEnemy = formation => releases.push(formation?.kind);
+  scene.spawn.spawnRunnerPack = () => assert.fail('unexpected pack');
+  for (const time of [9999, 10000, 10016, 20000, 20016]) scene.spawn.updateSpawning(time, 16);
+  assert.equal(w.waveSpawned, 2);
+  w.enterWaveBreak(21000, 15000);
+  scene.spawn.updateSpawning(35999, 16);
+  assert.equal(w.waveSpawned, 0);
+  scene.spawn.updateSpawning(36000, 16);
+  assert.equal(w.waveSpawned, 1);
+  assert.equal(releases.length, 3);
+});
