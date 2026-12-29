@@ -48,6 +48,11 @@ export class DepthSortSystem {
     const yD = DepthSortSystem.yDepth;
 
     scene.player.setDepth(yD(scene.player.y));
+    const boss = scene.bossState.boss;
+    if (scene.frontier && boss?.active) {
+      boss.setDepth(yD(boss.y));
+      boss.hpBar.setDepth(1999);
+    }
 
     const bars = this.healthBars.clear();
     const enemies = scene.enemies.getChildren() as Enemy[];

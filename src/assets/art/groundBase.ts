@@ -1,3 +1,5 @@
+import { FRONTIER } from '../../state/frontier';
+import { frontierGround } from './frontier/ground';
 import { paintForestLandmarks } from './forestLandmarks';
 import { paintStonebridgeChunk } from './stonebridge';
 import { createDeepwoodGroundCanvas } from './deepwood/ground';
@@ -20,6 +22,7 @@ export function drawGroundBase(
   chunkX: number, chunkY: number, chunkSize: number, tileSize: number,
 ) {
   const extent = chunkSize * tileSize;
+  if (FRONTIER[sceneLevelId]) return frontierGround(sceneLevelId,chunkX,chunkY,extent);
   if (biome === 'forest' && sceneLevelId === DEEPWOOD_RUINS_ID) {
     return createDeepwoodGroundCanvas(chunkX * extent, chunkY * extent, extent);
   }

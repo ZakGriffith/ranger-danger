@@ -16,19 +16,16 @@ const CAMPAIGN_BIOME_FOLDERS: Record<Biome, string[]> = {
   river:      ['crow', 'river_bat', 'dragonfly', 'mosquito', 'boss_river'],
   castle:     ['skeleton', 'warlock', 'golem', 'shadow_imp', 'bat', 'castle_rat', 'boss_castle_q', 'boss_castle_d'],
   desert:     ['scorpion', 'boss_scorpion', 'scarab', 'sand_mite', 'cactus_hopper', 'dune_strider', 'sand_wraith', 'temple_guardian', 'sun_mote', 'dune_behemoth', 'ironback_scarab', 'ancient_cactus', 'boss_desert_burrower', 'boss_desert_scorpion', 'boss_desert_sandstorm', 'boss_desert_wraith', 'boss_desert_construct', 'boss_desert_sun_priest'],
-  // Unimplemented biomes — fall back to loading everything if a future level
-  // somehow routes here, so a missing entry doesn't ship as broken sprites.
+  // Ice and Lava rosters use their own runtime-painted textures.
   tundra:   [],
   volcanic: [],
 };
 
 /** Returns the set of CHARACTER folders to load for this (biome, difficulty)
- *  combination, or `null` to mean "load everything" — endless mode and
- *  unrecognized/unimplemented biomes. */
+ *  combination, or `null` to load every folder for Endless. */
 export function biomeFolderFilter(biome: Biome, difficulty: Difficulty): Set<string> | null {
   if (difficulty === 'endless') return null;
   const biomeFolders = CAMPAIGN_BIOME_FOLDERS[biome];
-  if (!biomeFolders || biomeFolders.length === 0) return null;
   return new Set(biomeFolders);
 }
 

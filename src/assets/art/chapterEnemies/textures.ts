@@ -1,6 +1,7 @@
 import type Phaser from 'phaser';
 import { CHAPTER_ENEMIES, type ChapterEnemy } from '../../../state/chapterEnemies';
 import { drawHunter } from './hunters';
+import { drawImp, drawOwl } from './scouts';
 import { drawMammoth } from './mammoth';
 import { drawMoth, drawDrake } from './fliers';
 import { drawKnight } from './knight';
@@ -15,6 +16,8 @@ type Art = {
 };
 
 export const CHAPTER_ART: Record<ChapterEnemy, Art> = {
+  snow_owl: { draw: drawOwl, scale: .39, width: 40, height: 38, cycles: 2.8 },
+  cinder_imp: { draw: drawImp, scale: .38, width: 43, height: 38, cycles: 2.6 },
   sun_jackal: { draw: (b,m) => drawHunter(b,m,false), scale: .33, width: 48, height: 38, cycles: 2.45 },
   rot_moth: { draw: drawMoth, scale: .36, width: 40, height: 38, cycles: 3.3 },
   frost_lynx: { draw: (b,m) => drawHunter(b,m,true), scale: .36, width: 48, height: 36, cycles: 2.25 },

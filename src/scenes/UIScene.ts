@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { getRegistry } from '../core/registry';
 import { getEvents } from '../core/events';
 import { CFG } from '../config';
+import { FRONTIER } from '../state/frontier';
 import { TOWERS, type TowerKind } from '../state/towers';
 import { DEEPWOOD_RUINS_ID, FORKS_ID, DIFFICULTY_LABELS, LEVELS, isWaveOnlyLevel } from '../levels';
 import { SFX } from '../audio/sfx';
@@ -696,7 +697,8 @@ export class UIScene extends Phaser.Scene {
       this.showFirstBossIntroToast();
       localStorage.setItem('td_seen_first_boss_intro', 'true');
     }
-    const bossName = s?.bossKind === 'queen' ? 'THE PHANTOM QUEEN'
+    const encounter = this.difficulty !== 'endless' && FRONTIER[this.levelId]?.boss;
+    const bossName = encounter ? encounter.title : s?.bossKind === 'queen' ? 'THE PHANTOM QUEEN'
                    : s?.bossKind === 'dragon' ? 'THE CASTLE DRAGON'
                    : s?.bossKind === 'fissure_burrower' ? 'THE FISSURE BURROWER'
                    : s?.bossKind === 'desert_scorpion' ? 'THE GIANT SCORPION'

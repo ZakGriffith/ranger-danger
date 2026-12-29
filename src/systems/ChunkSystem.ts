@@ -176,7 +176,8 @@ export class ChunkSystem {
     const key = createGroundChunk(scene, cx, cy, CFG.chunkSize, CFG.tile, scene.biome, layers?.base);
     if (!scene.chunkImages.has(`${cx},${cy}`)) this.addChunkImages(cx, cy, key, layers);
     if (scene.biome === 'forest') scene.forestLandmarks.generateChunk(cx, cy);
-    if (scene.biome === 'forest' || scene.biome === 'infected') this.placeTreesInChunk(cx, cy);
+    if (scene.frontier) scene.frontier.generateChunk(cx, cy);
+    else if (scene.biome === 'forest' || scene.biome === 'infected') this.placeTreesInChunk(cx, cy);
     if (scene.biome === 'castle') scene.castle.generateChunk(cx, cy);
     if (scene.biome === 'desert') this.placeDesertTerrainInChunk(cx, cy);
     if (scene.biome === 'river') this.placeRiverInChunk(cx, cy);
@@ -185,7 +186,7 @@ export class ChunkSystem {
   /** The biome part of ground texture keys. */
   private terrainKey(): string {
     const scene = this.scene;
-    return scene.biome === 'desert' || scene.biome === 'forest' ? `${scene.biome}_${scene.levelId}`
+    return scene.frontier || scene.biome === 'desert' || scene.biome === 'forest' ? `${scene.biome}_${scene.levelId}`
          : scene.biome === 'river' ? scene.riverNet!.terrainKey
          : scene.biome;
   }

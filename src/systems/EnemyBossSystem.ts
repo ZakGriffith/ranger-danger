@@ -141,7 +141,7 @@ export class EnemyBossSystem {
     e.setPosition(nx, ny);
     if (scene.biome === 'castle' && !e.flying) scene.castleNavigation.alignSpawn(e);
     // A wall maze can block every sightline. The original bearing may lead back to a sealed tree pocket.
-    if ((scene.biome === 'forest' || scene.biome === 'desert') && !e.flying) scene.groundNavigation.alignSpawn(e);
+    if ((scene.biome === 'forest' || scene.biome === 'desert' || scene.frontier) && !e.flying) scene.groundNavigation.alignSpawn(e);
     if (e.body && (e.body as any).enable) e.setVelocity(0, 0);
     e.path = [];
     e.pathIdx = 0;
@@ -399,7 +399,7 @@ export class EnemyBossSystem {
 
       // Castle detours can legitimately lead away from the ranger before reaching a doorway.
       if (dist2 > TELEPORT_DIST_SQ && !e.desertChampion && (scene.biome !== 'castle' || e.flying) && !DEBUG.disableStuckRecovery) {
-        if ((scene.biome === 'forest' || scene.biome === 'desert' || scene.northFalls) && !e.flying) {
+        if ((scene.biome === 'forest' || scene.biome === 'desert' || scene.northFalls || scene.frontier) && !e.flying) {
           this.teleportEnemyToSpawnRing(e, time, 'distance');
           return true;
         }
@@ -419,7 +419,7 @@ export class EnemyBossSystem {
       // wedged-on-tree case is handled by the displacement check above; this
       // covers the complementary "AI couldn't even pick a velocity" case.
       if (stragglersPhase && !e.desertChampion && !skipsStuckCheck && !DEBUG.disableStuckRecovery && time - e.lastMovingAt > STUCK_TELEPORT_MS) {
-        if ((scene.biome === 'forest' || scene.biome === 'desert' || scene.northFalls) && !e.flying) {
+        if ((scene.biome === 'forest' || scene.biome === 'desert' || scene.northFalls || scene.frontier) && !e.flying) {
           this.teleportEnemyToSpawnRing(e, time, 'straggler');
           return true;
         }
@@ -668,7 +668,7 @@ export class EnemyBossSystem {
       b.state = 'charging';
       b.stateEnd = time + 1000;
       b.setVelocity(b.chargeDirX * 320, b.chargeDirY * 320);
-      if (ap === 'fboss' || ap === 'iboss') b.setFlipX(dx < 0);
+      if (ap === 'fboss' || ap === 'iboss' || ap === 'matriarch' || ap === 'cinderking') b.setFlipX(dx < 0);
       b.play(`${ap}-dash`);
       this.spawnChargeSmoke(b, 3);
       b.lastSmoke = time;
@@ -856,7 +856,7 @@ export class EnemyBossSystem {
       b.state = 'charge_wind';
       b.stateEnd = time + 1200;
       b.setVelocity(0, 0);
-      if (ap === 'fboss' || ap === 'iboss') b.setFlipX(px < b.x);
+      if (ap === 'fboss' || ap === 'iboss' || ap === 'matriarch' || ap === 'cinderking') b.setFlipX(px < b.x);
       const windAnim = `${ap}-windup`;
       b.play(scene.anims.exists(windAnim) ? windAnim : `${ap}-chargewind`);
       return;
@@ -889,7 +889,7 @@ export class EnemyBossSystem {
       b.state = 'slam_wind';
       b.stateEnd = time + 600;
       b.setVelocity(0, 0);
-      if (ap === 'fboss' || ap === 'iboss') b.setFlipX(px < b.x);
+      if (ap === 'fboss' || ap === 'iboss' || ap === 'matriarch' || ap === 'cinderking') b.setFlipX(px < b.x);
       b.play(`${ap}-atk`);
       return;
     }
@@ -1412,7 +1412,11 @@ export class EnemyBossSystem {
       // Boss summons its OWN biome's minions, not the map biome's — so the
       // Wendigo still calls spider/wolf when fighting on the meadow in
       // endless mode.
-      const kind: EnemyKind = b.animPrefix === 'fboss'
+      const kind: EnemyKind = b.animPrefix === 'matriarch'
+        ? (i === 1 ? 'snow_owl' : 'frost_lynx')
+        : b.animPrefix === 'cinderking'
+        ? (i === 1 ? 'ember_drake' : 'cinder_imp')
+        : b.animPrefix === 'fboss'
         ? (Math.random() < 0.4 ? 'spider' : 'wolf')
         : b.animPrefix === 'iboss'
         ? (Math.random() < 0.4 ? 'infected_heavy' : 'infected_basic')

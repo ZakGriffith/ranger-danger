@@ -50,7 +50,8 @@ import { PlayerUpgradeState } from '../state/PlayerUpgradeState';
 import { SFX } from '../audio/sfx';
 import { generateAllArt, registerAnimations } from '../assets/generateArt';
 import { ensureChapterArt } from '../assets/art/chapterEnemies/textures';
-import { ENEMY_PREVIEWS } from '../state/chapterEnemies';
+import { FRONTIER } from '../state/frontier';
+import { FrontierSystem } from '../systems/FrontierSystem';
 import { wallTextureKey } from '../assets/art/fieldstone';
 import { Difficulty, Biome, LEVELS, STONEBRIDGE_ID, NORTH_FALLS_ID, LOST_CITY_ID } from '../levels';
 import { NorthFallsNet, NORTH_FALLS_START } from '../terrain/northFalls';
@@ -409,11 +410,6 @@ export class GameScene extends Phaser.Scene {
     generateAllArt(this);
     registerAnimations(this);
     if (this.levelId === LOST_CITY_ID) ensureChapterArt(this, 'sun_jackal');
-    if (this.difficulty !== 'endless') {
-      for (const kind of ENEMY_PREVIEWS[this.levelId] ?? []) {
-        if (kind) ensureChapterArt(this, kind);
-      }
-    }
     applySpriteOverrides(this);
     reregisterSpriteOverrideAnimations(this);
     if (DEBUG_EXPORT_STATIC_SPRITES) exportStaticSprites(this);
@@ -447,6 +443,7 @@ export class GameScene extends Phaser.Scene {
     this.fissures = new FissuresTerrainSystem(this);
     this.sandDunes = new SandDunesSystem(this);
     this.desertTemple = new DesertTempleSystem(this);
+    this.frontier = FRONTIER[this.levelId] ? new FrontierSystem(this) : undefined;
     this.lostCity = this.levelId === LOST_CITY_ID ? new LostCitySystem(this) : undefined;
     this.desertCombat = new DesertCombatSystem(this);
     this.desertEncounters = new DesertEncounterSystem(this);
@@ -906,6 +903,7 @@ export class GameScene extends Phaser.Scene {
   sandDunes!: SandDunesSystem;
   desertTemple!: DesertTempleSystem;
   lostCity?: LostCitySystem;
+  frontier?: FrontierSystem;
   quicksand!: QuicksandSystem;
   desertCombat!: DesertCombatSystem;
   desertEncounters!: DesertEncounterSystem;
@@ -1006,6 +1004,7 @@ export class GameScene extends Phaser.Scene {
     // While dying, keep the world alive for the death animation but skip player input
     if (this.endState.dying) return;
 
+    this.frontier?.update(vd);
     if (this.biome === 'castle') this.castle.update(time);
     if (this.biome === 'desert' && this.levelId === 8) this.desertTemple.update(vd);
     if (this.endState.dying) return;

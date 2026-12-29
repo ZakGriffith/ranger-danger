@@ -2,7 +2,8 @@ import Phaser from 'phaser';
 import { getRegistry } from '../core/registry';
 import { getEvents } from '../core/events';
 import { CFG } from '../config';
-import { CHAPTER_ENEMIES, ENEMY_PREVIEWS, isChapterEnemy } from '../state/chapterEnemies';
+import { FRONTIER, frontierEnemy } from '../state/frontier';
+import { CHAPTER_ENEMIES, isChapterEnemy } from '../state/chapterEnemies';
 import { Enemy, EnemyKind } from '../entities/Enemy';
 import { Boss, BossKind } from '../entities/Boss';
 import { Projectile } from '../entities/Projectile';
@@ -96,21 +97,19 @@ export function endlessBossTitle(def: InfBossDef): string {
 // "Castle elites" (warlock / golem / shadow_imp / skeleton) trickle in
 // starting event 5 with 5% chance, +5% per event, capped at 30%.
 
-type SpawnBiome = 'grasslands' | 'forest' | 'infected' | 'river' | 'castle' | 'desert';
-
 /** Order in which non-home biomes get added to the rotation pool. */
-const BIOME_RAMP: SpawnBiome[] = ['grasslands', 'forest', 'infected', 'river', 'castle', 'desert'];
+const BIOME_RAMP: Biome[] = ['grasslands', 'forest', 'infected', 'river', 'castle', 'desert'];
 
 /** Pool of biomes the normal-wave picker may sample from for this run. */
-function getEndlessPool(home: SpawnBiome, bossesCleared: number): SpawnBiome[] {
-  let pool: SpawnBiome[];
+function getEndlessPool(home: Biome, bossesCleared: number): Biome[] {
+  let pool: Biome[];
   if (bossesCleared < 2) {
     pool = [home];
   } else {
     const others = BIOME_RAMP.filter(b => b !== home);
     if (bossesCleared < 4) pool = [home, others[0]];
     else if (bossesCleared < 6) pool = [home, others[0], others[1]];
-    else pool = BIOME_RAMP.slice();
+    else pool = BIOME_RAMP.includes(home) ? BIOME_RAMP.slice() : [home, ...BIOME_RAMP];
   }
   // Foreshadow the upcoming boss: mix that biome's enemies into the
   // normal waves leading up to it so the player can recognize what's
@@ -118,7 +117,7 @@ function getEndlessPool(home: SpawnBiome, bossesCleared: number): SpawnBiome[] {
   // (e.g. matches the home biome, or after enough bosses cleared).
   const upcoming = pickEndlessBosses(bossesCleared);
   for (const def of upcoming.bosses) {
-    const biome = def.biome as SpawnBiome;
+    const biome = def.biome;
     if (!pool.includes(biome)) pool.push(biome);
   }
   return pool;
@@ -128,7 +127,9 @@ function getEndlessPool(home: SpawnBiome, bossesCleared: number): SpawnBiome[] {
  *  branches, just factored out so the endless picker can reuse them
  *  for any biome it samples. `blockToads` is set in the last 15% of an
  *  infected wave so the tail doesn't trickle to a halt on slow toads. */
-function pickKindForBiome(biome: SpawnBiome, heavyChance: number, blockToads = false): EnemyKind {
+function pickKindForBiome(biome: Biome, heavyChance: number, blockToads = false): EnemyKind {
+  if (biome === 'tundra') return Math.random() < heavyChance ? 'woolly_mammoth' : Math.random() < .35 ? 'snow_owl' : 'frost_lynx';
+  if (biome === 'volcanic') return Math.random() < heavyChance ? 'basalt_knight' : Math.random() < .35 ? 'ember_drake' : 'cinder_imp';
   if (biome === 'forest') return Math.random() < heavyChance ? 'bear' : 'spider';
   if (biome === 'infected') {
     if (blockToads) {
@@ -211,7 +212,7 @@ function biomeOfKind(kind: EnemyKind): Biome {
 
 /** Pick a normal-wave enemy kind in endless mode. Honours theme
  *  rotation and the castle-elite trickle. */
-function pickEndlessEnemyKind(home: SpawnBiome, bossesCleared: number, heavyChance: number, blockToads = false): EnemyKind {
+function pickEndlessEnemyKind(home: Biome, bossesCleared: number, heavyChance: number, blockToads = false): EnemyKind {
   // Castle elite trickle starts at event 5 (after 4 bosses cleared).
   if (bossesCleared >= 4) {
     const eliteChance = Math.min(0.3, 0.05 + (bossesCleared - 4) * 0.05);
@@ -230,7 +231,7 @@ function pickEndlessEnemyKind(home: SpawnBiome, bossesCleared: number, heavyChan
 
 /** Pool of pack KINDS available for runner-pack bursts in endless mode.
  *  Same theme-rotation rules as normal enemies. */
-function pickEndlessPackKind(home: SpawnBiome, bossesCleared: number): EnemyKind {
+function pickEndlessPackKind(home: Biome, bossesCleared: number): EnemyKind {
   const pool = getEndlessPool(home, bossesCleared);
   const biome = pool[Math.floor(Math.random() * pool.length)];
   if (biome === 'castle') {
@@ -238,6 +239,8 @@ function pickEndlessPackKind(home: SpawnBiome, bossesCleared: number): EnemyKind
     return r < 0.33 ? 'castle_bat' : r < 0.66 ? 'castle_rat' : 'shadow_imp';
   }
   if (biome === 'desert') return Math.random() < 0.45 ? 'sand_mite' : 'scarab';
+  if (biome === 'tundra') return 'frost_lynx';
+  if (biome === 'volcanic') return 'cinder_imp';
   return biome === 'forest' ? 'wolf'
     : biome === 'infected' ? 'infected_runner'
     : biome === 'river' ? 'dragonfly'
@@ -356,8 +359,16 @@ export class SpawnSystem {
       { x: px - spawnR, y: py + spawnR },
       { x: px + spawnR, y: py + spawnR }
     ];
-    const pick = corners[Math.floor(Math.random() * corners.length)];
+    const encounter = FRONTIER[scene.levelId]?.boss;
+    const pick = encounter ? this.waveSpawnPoint(Math.random() * Math.PI * 2)
+      : corners[Math.floor(Math.random() * corners.length)];
     scene.bossState.boss = new Boss(scene, pick.x, pick.y, scene.biome);
+    if (encounter) {
+      const boss = scene.bossState.boss;
+      boss.hp = boss.maxHp = Math.round(encounter.hp * (1 + (scene.enemyHpMult - 1) * .5));
+      boss.speed = encounter.speed;
+      boss.dmg = encounter.damage;
+    }
     if (scene.biome === 'grasslands') {
       scene.bossState.boss.hp = 800; scene.bossState.boss.maxHp = 800;
       scene.bossState.boss.dmg = 15; scene.bossState.boss.speed = 24;
@@ -381,7 +392,7 @@ export class SpawnSystem {
     getRegistry(scene.game).set('bossMaxHp', scene.bossState.boss.maxHp);
     getRegistry(scene.game).set('bossBiome', scene.biome);
     SFX.play('bossSpawn');
-    const bossTitle = scene.biome === 'forest' ? 'THE WENDIGO'
+    const bossTitle = encounter ? encounter.title : scene.biome === 'forest' ? 'THE WENDIGO'
                     : scene.biome === 'infected' ? 'THE BLIGHTED ONE'
                     : scene.biome === 'river' ? 'GALECLAW GRIFFIN'
                     : 'THE ANCIENT RAM';
@@ -728,7 +739,8 @@ export class SpawnSystem {
           const pick = pickEndlessBosses(scene.bossState.endlessBossesCleared);
           bossName = pick.bosses.map(endlessBossTitle).join(' & ');
         } else {
-          bossName = scene.biome === 'forest' ? 'WENDIGO'
+          const encounter = FRONTIER[scene.levelId]?.boss;
+          bossName = encounter ? encounter.title : scene.biome === 'forest' ? 'WENDIGO'
                        : scene.biome === 'infected' ? 'BLIGHTED ONE'
                        : scene.biome === 'river' ? 'GALECLAW GRIFFIN'
                        : scene.biome === 'castle' && scene.bossState.castlePhase === 0 ? 'PHANTOM QUEEN'
@@ -860,10 +872,11 @@ export class SpawnSystem {
     };
     // Endless mode rotates through biome packs after a couple of bosses
     // are cleared; campaign mode stays on the home biome's pack.
+    const pack = FRONTIER[scene.levelId]?.packs;
     const packKind: EnemyKind = scene.difficulty === 'endless'
-      ? pickEndlessPackKind(scene.biome as SpawnBiome, scene.bossState.endlessBossesCleared)
+      ? pickEndlessPackKind(scene.biome, scene.bossState.endlessBossesCleared)
       : scene.lostCity ? 'sun_jackal'
-      : ENEMY_PREVIEWS[scene.levelId]?.[0] ?? (scene.biome === 'forest' ? 'wolf'
+      : pack ? pack[scene.waveState.wave % pack.length] : (scene.biome === 'forest' ? 'wolf'
         : scene.biome === 'infected' ? 'infected_runner'
         : scene.biome === 'river' ? 'dragonfly'
         : scene.biome === 'castle'
@@ -987,18 +1000,15 @@ export class SpawnSystem {
     const clusterPoint = (spread: number) => this.safeSpawnPos(
       x + Phaser.Math.Between(-spread, spread), y + Phaser.Math.Between(-spread, spread), true,
     );
-    const roster = ENEMY_PREVIEWS[scene.levelId];
+    const roster = FRONTIER[scene.levelId];
     let kind: EnemyKind;
     // Last 15% of the wave: drop toads from the picker so the wave doesn't
     // end on a trail of slow hoppers the player has to wait out.
     const blockToads = scene.waveState.waveSpawned / scene.levelWaveSize >= 0.85;
     if (scene.difficulty === 'endless') {
-      kind = pickEndlessEnemyKind(scene.biome as SpawnBiome, scene.bossState.endlessBossesCleared, scene.heavyChance, blockToads);
-    } else if (roster && scene.waveState.waveSpawned < roster.length) {
-      kind = roster[scene.waveState.waveSpawned]!;
-    } else if (roster && (scene.biome === 'tundra' || scene.biome === 'volcanic' || Math.random() < .35)) {
-      const [lead, support] = roster;
-      kind = support && Math.random() < scene.heavyChance ? support : lead;
+      kind = pickEndlessEnemyKind(scene.biome, scene.bossState.endlessBossesCleared, scene.heavyChance, blockToads);
+    } else if (roster) {
+      kind = frontierEnemy(roster, scene.waveState.wave, scene.waveState.waveSpawned, scene.levelWaveSize);
     } else if (scene.biome === 'forest') {
       const wave = scene.waveState;
       if (wave.wave !== this.guardianWave) {
@@ -1061,7 +1071,8 @@ export class SpawnSystem {
       return;
     }
 
-    if (kindBiome === 'infected' && kind !== 'toad') {
+    const opening = roster && scene.difficulty !== 'endless' && scene.waveState.waveSpawned < roster.open.length;
+    if (kindBiome === 'infected' && kind !== 'toad' && !opening) {
       const n = Math.min(Phaser.Math.Between(CFG.infected.clusterMin, CFG.infected.clusterMax), scene.levelClusterMax);
       const spread = CFG.infected.clusterSpread;
       const waveSize = scene.levelWaveSize;

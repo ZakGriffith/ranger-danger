@@ -114,6 +114,8 @@ export const CFG = {
     dune_behemoth:   { hp: 110, speed: 28, dmg: 16, coin: 3, color: 0xa59065 },
     sun_jackal:     { hp: 28, speed: 102, dmg: 9,  coin: 1, color: 0xd19350 },
     rot_moth:       { hp: 22, speed: 70,  dmg: 8,  coin: 1, color: 0xcd7093 },
+    snow_owl:       { hp: 29, speed: 83, dmg: 10, coin: 1, color: 0xb3dfea },
+    cinder_imp:     { hp: 46, speed: 95, dmg: 13, coin: 1, color: 0xeb5b32 },
     frost_lynx:     { hp: 36, speed: 100, dmg: 11, coin: 1, color: 0xabdef1 },
     woolly_mammoth: { hp: 155, speed: 30, dmg: 22, coin: 3, color: 0xa46755 },
     ember_drake:    { hp: 42, speed: 88,  dmg: 12, coin: 1, color: 0xee7146 },

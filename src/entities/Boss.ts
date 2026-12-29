@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { Biome } from '../levels';
+import { CHAMPION_SCALE, CHAMPION_SIZE } from '../assets/art/frontier/bosses';
 import { CFG } from '../config';
 import { applyEntityVisual } from '../assets/spriteOverrides';
 import { MEADOW_RAM_ART } from '../assets/art/meadowRam';
@@ -65,6 +66,8 @@ export class Boss extends Phaser.Physics.Arcade.Sprite {
                  : bossKind === 'dune_wraith' ? 'dwboss'
                  : bossKind === 'temple_construct' ? 'dtboss'
                  : bossKind === 'sun_priest' ? 'spboss'
+                 : biome === 'tundra' ? 'matriarch'
+                 : biome === 'volcanic' ? 'cinderking'
                  : biome === 'forest' ? 'fboss'
                  : biome === 'infected' ? 'iboss'
                  : biome === 'river' ? 'rboss'
@@ -95,13 +98,19 @@ export class Boss extends Phaser.Physics.Arcade.Sprite {
     const bw = Math.round(44 * bodyComp);
     const griffin = prefix === 'rboss';
     const bodyCenterOffset = Math.round(((griffin ? GALECLAW_CANVAS_SIZE : 128) - bw) / 2);
-    applyEntityVisual(
-      this, folder, 'move', CFG.bossScale,
-      bw, bw,
-      bodyCenterOffset,
-      griffin ? bodyCenterOffset : Math.round(96 - bw),
-      prefix === 'ram' ? MEADOW_RAM_ART : prefix === 'fboss' ? FOREST_WENDIGO_ART : undefined,
-    );
+    if (prefix === 'matriarch' || prefix === 'cinderking') {
+      const size = Math.round(22 / CHAMPION_SCALE), center = (CHAMPION_SIZE - size) / 2;
+      this.setScale(CHAMPION_SCALE).setSize(size,size).setOffset(center, center + 16);
+    } else {
+      applyEntityVisual(
+        this, folder, 'move', CFG.bossScale,
+        bw, bw,
+        bodyCenterOffset,
+        griffin ? bodyCenterOffset : Math.round(96 - bw),
+        prefix === 'ram' ? MEADOW_RAM_ART : prefix === 'fboss' ? FOREST_WENDIGO_ART : undefined,
+      );
+    }
+    if ((scene as GameScene).frontier && !this.flying) (scene as GameScene).groundNavigation.alignSpawn(this);
     if ((scene as GameScene).biome === 'castle' && !this.flying) (scene as GameScene).castleNavigation.alignSpawn(this);
     this.play(`${prefix}-idle`);
 

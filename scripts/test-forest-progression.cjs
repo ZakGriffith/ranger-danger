@@ -49,22 +49,86 @@ test('six ordered chapters have four unique levels and a final boss slot', () =>
   assert.equal(LEVELS.find(l => l.id === 8).name, 'Desert Temple');
 });
 
-test('preview rosters cover only unfinished missions and have art, stats and bodies that fit a lane', () => {
-  const { CHAPTER_ENEMIES, ENEMY_PREVIEWS } = load('src/state/chapterEnemies.ts');
+const { FRONTIER, frontierEnemy, frontierRoster } = load('src/state/frontier.ts');
+const { frontierBlock } = load('src/terrain/frontier/layout.ts');
+const { FrontierStrikeState, STRIKES } = load('src/state/FrontierStrikeState.ts');
+
+test('campaign rosters cover all eleven missions with valid openers, finishers and boss slots', () => {
+  const { CHAPTER_ENEMIES } = load('src/state/chapterEnemies.ts');
   const { CHAPTER_ART } = load('src/assets/art/chapterEnemies/textures.ts');
-  const { CFG } = load('src/config.ts');
-  const unfinished = LEVELS.filter(level => !level.implemented);
-  assert.deepEqual(Object.keys(ENEMY_PREVIEWS).sort(), Array.from(unfinished, level => String(level.id)).sort());
-  assert.deepEqual(new Set(Object.values(ENEMY_PREVIEWS).flat()), new Set(Object.keys(CHAPTER_ENEMIES)));
-  for (const level of unfinished) {
-    const roster = ENEMY_PREVIEWS[level.id];
-    assert.ok(roster.some(kind => CHAPTER_ENEMIES[kind].biome === level.biome), level.name);
-    for (const kind of roster) {
+  const { isWaveOnlyLevel } = load('src/levels.ts');
+  const used = new Set();
+  assert.ok(LEVELS.every(l => l.implemented));
+  assert.deepEqual(Object.keys(FRONTIER).map(Number), [9,10,11,12,13,14,15,16,17,23,24]);
+  for (const level of LEVELS.filter(l => FRONTIER[l.id])) {
+    const plan = FRONTIER[level.id];
+    assert.equal(!!plan.boss, !!level.boss, level.name);
+    assert.equal(isWaveOnlyLevel(level.id), !level.boss, level.name);
+    assert.ok(level.waveSize >= 100 && level.waveCount >= 3);
+    plan.open.forEach((kind, i) => assert.equal(frontierEnemy(plan, 0, i, level.waveSize), kind));
+    for (let i = 0; i < level.waveCount; i++) {
+      assert.equal(frontierEnemy(plan, i, level.waveSize - 1, level.waveSize), plan.packs[i % plan.packs.length]);
+    }
+    for (const kind of frontierRoster(plan)) {
+      const stats = CFG.enemy[kind.replace(/^infected_/, "")];
+      assert.ok(stats.hp > 0 && stats.dmg > 0 && stats.speed > 0, kind);
+      if (!CHAPTER_ENEMIES[kind]) continue;
+      used.add(kind);
       const { width, height, scale, draw } = CHAPTER_ART[kind];
       assert.equal(typeof draw, 'function');
-      assert.ok(CFG.enemy[kind].hp > 0 && CFG.enemy[kind].dmg > 0 && CFG.enemy[kind].speed > 0, kind);
       if (!CHAPTER_ENEMIES[kind].flying) assert.ok(Math.max(width, height) * scale * 1.15 < CFG.tile, kind);
     }
+  }
+  assert.deepEqual(used, new Set(Object.keys(CHAPTER_ENEMIES)));
+});
+
+test('frontier terrain leaves every open tile reachable and all block exits connected', () => {
+  const size = CFG.chunkSize;
+  for (const id of Object.keys(FRONTIER).map(Number)) {
+    for (let cy = -3; cy <= 3; cy++) for (let cx = -3; cx <= 3; cx++) {
+      const sites = frontierBlock(id, cx, cy);
+      const label = id + ' at ' + cx + ',' + cy;
+      assert.ok(sites.length, label);
+      const blocked = new Set();
+      for (const site of sites) {
+        const x0 = site.x - cx * size, y0 = site.y - cy * size;
+        assert.ok(x0 > 0 && y0 > 0 && x0 + site.w < size && y0 + site.h < size, label);
+        for (let y = 0; y < site.h; y++) for (let x = 0; x < site.w; x++) {
+          const key = (y0 + y) * size + x0 + x;
+          assert.ok(!blocked.has(key), label + ' overlap ' + key);
+          assert.ok(Math.max(Math.abs(site.x + x + .5), Math.abs(site.y + y + .5)) >= 3, label);
+          blocked.add(key);
+        }
+      }
+      const open = new Set([0]);
+      for (const k of open) {
+        const x = k % size, y = Math.floor(k / size);
+        for (const [i,j] of [[x-1,y],[x+1,y],[x,y-1],[x,y+1]]) {
+          if (i >= 0 && i < size && j >= 0 && j < size && !blocked.has(j*size+i)) open.add(j*size+i);
+        }
+      }
+      assert.equal(open.size + blocked.size, size*size, label);
+    }
+  }
+});
+
+test('frontier warnings stay put, allow a real second to dodge at fast speed, hit once and reset', () => {
+  for (const kind of Object.keys(STRIKES)) {
+    const state = new FrontierStrikeState(kind);
+    const { rest, radius } = STRIKES[kind];
+    state.advance(rest, 1, 25, 20);
+    assert.equal(state.phase, 'warning');
+    assert.equal(state.advance(3750, 3.75, 25, 20), false);
+    assert.equal(state.phase, 'warning');
+    assert.equal(state.advance(110, 1, 26 + radius, 20), false);
+    assert.equal(state.x, 25);
+    assert.equal(state.phase, 'impact');
+    state.advance(500, 1, 0, 0);
+    state.advance(rest, 1, 0, 0);
+    assert.equal(state.advance(2110, 1, 0, 0), true);
+    assert.equal(state.advance(1, 1, 0, 0), false);
+    state.reset();
+    assert.equal(state.phase, 'rest');
   }
 });
 

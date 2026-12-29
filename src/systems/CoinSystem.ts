@@ -24,6 +24,7 @@ export class CoinSystem {
   constructor(private scene: GameScene) {}
 
   drop(x: number, y: number, tier: CoinTier) {
+    if (this.scene.frontier) ({ x, y } = this.scene.frontier.coinLanding(x, y));
     const coin = new Coin(this.scene, x, y, tier);
     this.scene.coins.add(coin);
     this.scene.northFalls?.catchCoin(coin);

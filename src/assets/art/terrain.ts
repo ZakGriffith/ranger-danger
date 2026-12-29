@@ -1,3 +1,4 @@
+import { FRONTIER } from '../../state/frontier';
 import { drawGroundBase } from './groundBase';
 import { DEEPWOOD_RUINS_ID } from '../../levels';
 // All terrain art: ground tiles per biome, river/rocks, tree clusters,
@@ -808,13 +809,13 @@ export function createGroundChunk(scene: Phaser.Scene, chunkX: number, chunkY: n
   const sceneLevelId = (scene as any).levelId ?? 1;
   // River textures follow the network layout and its bridge art.
   const riverNet = (scene as any).riverNet as RiverNet | null | undefined;
-  const terrainKey = biome === 'desert' || biome === 'forest' ? `${biome}_${sceneLevelId}` : biome === 'river' ? riverNet?.terrainKey ?? 'river_0' : biome;
+  const terrainKey = FRONTIER[sceneLevelId] || biome === 'desert' || biome === 'forest' ? `${biome}_${sceneLevelId}` : biome === 'river' ? riverNet?.terrainKey ?? 'river_0' : biome;
   const key = `gnd_chunk_${terrainKey}_${chunkX}_${chunkY}`;
   if (scene.textures.exists(key)) return key;
   const base = prepared ?? drawGroundBase(biome, sceneLevelId, riverNet, chunkX, chunkY, chunkSize, tileSize);
   if (base) {
     const texture = registerGroundLayer(scene, key, base);
-    if (biome === 'desert' || sceneLevelId === DEEPWOOD_RUINS_ID) texture.setFilter(Phaser.Textures.FilterMode.LINEAR);
+    if (FRONTIER[sceneLevelId] || biome === 'desert' || sceneLevelId === DEEPWOOD_RUINS_ID) texture.setFilter(Phaser.Textures.FilterMode.LINEAR);
     return key;
   }
   const pxSize = chunkSize * tileSize; // e.g. 16 * 32 = 512
