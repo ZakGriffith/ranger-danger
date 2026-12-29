@@ -1,9 +1,11 @@
+import { GROUND_ASPECT, groundDistance } from '../state/groundImpact';
 import Phaser from 'phaser';
 import { CFG } from '../config';
 import { DesertAttackState, type DesertAttack } from '../state/DesertAttackState';
 import type { Enemy, EnemyKind } from '../entities/Enemy';
 import type { GameScene } from '../scenes/GameScene';
 import { drawSandTrail, drawSandHand } from '../assets/art/desertEnemies/sandHand';
+import { paintAreaCue } from '../assets/art/impactWarning';
 import { gridGet } from './Pathfinding';
 
 const ATTACKS: Partial<Record<EnemyKind, DesertAttack>> = {
@@ -89,7 +91,7 @@ export class DesertCombatSystem {
     if (!entry) {
       const state = new DesertAttackState();
       state.pursue(time, 700 + Phaser.Math.Between(0, 600));
-      entry = { state, hint: this.scene.add.graphics().setDepth(attack === 'sand_hand' ? 1200 : 12) };
+      entry = { state, hint: this.scene.add.graphics().setDepth(attack === 'sand_hand' || attack === 'slam' || attack === 'quake' ? 1200 : 12) };
       this.attacks.set(enemy, entry);
     }
     const { state, hint } = entry;
@@ -123,18 +125,20 @@ export class DesertCombatSystem {
       }
     }
 
+    const body = player.body as Phaser.Physics.Arcade.Body;
+    const playerRadius = Math.max(body.width, body.height) / 2;
+    const areaRadius = (attack === 'slam' ? 78 : 108) + playerRadius;
     if (state.phase === 'windup') {
       hint.clear().lineStyle(2, 0xe7aa58, .85).fillStyle(0xd58e41, .14);
-      const radius = attack === 'slam' ? 78 : attack === 'quake' ? 108 : 28;
       if (attack === 'sand_hand') {
         const origin = (enemy.body as Phaser.Physics.Arcade.Body).center;
         hint.lineStyle(2, 0x82cbb0, .75).strokeEllipse(origin.x, origin.y, 26, 13);
       } else if (attack === 'slam' || attack === 'quake') {
-        hint.fillCircle(enemy.x, enemy.y, radius).strokeCircle(enemy.x, enemy.y, radius);
+        paintAreaCue(hint, enemy.x, enemy.y, areaRadius, state.windupProgress(time), 0xe7aa58);
       } else {
         const length = attack === 'sting' ? 90 : attack === 'charge' || attack === 'lunge' ? 150 : 100;
         hint.lineBetween(enemy.x, enemy.y, enemy.x + Math.cos(state.angle) * length, enemy.y + Math.sin(state.angle) * length);
-        hint.strokeCircle(enemy.x, enemy.y, 22);
+        hint.strokeEllipse(enemy.x, enemy.y, 44, 44 * GROUND_ASPECT);
       }
       if (attack === 'lunge') this.moveVector(enemy, -Math.sin(state.angle) * 45, Math.cos(state.angle) * 45, delta);
       else enemy.setVelocity(0, 0);
@@ -160,9 +164,9 @@ export class DesertCombatSystem {
         return true;
       }
       if (attack === 'slam' || attack === 'quake') {
-        const radius = attack === 'slam' ? 78 : 108;
+        const width = areaRadius * 2, height = width * GROUND_ASPECT;
         hint.clear().lineStyle(3, 0xf2c47c, .8).fillStyle(0xeab477, .15)
-          .fillCircle(enemy.x, enemy.y, radius).strokeCircle(enemy.x, enemy.y, radius);
+          .fillEllipse(enemy.x, enemy.y, width, height).strokeEllipse(enemy.x, enemy.y, width, height);
       }
       if (attack === 'charge' || attack === 'lunge') {
         const speed = attack === 'charge' ? (champion ? 145 : 190) : 205;
@@ -171,12 +175,10 @@ export class DesertCombatSystem {
         this.moveVector(enemy, Math.cos(state.angle) * 80, Math.sin(state.angle) * 80, delta);
       } else enemy.setVelocity(0, 0);
       const px = player.x, py = player.y;
-      const body = player.body as Phaser.Physics.Arcade.Body;
-      const playerRadius = Math.max(body.width, body.height) / 2;
       const hit = attack === 'sting'
         ? segmentDistance(px, py, enemy.x, enemy.y, enemy.x + Math.cos(state.angle) * 90, enemy.y + Math.sin(state.angle) * 90) < 14 + playerRadius
         : attack === 'slam' || attack === 'quake'
-          ? Math.hypot(px - enemy.x, py - enemy.y) < (attack === 'quake' ? 108 : 78) + playerRadius
+          ? groundDistance(px, py, enemy.x, enemy.y) < areaRadius
           : attack === 'charge' || attack === 'lunge' ? Math.hypot(px - enemy.x, py - enemy.y) < 23 + playerRadius : false;
       if (hit && !state.hit && this.scene.desertTerrain.clear(enemy.x, enemy.y, px, py)) {
         this.hurt(enemy.dmg); state.recordHit();

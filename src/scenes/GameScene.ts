@@ -1128,7 +1128,8 @@ export class GameScene extends Phaser.Scene {
     if (moving) {
       const len = Math.hypot(vx, vy);
       vx /= len; vy /= len;
-      const runMult = this.playerUpgrades.multiplier('runSpeed') * this.quicksand.state.speedMultiplier;
+      const runMult = this.playerUpgrades.multiplier('runSpeed') * this.quicksand.state.speedMultiplier
+        * (this.frontier?.speedMultiplier ?? 1);
       this.player.setVelocity(vx * CFG.player.speed * runMult, vy * CFG.player.speed * runMult);
     } else {
       this.player.setVelocity(0, 0);

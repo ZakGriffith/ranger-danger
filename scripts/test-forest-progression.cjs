@@ -123,13 +123,57 @@ test('frontier warnings stay put, allow a real second to dodge at fast speed, hi
     assert.equal(state.advance(110, 1, 26 + radius, 20), false);
     assert.equal(state.x, 25);
     assert.equal(state.phase, 'impact');
-    state.advance(500, 1, 0, 0);
+    state.advance(1500, 1, 0, 0);
+    assert.equal(state.phase, 'rest');
     state.advance(rest, 1, 0, 0);
     assert.equal(state.advance(2110, 1, 0, 0), true);
     assert.equal(state.advance(1, 1, 0, 0), false);
     state.reset();
     assert.equal(state.phase, 'rest');
   }
+});
+
+test('each ice mission has its own hazard and fixed vents do not track the Ranger', () => {
+  assert.deepEqual([10, 11, 12, 13].map(id => FRONTIER[id].strike), ['vent', 'fracture', 'spikes', 'wave']);
+  const vent = new FrontierStrikeState('vent');
+  vent.advance(STRIKES.vent.rest, 1, 20, 20, () => undefined);
+  assert.equal(vent.phase, 'rest');
+  vent.advance(16, 1, 20, 20, () => ({ x: 50, y: 50 }));
+  assert.deepEqual([vent.x, vent.y], [50, 50]);
+  assert.equal(vent.advance(2100, 1, 50, 90), false);
+});
+
+test('a frost wave stays on its marked heading, hits once across a skipped frame and can be sidestepped', () => {
+  const launch = () => {
+    const wave = new FrontierStrikeState('wave');
+    wave.advance(STRIKES.wave.rest, 1, 100, 0, () => ({ x: 0, y: 0 }));
+    assert.equal(wave.advance(2100, 1, 100, 0), false);
+    return wave;
+  };
+  const wave = launch();
+  assert.equal(wave.advance(200, 1, 100, 0), false);
+  assert.equal(wave.advance(300, 1, 100, 0), true);
+  assert.equal(wave.advance(50, 1, 140, 0), false);
+  assert.equal(launch().advance(900, 1, 100, STRIKES.wave.radius + 1), false);
+});
+
+test('countdowns contract inside a fixed ground ellipse with matching vertical reach', () => {
+  const { paintAreaCue } = load('src/assets/art/impactWarning.ts');
+  const { groundDistance } = load('src/state/groundImpact.ts');
+  const edges = [];
+  const g = {
+    fillStyle() { return this; }, fillEllipse() { return this; }, lineStyle() { return this; },
+    strokeEllipse(x, y, w, h) { edges.push([w, h]); return this; },
+  };
+  for (const t of [0, .5, 1]) paintAreaCue(g, 0, 0, 50, t);
+  assert.deepEqual(edges[0], [100, 64]);
+  assert.deepEqual(edges[0], edges[4]);
+  assert.deepEqual(edges[0], edges[8]);
+  assert.equal(edges[2][0] / 2, edges[6][0]);
+  assert.equal(edges.length, 10);
+  assert.equal(groundDistance(0, 0, 0, 32), 50);
+  assert.ok(groundDistance(0, 0, 0, 33) > 50);
+  assert.ok(groundDistance(0, 0, 49, 0) < 50);
 });
 
 const { CFG } = load('src/config.ts');

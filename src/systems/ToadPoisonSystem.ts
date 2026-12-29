@@ -28,6 +28,7 @@ type BombLaunch = {
   tx: number;
   ty: number;
   born: number;
+  windup: number;
   duration: number;
   arcHeight: number;
   style: BombStyle;
@@ -43,6 +44,10 @@ type ExposureInterval = { start: number; end: number };
 
 export const LANTERN_MAW_GOO_RADIUS = 36;
 const LANTERN_MAW_GOO_SPEED = 240;
+
+export function gooFlightMs(distance: number) {
+  return distance === 0 ? 0 : Math.max(420, Math.min(1050, distance / LANTERN_MAW_GOO_SPEED * 1000));
+}
 
 const TOAD_CLOUD: CloudStyle = {
   radius: CFG.infected.toadPoisonRadius,
@@ -91,11 +96,11 @@ export class ToadPoisonSystem {
     this.spawnAt(sx, sy, tx, ty, this.time, 0);
   }
 
-  spawnLanternMawGoo(sx: number, sy: number, groundY: number, tx: number, ty: number, landingCue: Phaser.GameObjects.Graphics): void {
+  spawnLanternMawGoo(sx: number, sy: number, groundY: number, tx: number, ty: number, landingCue: Phaser.GameObjects.Graphics, windup: number): void {
     const distance = Math.hypot(tx - sx, ty - groundY);
     this.spawnBomb({
       sx, sy, startGroundY: groundY, tx, ty, born: this.time, landingCue,
-      duration: distance === 0 ? 0 : Math.max(420, Math.min(1050, distance / LANTERN_MAW_GOO_SPEED * 1000)),
+      windup, duration: gooFlightMs(distance),
       arcHeight: Math.min(63, 19 + distance * 0.21),
       style: LANTERN_MAW_GOO,
     });
@@ -182,7 +187,7 @@ export class ToadPoisonSystem {
   private spawnAt(sx: number, sy: number, tx: number, ty: number, born: number, variant: number): void {
     const distance = Math.hypot(tx - sx, ty - sy);
     this.spawnBomb({
-      sx, sy, startGroundY: sy, tx, ty, born,
+      sx, sy, startGroundY: sy, tx, ty, born, windup: 0,
       duration: distance / CFG.infected.toadBombSpeed * 1000,
       arcHeight: CFG.infected.toadBombArcHeight,
       style: TOAD_BOMBS[variant],
@@ -215,7 +220,8 @@ export class ToadPoisonSystem {
     const groundY = bomb.startGroundY + (bomb.ty - bomb.startGroundY) * progress;
     const depth = 100 + groundY * 0.1;
     const { style } = bomb;
-    paintLandingCue(bomb.landingCue, style.cloud.radius, POISON_SMOKE_DEPTH, progress);
+    const countdown = Math.min(1, (age + bomb.windup) / (bomb.duration + bomb.windup));
+    paintLandingCue(bomb.landingCue, style.cloud.radius, POISON_SMOKE_DEPTH, countdown);
     const frame = Math.floor(age / TOAD_BOMB_FRAME_MS) % style.frameCount;
     bomb.sprite.setPosition(groundX, this.bombFlightY(bomb, progress))
       .setDepth(depth + 3).setTexture(style.frameKey(frame));

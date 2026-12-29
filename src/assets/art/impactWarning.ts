@@ -1,3 +1,4 @@
+import { GROUND_ASPECT } from '../../state/groundImpact';
 import type Phaser from 'phaser';
 
 const INK = 0x32191c;
@@ -14,15 +15,30 @@ function crosshair(g: Phaser.GameObjects.Graphics, x: number, y: number) {
   g.lineStyle(2, LIGHT).lineBetween(x - 6, y, x + 6, y).lineBetween(x, y - 6, x, y + 6);
 }
 
+// Keep the damage boundary stationary. Only the ivory stroke measures time.
+export function paintCountdownRing(g: Phaser.GameObjects.Graphics, x: number, y: number, radius: number, progress: number, aspect = GROUND_ASPECT) {
+  const diameter = 2 * (radius - 3) * (1 - progress);
+  if (diameter < 2) return;
+  g.lineStyle(4.5, INK, .8).strokeEllipse(x, y, diameter, diameter * aspect);
+  g.lineStyle(2.5, 0xfff5da).strokeEllipse(x, y, diameter, diameter * aspect);
+}
+
+export function paintAreaCue(g: Phaser.GameObjects.Graphics, x: number, y: number, radius: number, progress: number, color = RED) {
+  const w = radius * 2, h = w * GROUND_ASPECT;
+  g.fillStyle(color, .13).fillEllipse(x, y, w, h);
+  g.lineStyle(4, INK, .9).strokeEllipse(x, y, w, h);
+  g.lineStyle(2, color).strokeEllipse(x, y, w, h);
+  paintCountdownRing(g, x, y, radius, progress);
+}
+
 export function paintLandingCue(g: Phaser.GameObjects.Graphics, radius: number, aspect: number, progress: number) {
   const width = 2 * radius, height = width * aspect;
   g.clear().fillStyle(RED, .09 + .13 * progress).fillEllipse(0, 0, width, height);
   g.lineStyle(4, INK, .9).strokeEllipse(0, 0, width, height);
   g.lineStyle(2, RED).strokeEllipse(0, 0, width, height);
-  // Only the pointers close in. The ring always marks the full player damage boundary.
-  const gap = 7 * (1 - progress);
+  paintCountdownRing(g, 0, 0, radius, progress, aspect);
   for (let i = 0; i < 4; i++) {
-    const edge = (i % 2 ? height : width) / 2 + gap;
+    const edge = (i % 2 ? height : width) / 2 + 2;
     g.save().rotateCanvas(i * Math.PI / 2);
     g.fillStyle(INK).fillTriangle(edge - 3, 0, edge + 7, -6, edge + 7, 6);
     g.fillStyle(LIGHT).fillTriangle(edge, 0, edge + 5, -3, edge + 5, 3);

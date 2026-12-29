@@ -4,6 +4,7 @@ export class DesertAttackState {
   phase: 'pursuit' | 'windup' | 'active' | 'recovery' = 'pursuit';
   attack: DesertAttack = 'sting';
   until = 0;
+  private windupDuration = 0;
   nextAttack = 0;
   x = 0;
   y = 0;
@@ -12,11 +13,14 @@ export class DesertAttackState {
 
   windUp(attack: DesertAttack, now: number, duration: number, x: number, y: number, angle: number) {
     this.phase = 'windup';
+    this.windupDuration = duration;
     this.attack = attack;
     this.until = now + duration;
     this.x = x; this.y = y; this.angle = angle;
     this.hit = false;
   }
+
+  windupProgress(time: number) { return 1 - (this.until - time) / this.windupDuration; }
 
   recordHit() { this.hit = true; }
 

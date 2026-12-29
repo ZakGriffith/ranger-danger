@@ -1,7 +1,7 @@
 import type { ChapterEnemy } from './chapterEnemies';
 import type { EnemyKind } from '../entities/Enemy';
 
-export type Strike = 'spores' | 'ice' | 'fire';
+export type Strike = 'spores' | 'vent' | 'fracture' | 'spikes' | 'wave' | 'fire';
 type Roster = {
   assaults?: ChapterEnemy[];
   open: EnemyKind[];
@@ -33,22 +33,22 @@ export const FRONTIER: Partial<Record<number, Roster>> = {
   },
   10: {
     assaults: [owl, lynx, owl],
-    open: [lynx, owl], common: [lynx, lynx, owl], elite: [owl], packs: [lynx], pressure: .10
+    open: [lynx, owl], common: [lynx, lynx, owl], elite: [owl], packs: [lynx], pressure: .10, strike: 'vent'
   },
   11: {
     assaults: [mammoth, owl, mammoth],
     open: [lynx, mammoth], common: [lynx, owl, lynx],
-    elite: [mammoth], packs: [lynx, owl], pressure: .12
+    elite: [mammoth], packs: [lynx, owl], pressure: .12, strike: 'fracture'
   },
   12: {
     assaults: [owl, mammoth, owl],
     open: [owl, lynx, mammoth], common: [owl, lynx],
-    elite: [mammoth], packs: [owl, lynx], pressure: .16, strike: 'ice'
+    elite: [mammoth], packs: [owl, lynx], pressure: .16, strike: 'spikes'
   },
   13: {
     assaults: [mammoth, owl, lynx, mammoth],
     open: [mammoth, lynx, owl], common: [lynx, lynx, owl],
-    elite: [mammoth], packs: [lynx, owl], pressure: .21,
+    elite: [mammoth], packs: [lynx, owl], pressure: .21, strike: 'wave',
     boss: { title: 'THE GLACIER MATRIARCH', hp: 3500, speed: 34, damage: 26 }
   },
   14: {

@@ -1,7 +1,9 @@
+import { clearOfHud } from './hudVisibility';
+import { GROUND_ASPECT, groundDistance } from '../state/groundImpact';
 import Phaser from 'phaser';
 import { CFG } from '../config';
 import { isChapterEnemy } from '../state/chapterEnemies';
-import { createTargetCue, paintLandingCue, paintOrbGuide } from '../assets/art/impactWarning';
+import { createTargetCue, paintAreaCue, paintLandingCue, paintOrbGuide } from '../assets/art/impactWarning';
 import { Enemy, EnemyKind } from '../entities/Enemy';
 import { Boss } from '../entities/Boss';
 import { Wall } from '../entities/Wall';
@@ -21,6 +23,8 @@ import {
   LANTERN_MAW_WAKE_SCALE, LANTERN_MAW_WAKE_VARIANTS, lanternMawWakeKey,
 } from '../assets/art/infectedEnemies/lanternMawSmoke';
 
+const SLAM_RADIUS = 56;
+const SLAM_WINDUP = 600;
 const BOSS_GAS_RADIUS = 36;
 const MELEE_ENTER_RADIUS = 30;
 const MELEE_EXIT_RADIUS = 40;
@@ -33,12 +37,18 @@ const MELEE_EXIT_RADIUS = 40;
  * so much surface area that a single class keeps the call graph readable.
  */
 export class EnemyBossSystem {
+  private readonly areaCues: Phaser.GameObjects.Graphics;
+  private readonly timedAreas = new Set<{
+    x: number; y: number; radius: number; color: number;
+    until: number; duration: number; impact: () => void;
+  }>();
   private readonly orbGuides: Phaser.GameObjects.Graphics;
   private readonly lanternMawToss: LanternMawTossSystem;
   private readonly galeclawCombat: GaleclawCombat;
   private readonly pendingFungalPunches = new WeakSet<Enemy>();
 
   constructor(private scene: GameScene) {
+    this.areaCues = createTargetCue(scene, 'boss-area-warnings');
     this.orbGuides = createTargetCue(scene, 'queen-orb-guides');
     this.lanternMawToss = new LanternMawTossSystem(scene);
     this.galeclawCombat = new GaleclawCombat(scene);
@@ -86,15 +96,6 @@ export class EnemyBossSystem {
     const inset = 20;
     return e.x > wv.x + inset && e.x < wv.right - inset
         && e.y > wv.y + inset && e.y < wv.bottom - inset;
-  }
-
-  private clearOfHud(e: Enemy): boolean {
-    const camera = this.scene.cameras.main;
-    const x = camera.x + (e.x - camera.worldView.x) * camera.zoom;
-    const y = camera.y + (e.y - camera.worldView.y) * camera.zoom;
-    const inset = 20 * camera.zoom;
-    return !getRegistry(this.scene.game).get('hudBounds').some(rect =>
-      x + inset > rect.left && x - inset < rect.right && y + inset > rect.top && y - inset < rect.bottom);
   }
 
   /** Move an enemy back to the spawn ring along a direction that has
@@ -456,7 +457,7 @@ export class EnemyBossSystem {
 
         const hasLOS = scene.pathing.hasLineOfSight(e.x, e.y, tx, ty);
 
-        const visible = this.enemyOnScreen(e) && (!scene.northFalls || this.clearOfHud(e));
+        const visible = this.enemyOnScreen(e) && (!scene.northFalls || clearOfHud(scene, e, 20));
         // At North Falls, keep closing in until the player can see the shooter.
         if (dist < mqRange && hasLOS && (!scene.northFalls || visible)) {
           const perpX = -(ty - e.y), perpY = tx - e.x;
@@ -612,7 +613,19 @@ export class EnemyBossSystem {
   }
 
   // ---------- BOSS ----------
+  private warnSlam(b: Boss, time: number) {
+    paintAreaCue(this.areaCues, b.x, b.y, SLAM_RADIUS, 1 - (b.stateEnd - time) / SLAM_WINDUP);
+  }
+
   updateBoss(time: number) {
+    this.areaCues.clear();
+    for (const area of this.timedAreas) {
+      const { x, y, radius, color, until, duration } = area;
+      if (time >= until) {
+        this.timedAreas.delete(area);
+        area.impact();
+      } else paintAreaCue(this.areaCues, x, y, radius, 1 - (until - time) / duration, color);
+    }
     const scene = this.scene;
     if (scene.bossState.boss && scene.bossState.boss.active && !scene.bossState.boss.dying) {
       this._updateOneBoss(scene.bossState.boss, time);
@@ -650,7 +663,8 @@ export class EnemyBossSystem {
     }
 
     const ap = b.animPrefix;
-    if (b.state === 'slam_wind' && time >= b.stateEnd) {
+    if (b.state === 'slam_wind') {
+      if (time < b.stateEnd) return this.warnSlam(b, time);
       this.bossSlamImpact(b);
       b.state = 'chase';
       b.nextSlam = time + 4200;
@@ -881,7 +895,8 @@ export class EnemyBossSystem {
     }
     if (distToPlayer < 62 && time >= b.nextSlam) {
       b.state = 'slam_wind';
-      b.stateEnd = time + 600;
+      b.stateEnd = time + SLAM_WINDUP;
+      this.warnSlam(b, time);
       b.setVelocity(0, 0);
       if (ap === 'fboss' || ap === 'iboss' || ap === 'matriarch' || ap === 'cinderking') b.setFlipX(px < b.x);
       b.play(`${ap}-atk`);
@@ -956,12 +971,11 @@ export class EnemyBossSystem {
         .setRotation(angle)
         .setDepth(6);
       scene.tweens.add({ targets: mark, alpha: 0.95, scaleX: 1.25, duration: 320, yoyo: true });
-      scene.time.delayedCall(520, () => {
-        if (!scene.scene.isActive()) return;
+      const impact = () => {
         const spike = scene.add.rectangle(p.x, p.y, 34, 12, 0xc88a4a, 0.9)
           .setRotation(angle)
           .setDepth(13);
-        if (Phaser.Math.Distance.Between(scene.player.x, scene.player.y, p.x, p.y) < 34) {
+        if (groundDistance(scene.player.x, scene.player.y, p.x, p.y) < 34) {
           scene.player.hurt(10, scene);
           scene.hud.pushHud();
           if (scene.player.hp <= 0) scene.end.lose();
@@ -973,7 +987,8 @@ export class EnemyBossSystem {
           duration: 360,
           onComplete: () => { mark.destroy(); spike.destroy(); },
         });
-      });
+      };
+      this.timedAreas.add({ ...p, radius: 34, color: 0xffab52, until: scene.vTime + 520, duration: 520, impact });
     }
     scene.cameras.main.shake(180, 0.006);
   }
@@ -1083,57 +1098,44 @@ export class EnemyBossSystem {
     const dmg = CFG.castle.queenAuraDmg;
     const windup = CFG.castle.queenAuraWindup;
 
-    const ring = scene.add.circle(cx, cy, r, 0x9040e0, 0)
-      .setStrokeStyle(3, 0x9040e0, 0.9)
-      .setDepth(13).setScale(0.1);
-    const fill = scene.add.circle(cx, cy, r, 0x9040e0, 0.18)
-      .setDepth(12).setScale(0.1);
-    scene.tweens.add({
-      targets: [ring, fill],
-      scale: 1,
-      duration: windup,
-      ease: 'Cubic.In',
-    });
-
-    scene.time.delayedCall(windup, () => {
-      ring.destroy();
-      fill.destroy();
+    const impact = () => {
       for (const t of [...scene.towers]) {
-        if (Phaser.Math.Distance.Between(cx, cy, t.x, t.y) < r + 16) {
+        if (groundDistance(cx, cy, t.x, t.y) < r + 16) {
           t.hurt(dmg);
           if (t.hp <= 0) scene.sell.destroyTower(t);
         }
       }
       for (const w of [...scene.walls]) {
-        if (Phaser.Math.Distance.Between(cx, cy, w.x, w.y) < r + 8) {
+        if (groundDistance(cx, cy, w.x, w.y) < r + 8) {
           w.hurt(dmg);
           if (w.hp <= 0) scene.sell.destroyWall(w);
         }
       }
-      const burst = scene.add.circle(cx, cy, r, 0x9040e0, 0.45).setDepth(14);
+      const burst = scene.add.ellipse(cx, cy, r * 2, r * 2 * GROUND_ASPECT, 0x9040e0, 0.45).setDepth(14);
       scene.tweens.add({ targets: burst, scale: 1.25, alpha: 0, duration: 350, ease: 'Cubic.Out', onComplete: () => burst.destroy() });
-      const shock = scene.add.circle(cx, cy, r, 0x000000, 0)
+      const shock = scene.add.ellipse(cx, cy, r * 2, r * 2 * GROUND_ASPECT, 0x000000, 0)
         .setStrokeStyle(3, 0xc080ff, 0.9).setDepth(15);
       scene.tweens.add({ targets: shock, scale: 1.3, alpha: { from: 1, to: 0 }, duration: 400, onComplete: () => shock.destroy() });
-    });
+    };
+    this.timedAreas.add({ x: cx, y: cy, radius: r, color: 0xc080ff, until: scene.vTime + windup, duration: windup, impact });
   }
 
   bossSlamImpact(b: Boss) {
     const scene = this.scene;
-    const r = 56;
-    if (Phaser.Math.Distance.Between(b.x, b.y, scene.player.x, scene.player.y) < r) {
+    const r = SLAM_RADIUS;
+    if (groundDistance(b.x, b.y, scene.player.x, scene.player.y) < r) {
       scene.player.hurt(30, scene);
       scene.hud.pushHud();
       if (scene.player.hp <= 0) scene.end.lose();
     }
     for (const t of [...scene.towers]) {
-      if (Phaser.Math.Distance.Between(b.x, b.y, t.x, t.y) < r + 16) {
+      if (groundDistance(b.x, b.y, t.x, t.y) < r + 16) {
         t.hurt(35);
         if (t.hp <= 0) scene.sell.destroyTower(t);
       }
     }
     for (const w of [...scene.walls]) {
-      if (Phaser.Math.Distance.Between(b.x, b.y, w.x, w.y) < r + 8) {
+      if (groundDistance(b.x, b.y, w.x, w.y) < r + 8) {
         w.hurt(40);
         if (w.hp <= 0) scene.sell.destroyWall(w);
       }
@@ -1144,13 +1146,13 @@ export class EnemyBossSystem {
     for (let dy = -2; dy <= 2; dy++) {
       for (let dx = -2; dx <= 2; dx++) {
         const gx = bgx + dx, gy = bgy + dy;
-        if (Phaser.Math.Distance.Between(b.x, b.y, gx * bt + bt / 2, gy * bt + bt / 2) > r) continue;
+        if (groundDistance(b.x, b.y, gx * bt + bt / 2, gy * bt + bt / 2) > r) continue;
         const v = gridGet(scene.grid, gx, gy);
         if (v === 7 || v === 9) scene.chunkSystem.destroyDesertObstacleTile(gx, gy);
       }
     }
 
-    const slamCore = scene.add.circle(b.x, b.y, r, 0xff4020, 0.5)
+    const slamCore = scene.add.ellipse(b.x, b.y, r * 2, r * 2 * GROUND_ASPECT, 0xff4020, 0.5)
       .setDepth(14).setScale(0.15);
     scene.tweens.add({
       targets: slamCore,
@@ -1161,7 +1163,7 @@ export class EnemyBossSystem {
       onComplete: () => slamCore.destroy()
     });
 
-    const slamRing = scene.add.circle(b.x, b.y, r, 0x000000, 0)
+    const slamRing = scene.add.ellipse(b.x, b.y, r * 2, r * 2 * GROUND_ASPECT, 0x000000, 0)
       .setStrokeStyle(3, 0xff5030, 0.9)
       .setDepth(15).setScale(0.15);
     scene.tweens.add({
@@ -1182,7 +1184,7 @@ export class EnemyBossSystem {
       scene.tweens.add({
         targets: chunk,
         x: b.x + Math.cos(a) * dist,
-        y: b.y + Math.sin(a) * dist,
+        y: b.y + Math.sin(a) * dist * GROUND_ASPECT,
         alpha: { from: 1, to: 0 },
         angle: Phaser.Math.Between(-180, 180),
         duration: Phaser.Math.Between(300, 500),
@@ -1191,7 +1193,7 @@ export class EnemyBossSystem {
       });
     }
 
-    const slamScorch = scene.add.circle(b.x, b.y, r * 0.6, 0x1a0808, 0.45)
+    const slamScorch = scene.add.ellipse(b.x, b.y, r * 1.2, r * 1.2 * GROUND_ASPECT, 0x1a0808, 0.45)
       .setDepth(2);
     scene.tweens.add({
       targets: slamScorch,
@@ -1454,7 +1456,7 @@ export class EnemyBossSystem {
 
     const splashRadius = 48;
     const cue = createTargetCue(scene, 'boulder-target', tx, ty);
-    paintLandingCue(cue, splashRadius, 1, 0);
+    paintLandingCue(cue, splashRadius, GROUND_ASPECT, 0);
     scene.boulders.push({
       sprite, shadow: shadowSprite, cue,
       sx: b.x, sy: b.y, tx, ty,
@@ -1484,7 +1486,7 @@ export class EnemyBossSystem {
         scene.boulders.splice(i, 1);
         continue;
       }
-      paintLandingCue(bl.cue, bl.splashRadius, 1, t);
+      paintLandingCue(bl.cue, bl.splashRadius, GROUND_ASPECT, t);
 
       const cx = bl.sx + (bl.tx - bl.sx) * t;
       const cy = bl.sy + (bl.ty - bl.sy) * t;
@@ -1500,18 +1502,18 @@ export class EnemyBossSystem {
   boulderImpact(x: number, y: number, radius: number, dmg: number) {
     const scene = this.scene;
     for (const t of [...scene.towers]) {
-      if (Phaser.Math.Distance.Between(x, y, t.x, t.y) < radius + 16) {
+      if (groundDistance(x, y, t.x, t.y) < radius + 16) {
         t.hp -= dmg;
         if (t.hp <= 0) scene.sell.destroyTower(t);
       }
     }
     for (const w of [...scene.walls]) {
-      if (Phaser.Math.Distance.Between(x, y, w.x, w.y) < radius + 8) {
+      if (groundDistance(x, y, w.x, w.y) < radius + 8) {
         w.hp -= dmg;
         if (w.hp <= 0) scene.sell.destroyWall(w);
       }
     }
-    if (Phaser.Math.Distance.Between(x, y, scene.player.x, scene.player.y) < radius) {
+    if (groundDistance(x, y, scene.player.x, scene.player.y) < radius) {
       scene.player.hurt(15, scene);
       scene.hud.pushHud();
       if (scene.player.hp <= 0) scene.end.lose();
@@ -1521,7 +1523,7 @@ export class EnemyBossSystem {
     fx.play('fx-boulder');
     fx.once('animationcomplete', () => fx.destroy());
 
-    const scorch = scene.add.circle(x, y, radius * 0.4, 0x3a3028, 0.3).setDepth(1);
+    const scorch = scene.add.ellipse(x, y, radius * .8, radius * .8 * GROUND_ASPECT, 0x3a3028, 0.3).setDepth(1);
     scene.tweens.add({
       targets: scorch, alpha: 0, duration: 3000, onComplete: () => scorch.destroy()
     });

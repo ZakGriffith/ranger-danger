@@ -6,7 +6,7 @@ import { CFG } from '../config';
 import { createTargetCue, paintLandingCue } from '../assets/art/impactWarning';
 import type { Boss } from '../entities/Boss';
 import type { GameScene } from '../scenes/GameScene';
-import { LANTERN_MAW_GOO_RADIUS } from './ToadPoisonSystem';
+import { gooFlightMs, LANTERN_MAW_GOO_RADIUS } from './ToadPoisonSystem';
 
 const THROW_ANIMATION_MS = LANTERN_MAW_THROW_FRAMES.length * LANTERN_MAW_THROW_FRAME_MS;
 
@@ -42,15 +42,22 @@ export class LanternMawTossSystem {
 
   update(boss: Boss, time: number): void {
     const windup = this.windups.get(boss);
-    if (windup && time >= windup.releaseAt) {
-      boss.off(Phaser.GameObjects.Events.DESTROY, windup.onBossDestroyed);
-      this.windups.delete(boss);
+    if (windup) {
       const anchor = LANTERN_MAW_THROW_RELEASE_POINT;
       const localX = (boss.flipX ? boss.width - anchor.x : anchor.x) - boss.displayOriginX;
       const transform = boss.getWorldTransformMatrix();
       const tip = transform.transformPoint(localX, anchor.y - boss.displayOriginY);
       const ground = transform.transformPoint(localX, anchor.groundY - boss.displayOriginY);
-      this.scene.toadPoison.spawnLanternMawGoo(tip.x, tip.y, ground.y, windup.x, windup.y, windup.cue);
+      const { releaseAt, x, y, cue } = windup;
+      if (time < releaseAt) {
+        const flight = gooFlightMs(Math.hypot(x - tip.x, y - ground.y));
+        const elapsed = LANTERN_MAW_THROW_RELEASE_MS - (releaseAt - time);
+        paintLandingCue(cue, LANTERN_MAW_GOO_RADIUS, POISON_SMOKE_DEPTH, elapsed / (LANTERN_MAW_THROW_RELEASE_MS + flight));
+        return;
+      }
+      boss.off(Phaser.GameObjects.Events.DESTROY, windup.onBossDestroyed);
+      this.windups.delete(boss);
+      this.scene.toadPoison.spawnLanternMawGoo(tip.x, tip.y, ground.y, x, y, cue, LANTERN_MAW_THROW_RELEASE_MS);
     }
     if (time >= boss.stateEnd) {
       boss.finishGooThrow();
