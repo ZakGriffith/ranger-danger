@@ -1,12 +1,17 @@
 import { ink, type Brush, type Motion } from './paint';
 
-function leg({ joint, path, shade }: Brush, x: number, phase: number, far: boolean, hit: number) {
-  const lift = Math.max(0, -Math.sin(phase));
-  joint(x, -26 + (far ? -4 : 0), .29 * Math.cos(phase) - hit, () => {
-    const foot = 26 - lift * 6;
-    path(`M-9 -5 L9 -6 L7 ${foot-10} Q14 ${foot} 7 ${foot} H-9 L-11 ${foot-5} L-8 7 Z`,
-      far ? '#41364b' : shade(0,foot,'#332b41','#805361','#503c54'),2.8);
-    joint(0,foot,0,()=>{
+function leg({ joint, path, shade }: Brush, x: number, step: number, reach: number, far: boolean, hit: number) {
+  // Seven planted frames carry the body over a level sole. Lift only on the return.
+  const stance = 7 / 12;
+  const swing = Math.max(0, (step - stance) / (1 - stance));
+  const lift = Math.sin(Math.PI * swing);
+  const travel = swing > 0 ? -Math.cos(Math.PI * swing) : 1 - 2 * step / stance;
+  const dx = reach * travel + hit * 11, dy = 26 - lift * 7 - hit * 5;
+  joint(x, far ? -30 : -26, 0, () => {
+    path(`M-9 -5 L9 -6 L${dx+7} ${dy-10} Q${dx+12} ${dy-4} ${dx+7} ${dy-2}
+      H${dx-9} L${dx-10} ${dy-5} Z`,
+      far ? '#41364b' : shade(0, dy, '#332b41', '#805361', '#503c54'), 2.8);
+    joint(dx, dy, 0, () => {
       path('M-10 -5 Q1 -8 9 -5 L8 0 H-9 Z',far ? '#352d3e' : '#493345',1.9);
       path('M-2 0 Q0 -9 3 0 M4 0 Q6 -8 8 0',far ? '#89777b' : '#dec3a2');
     });
@@ -22,17 +27,20 @@ function tusk({joint,path,shade}: Brush, far: boolean) {
   });
 }
 
-export function drawMammoth(b: Brush, m: Motion) {
+export function drawMammoth(b: Brush, m: Motion, reach = 12) {
   const { joint, path, dot, shade } = b;
   const { cycle, hit, wind } = m;
   const phase = m.attacking ? .25 : cycle;
-  leg(b,-26,phase+Math.PI,true,0); leg(b,14,phase+.85,true,hit*.32);
+  const step = (offset: number) => m.attacking ? .13 + .4 * offset : (m.phase + offset) % 1;
+  leg(b, -26, step(.5), reach, true, 0);
+  leg(b, 14, step(.25), reach, true, hit * .6);
   const bob = 1.3*Math.cos(phase*2) - wind*2 + hit*3;
   joint(-40,-39+bob,.3*Math.sin(cycle),()=>{
     path('M4 -3 Q-9 0 -8 20',null,3.8);
     path('M-8 15 L-12 23 L-5 26 L-4 18 Z','#6a4653',2);
   });
-  leg(b,-24,phase,false,0); leg(b,10,phase+Math.PI+.85,false,.5*hit);
+  leg(b, -24, step(0), reach, false, 0);
+  leg(b, 10, step(.75), reach, false, hit);
   joint(-4,-40+bob,.025*Math.sin(cycle)+.06*hit,()=>{
     path('M-41 13 Q-46 -14 -32 -20 Q-21 -27 -14 -32 Q6 -42 22 -29 L30 -9 L26 18 L19 15 L14 25 L10 18 L4 22 L0 16 L-8 21 L-14 17 L-20 24 L-25 17 L-34 22 L-36 13 Z',
       shade(-30,23,'#c68968','#945958','#47334d'),3);

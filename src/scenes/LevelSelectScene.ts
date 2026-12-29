@@ -486,7 +486,9 @@ export class LevelSelectScene extends Phaser.Scene {
     for (const level of LEVELS) {
       const unlocked = revealed.has(level.id);
       const medals = this.medalStore[String(level.id)];
-      const { x: cx, y: cy } = this.nodePos(level);
+      const { x: cx, y: anchorY } = this.nodePos(level);
+      const separation = level.boss ? px(6) : 0;
+      const cy = anchorY - separation;
       const L = shieldLayout(level.boss);
       const R = px(SHIELD_R * L.scale);
       const ox = cx - px(L.cx), oy = cy - px(L.cy), fw = px(L.w), fh = px(L.h);
@@ -502,8 +504,8 @@ export class LevelSelectScene extends Phaser.Scene {
       const lockedAlpha = 0.48;
       if (!unlocked) shield.setAlpha(lockedAlpha);
 
-      // Level name
-      const label = this.add.text(cx, cy + R + px(isMobile ? 12 : 10), level.name, {
+      const labelBase = anchorY + separation + R;
+      const label = this.add.text(cx, labelBase + px(isMobile ? 12 : 10), level.name, {
         fontFamily: 'Cinzel, Georgia, serif', fontSize: Math.round(px(isMobile ? 13.5 : 10.5)), fontStyle: 'bold',
         color: INK,
         stroke: PARCHMENT_LIGHT, strokeThickness: px(isMobile ? 4 : 3),
@@ -512,7 +514,7 @@ export class LevelSelectScene extends Phaser.Scene {
       if (unlocked) {
         // Medal dots: inked circles, filled with the medal metal once earned
         const medalDifficulties = DIFFICULTY_ORDER.filter(diff => diff !== 'endless');
-        const dotY = cy + R + px(isMobile ? 25 : 21);
+        const dotY = labelBase + px(isMobile ? 25 : 21);
         const dotSpacing = px(9);
         const startX = cx - (dotSpacing * (medalDifficulties.length - 1)) / 2;
         const dotG = this.add.graphics().setDepth(4);
@@ -539,7 +541,7 @@ export class LevelSelectScene extends Phaser.Scene {
 
       // Give long names their full width without extending the shield over its neighbors.
       const hitW = px(39 * L.scale);
-      const hitTop = oy - px(2), hitBottom = cy + R + px(isMobile ? 30 : 25);
+      const hitTop = oy + px(L.pad * L.scale - 8), hitBottom = labelBase + px(isMobile ? 30 : 25);
       const nameBounds = label.getBounds();
       nameBounds.centerX = hitW / 2;
       nameBounds.y -= hitTop;

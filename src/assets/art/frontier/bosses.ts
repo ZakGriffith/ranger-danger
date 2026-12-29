@@ -18,7 +18,7 @@ function matriarch(b: Brush, m: Motion) {
       path('M0 -23 L11 -27 L9 -10Z', '#35669d');
     });
   });
-  drawMammoth(b, m);
+  drawMammoth(b, m, 9.6);
   joint(-18, -43 + heave, 0, () => {
     path('M-24 -14 L-12 -24 L9 -30 L23 -23 L17 5 L-2 21 L-19 10Z', shade(-30, 20, '#79e8ec', '#316293', '#273962'), 3);
     path('M-18 -11 L8 -24 L18 -19 L13 1 L-1 15 L-15 7Z', '#22466b', 2, '#dcca93');

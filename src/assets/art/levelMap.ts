@@ -155,8 +155,11 @@ export type BossTier = 'biome' | 'final' | undefined;
 /** Canvas footprint of a marker in base px, with the shield's centre inside it. */
 export function shieldLayout(boss: BossTier) {
   const scale = boss ? BOSS_SCALE : 1;
-  const w = (SHIELD_W + SHIELD_PAD * 2) * scale, h = (SHIELD_H + SHIELD_PAD * 2) * scale + (boss ? CROWN_H : 0);
-  return { w, h, cx: w / 2, cy: (SHIELD_PAD + SHIELD_H * 0.46) * scale + (boss ? CROWN_H : 0), scale };
+  // Boss hover strokes reach 9.75px and the final ember halo extends 10.8px.
+  const pad = boss ? 12 : SHIELD_PAD;
+  const w = (SHIELD_W + pad * 2) * scale, h = (SHIELD_H + pad * 2) * scale + (boss ? CROWN_H : 0);
+  const cy = (pad + SHIELD_H * 0.46) * scale + (boss ? CROWN_H : 0);
+  return { w, h, cx: w / 2, cy, scale, pad };
 }
 function crown(ctx: CanvasRenderingContext2D, cx: number, cy: number, w: number, unlocked: boolean) {
   const h = w * 0.55;

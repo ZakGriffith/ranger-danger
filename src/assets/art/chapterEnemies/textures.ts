@@ -21,7 +21,7 @@ export const CHAPTER_ART: Record<ChapterEnemy, Art> = {
   sun_jackal: { draw: (b,m) => drawHunter(b,m,false), scale: .33, width: 48, height: 38, cycles: 2.45 },
   rot_moth: { draw: drawMoth, scale: .36, width: 40, height: 38, cycles: 3.3 },
   frost_lynx: { draw: (b,m) => drawHunter(b,m,true), scale: .36, width: 48, height: 36, cycles: 2.25 },
-  woolly_mammoth: { draw: drawMammoth, scale: .47, width: 52, height: 42, cycles: 1.15 },
+  woolly_mammoth: { draw: drawMammoth, scale: .47, width: 52, height: 42, cycles: 1.55 },
   ember_drake: { draw: drawDrake, scale: .4, width: 44, height: 36, cycles: 2.5 },
   basalt_knight: { draw: drawKnight, scale: .47, width: 42, height: 40, cycles: 1.45 },
 };
