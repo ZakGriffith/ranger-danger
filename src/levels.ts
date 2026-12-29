@@ -93,7 +93,7 @@ export const LEVELS: LevelDef[] = [
     rampFactor: 0.85, minInterval: 235, waveSize: 126, clusterMax: 3, waveCount: 4 },
   { id: 10, name: "Ice Cavern", biome: 'tundra', chapter: 'ice', x: 405, y: 430,
     connectsTo: [11], unlockCost: 16, implemented: true, completion: 'waves',
-    notes: 'Watch for mist rising from rocky vents. A blast of cold will slow you down.',
+    notes: 'Watch for mist rising from cracks in the ice. A blast of cold will slow you down.',
     rampFactor: 0.86, minInterval: 240, waveSize: 108, clusterMax: 3, waveCount: 4 },
   { id: 11, name: "Frozen Lake", biome: 'tundra', chapter: 'ice', x: 420, y: 555,
     connectsTo: [12], unlockCost: 17, implemented: true, completion: 'waves',

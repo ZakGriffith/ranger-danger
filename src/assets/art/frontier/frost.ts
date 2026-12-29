@@ -1,5 +1,6 @@
 import { GROUND_ASPECT } from '../../../state/groundImpact';
 import type Phaser from 'phaser';
+import { desertHash as hash } from '../desertNoise';
 import type { GroundContext } from '../groundSurface';
 import { STRIKES, type FrontierStrikeState } from '../../../state/FrontierStrikeState';
 import { paintCountdownRing } from '../impactWarning';
@@ -9,24 +10,63 @@ const TAU = Math.PI * 2;
 const INK = 0x153759;
 
 export function paintVent(c: GroundContext, x: number, y: number) {
+  // The same vent can be painted again when its chunk streams back in.
+  let seed = 0;
+  const rand = () => hash(x, y, ++seed);
   c.save();
   c.translate(x, y);
-  c.fillStyle = '#18335980';
-  c.beginPath(); c.ellipse(1, 2, 15, 10, 0, 0, TAU); c.fill();
-  c.fillStyle = '#192e4c';
-  c.beginPath(); c.ellipse(0, 0, 11, 7, 0, 0, TAU); c.fill();
-  for (let i = 0; i < 8; i++) {
-    const a = i * TAU / 8;
-    c.save(); c.translate(10 * Math.cos(a), 6 * Math.sin(a));
-    c.scale(.8 + .25 * Math.cos(x + i), .75 + .25 * Math.sin(y + i));
-    const rock = new Path2D('M-6 0 L-4 -4 L2 -6 L6 -2 L5 2 L-2 4 L-5 3Z');
-    c.fillStyle = '#537691'; c.strokeStyle = '#233858'; c.lineWidth = 1.7;
-    c.fill(rock); c.stroke(rock);
-    c.fillStyle = '#c3f5ff'; c.fill(new Path2D('M-6 0 L-4 -4 L2 -6 L5 -3 L0 -1 L-3 -2Z'));
-    c.restore();
+  c.scale(1, GROUND_ASPECT);
+  c.rotate((rand() - .5) * 2.6);
+  const gap = 2.7 + rand() * 1.7;
+
+  const seam = new Path2D(), forks = new Path2D();
+  for (const side of [-1, 1]) {
+    const bend = (rand() < .5 ? -1 : 1) * (4 + rand() * 5);
+    const a = 6 + rand() * 6, b = a + 3 + rand() * 6;
+    const tip = 28 + rand() * 13, end = bend * (rand() * 2 - .5);
+    seam.moveTo(0, -gap);
+    seam.lineTo(side * a, bend - 2);
+    seam.lineTo(side * b, bend * .25 - 1.5);
+    seam.lineTo(side * (b + 6), end - 1);
+    seam.lineTo(side * tip, end + bend * .65);
+    seam.lineTo(side * (b + 5), end + .5);
+    seam.lineTo(side * (b + 1), bend * .25 + 1);
+    seam.lineTo(side * a, bend + 2.5);
+    seam.lineTo(0, gap);
+    seam.closePath();
+
+    const fork = (u: number, v: number, reach: number) => {
+      const elbow = u + rand() * 13 - 5;
+      forks.moveTo(side * (u - 1.2), v);
+      forks.lineTo(side * (elbow - .6), v + reach * .48);
+      forks.lineTo(side * (elbow + 6), v + reach * .73);
+      forks.lineTo(side * (elbow + rand() * 11), v + reach);
+      forks.lineTo(side * (elbow + 7.5), v + reach * .7);
+      forks.lineTo(side * (elbow + 1), v + reach * .46);
+      forks.lineTo(side * (u + 1.2), v);
+      forks.closePath();
+    };
+    fork(a, bend, Math.sign(bend) * (11 + rand() * 15));
+    if (rand() < .55) fork(b, bend * .25, -Math.sign(bend) * (8 + rand() * 9));
   }
-  c.fillStyle = '#81e1eb';
-  c.beginPath(); c.ellipse(0, 0, 5, 2, 0, 0, TAU); c.fill();
+
+  c.lineJoin = 'round';
+  const frost = c.createRadialGradient(0, 0, 4, 0, 0, 34);
+  frost.addColorStop(0, '#e6ffff');
+  frost.addColorStop(.48, '#c5f5ffd9');
+  frost.addColorStop(1, '#93ddff00');
+  c.strokeStyle = frost;
+  c.lineWidth = 1.4; c.stroke(forks);
+  c.fillStyle = '#2c5279cb'; c.fill(forks);
+  c.lineWidth = 3; c.stroke(seam);
+  c.fillStyle = '#24517c'; c.fill(seam);
+  c.clip(seam);
+  c.translate(0, 1.6);
+  c.fillStyle = '#102f55'; c.fill(seam);
+  c.translate(0, 1.4);
+  const glow = c.createRadialGradient(0, 0, 0, 0, 0, 17);
+  glow.addColorStop(0, '#7dffff'); glow.addColorStop(1, '#25c2ee00');
+  c.fillStyle = glow; c.fill(seam);
   c.restore();
 }
 
