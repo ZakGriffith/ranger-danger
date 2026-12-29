@@ -376,22 +376,19 @@ export class EnemyBossSystem {
         return true;
       }
 
-      // Sliding-window net-displacement check. Every WINDOW_MSEC, compare
-      // the enemy's current position to where it was at window-start; if
-      // it covered less than 16 px total, it's wedged or sliding without
-      // progress and gets teleported to the spawn ring.
-      if (e.windowStartedAt === 0) {
-        e.windowStartedAt = time;
-        e.windowStartX = e.x;
-        e.windowStartY = e.y;
+      // A walker can circle a tower and return to the same spot within four seconds.
+      // Count visible progress as it happens. Keep the net-distance check offscreen
+      // so an unseen enemy looping around a blocked path cannot hold the wave open.
+      const wdx = e.x - e.windowStartX, wdy = e.y - e.windowStartY;
+      const progressed = wdx * wdx + wdy * wdy >= WINDOW_MIN_PROGRESS_SQ;
+      const visibleToad = e.kind === 'toad' && this.enemyOnScreen(e);
+      const tracking = !skipsStuckCheck || (e.kind === 'toad' && !visibleToad);
+      const expired = time - e.windowStartedAt > WINDOW_MSEC;
+      if (tracking && expired && e.windowStartedAt !== 0 && !progressed && !DEBUG.disableStuckRecovery) {
+        this.teleportEnemyToSpawnRing(e, time, 'window');
+        return true;
       }
-      if (!skipsStuckCheck && !DEBUG.disableStuckRecovery && time - e.windowStartedAt > WINDOW_MSEC) {
-        const wdx = e.x - e.windowStartX, wdy = e.y - e.windowStartY;
-        if (wdx * wdx + wdy * wdy < WINDOW_MIN_PROGRESS_SQ) {
-          this.teleportEnemyToSpawnRing(e, time, 'window');
-          return true;
-        }
-        // Slide the window forward to start a new 4s observation.
+      if (!tracking || expired || !e.windowStartedAt || (progressed && this.enemyOnScreen(e))) {
         e.windowStartedAt = time;
         e.windowStartX = e.x;
         e.windowStartY = e.y;
@@ -507,22 +504,19 @@ export class EnemyBossSystem {
           return true;
         }
 
-        if (td._toadHopping) {
-          if (time > td._toadHopEnd) {
-            td._toadHopping = false;
-            e.setVelocity(0, 0);
-            if (e.anims.currentAnim?.key !== `${prefix}-idle`) e.play(`${prefix}-idle`);
-            td._toadHopNext = time + CFG.infected.toadHopInterval;
-          }
-          return true;
+        if (td._toadHopping && time > td._toadHopEnd) {
+          td._toadHopping = false;
+          td._toadHopNext = time + CFG.infected.toadHopInterval;
         }
-
-        if (time > td._toadHopNext) {
-          const velocity = scene.groundNavigation.velocity(e, time, delta);
+        if (!td._toadHopping && time > td._toadHopNext) {
           td._toadHopping = true;
           td._toadHopEnd = time + CFG.infected.toadHopDuration;
-          e.setVelocity(velocity.x, velocity.y);
           e.play(`${prefix}-hop`);
+        }
+        if (td._toadHopping) {
+          // A hop can outlast a waypoint. Follow the turn instead of overshooting into a bank.
+          const velocity = scene.groundNavigation.velocity(e, time, delta);
+          e.setVelocity(velocity.x, velocity.y);
         } else {
           e.setVelocity(0, 0);
           if (e.anims.currentAnim?.key !== `${prefix}-idle`) e.play(`${prefix}-idle`);

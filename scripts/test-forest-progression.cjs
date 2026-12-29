@@ -13,11 +13,11 @@ function load(file) {
   const code = ts.transpileModule(fs.readFileSync(file, 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true },
   }).outputText;
-  vm.runInNewContext(code, { exports, console, document: { createElement: () => createCanvas(1,1) }, require(id) {
+  vm.runInNewContext(code, { exports, console, window: {}, document: { createElement: () => createCanvas(1,1) }, require(id) {
     if (id === 'phaser') return { Textures: { FilterMode: { LINEAR: 1 } }, Math: { Between: min => min } };
     if (id.includes('/entities/')) return {};
     if (id.endsWith('/audio/sfx')) return { SFX: { play() {} } };
-    if (id.endsWith('/debug.config')) return { DEBUG: {} };
+    if (id.endsWith('/debug.config')) return { DEBUG: { path: { enabled: false } } };
     if (id.endsWith('/viewport') || id.endsWith('/state/xpAwards')) return {};
     return load(path.resolve(path.dirname(file), id + '.ts'));
   } });
@@ -465,4 +465,39 @@ test('a bear can line up with a one-tile maze opening from either edge of the ap
     }
     assert.ok(Math.hypot(center.x - 16, center.y - 16) < 2, `stalled approaching the opening from y=${y}`);
   }
+});
+
+test('a stranded offscreen toad recovers while a visible hop follows its next waypoint', () => {
+  const { EnemyBossSystem } = load('src/systems/EnemyBossSystem.ts');
+  const toad = {
+    active: true, kind: 'toad', x: 100, y: 0, prevX: 100, prevY: 0, lastMovingAt: 0,
+    windowStartedAt: 0, stuckMsec: 0, attackCd: Infinity, anims: {},
+    updateShadow() {}, dirPrefix: () => 'toad', setFlipX() {}, play() {},
+    setVelocity(x, y) { this.velocity = [x,y]; },
+  };
+  let next = { x: 120, y: 0 };
+  const scene = {
+    player: { x: 0, y: 0 }, spawnDist: 20, physics: { world: {} },
+    enemies: { children: { iterate: fn => fn(toad) } },
+    cameras: { main: { worldView: { x: -480, y: -320, right: 480, bottom: 320 } } },
+    groundNavigation: { velocity: () => next },
+    desertCombat: { isActing: () => false, updateEnemy: () => false },
+  };
+  const rescues = [];
+  const ai = Object.assign(Object.create(EnemyBossSystem.prototype), {
+    scene, teleportEnemyToSpawnRing: (actor, time, source) => rescues.push([time, source]),
+  });
+  ai.updateEnemies(1000, 16);
+  ai.updateEnemies(1310, 16);
+  assert.deepEqual(toad.velocity, [120, 0]);
+  next = { x: 0, y: -120 };
+  ai.updateEnemies(1326, 16);
+  assert.deepEqual(toad.velocity, [0, -120]);
+  ai.updateEnemies(6000, 16);
+  scene.cameras.main.worldView.right = 50;
+  ai.updateEnemies(6100, 16);
+  ai.updateEnemies(10000, 16);
+  assert.deepEqual(rescues, []);
+  ai.updateEnemies(10116, 16);
+  assert.deepEqual(rescues, [[10116, 'window']]);
 });

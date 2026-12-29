@@ -40,6 +40,11 @@ export class GroundNavigationSystem {
     if (!point) return;
     actor.setPosition(actor.x + point.x - body.center.x, actor.y + point.y - body.center.y);
     body.updateFromGameObject();
+    // Spawns and rescues happen between Arcade's physics step and postUpdate.
+    // Otherwise the alignment delta is applied to the sprite a second time.
+    body.prevFrame.copy(body.position);
+    body.prev.copy(body.position);
+    this.routes.delete(actor);
     actor.path = [];
     actor.pathIdx = 0;
     actor.lastPath = -Infinity;

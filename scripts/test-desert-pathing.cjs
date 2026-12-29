@@ -27,8 +27,13 @@ function fixture(width = 28, height = 24) {
   const actor = {
     x: 304, y: 16, speed: 60, flying: false, path: [], pathIdx: 0, lastPath: 0,
     setPosition(x, y) { this.x = x; this.y = y; },
-    body: { width, height, center: { x: 304, y: 16 },
-      updateFromGameObject() { this.center.x = actor.x; this.center.y = actor.y; } },
+    body: { width, height, center: { x: 304, y: 16 }, position: { x: 304 - width / 2, y: 16 - height / 2 },
+      prev: { copy(v) { Object.assign(this, v); } },
+      prevFrame: { copy(v) { Object.assign(this, v); } },
+      updateFromGameObject() {
+        this.center.x = actor.x; this.center.y = actor.y;
+        this.position.x = actor.x - width / 2; this.position.y = actor.y - height / 2;
+      } },
   };
   return { scene, actor, blockers };
 }
@@ -45,6 +50,23 @@ function pursueStationaryPlayer(scene, actor) {
   }
   assert.fail(`enemy did not reach the stationary player: ${JSON.stringify({ x: actor.x, y: actor.y, path: actor.path, pathIdx: actor.pathIdx })}`);
 }
+
+test('Arcade postUpdate keeps a relocated enemy on clear ground on its spawn frame', () => {
+  const { scene, actor } = fixture();
+  const body = actor.body;
+  body.prevFrame.copy(body.position);
+  scene.grid.set('9,0', 10);
+  actor.setPosition(-642, 131);
+  scene.grid.set('-21,4', 10);
+  scene.groundNavigation.alignSpawn(actor);
+  const landing = [actor.x, actor.y];
+  assert.notDeepEqual(landing, [-642, 131]);
+  actor.x += body.position.x - body.prevFrame.x;
+  actor.y += body.position.y - body.prevFrame.y;
+  assert.deepEqual([actor.x, actor.y], landing);
+  assert.equal(scene.pathing.bodyLineBlocked(actor.x, actor.y, actor.x, actor.y, 14, 12), false);
+  pursueStationaryPlayer(scene, actor);
+});
 
 test('an empty but sealed desert spawn pocket is relocated to reachable ground', () => {
   const { scene, actor } = fixture();
