@@ -1,7 +1,7 @@
 import type Phaser from 'phaser';
 import type { ViewportInfo } from '../viewport';
 import type { Biome } from '../levels';
-import type { IncomingPack } from '../state/MeadowPackState';
+import type { IncomingPack } from '../state/CampaignPackState';
 import type { BuildKind } from '../state/BuildState';
 import type { TowerKind } from '../state/towers';
 import type { GameEndState } from './registry';

@@ -11,6 +11,7 @@ type WaterPose = SwimmerPose & (
 
 export const NORTH_FALLS_SWIM_SPEED = 108;
 const lanes = [422, 511, 551] as const;
+export const NORTH_FALLS_ENTRY = { x: lanes[1], y: -8 };
 const LIP = 1100;
 const IMPACT = LIP + 720;
 const SURFACE = IMPACT + 320;
@@ -60,7 +61,7 @@ export class NorthFallsCurrent {
     const elapsed = time - this.startTime;
     if (elapsed < LIP) {
       const t = elapsed / LIP;
-      return { stage: 'upstream', x: this.lipX + 5 * Math.sin(t * Math.PI), y: -8 + 91 * t,
+      return { stage: 'upstream', x: this.lipX + 5 * Math.sin(t * Math.PI), y: NORTH_FALLS_ENTRY.y + 91 * t,
         tilt: .15, immersion: .62 + .1 * Math.sin(t * 12) };
     }
     if (elapsed < IMPACT) {

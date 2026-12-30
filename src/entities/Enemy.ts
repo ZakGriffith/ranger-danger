@@ -78,8 +78,9 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     if (isChapterEnemy(kind)) ensureChapterArt(scene, kind);
     const variant = Enemy.pickVariant(kind);
     const texPrefix = Enemy.texPrefix(kind, variant);
-    super(scene, x, y, `${texPrefix}_${kind === 'toad' ? 'idle0' : 'move0'}`);
+    super(scene, x, y, Enemy.initialTexture(kind, variant));
     this.kind = kind;
+    this.flying = Enemy.isFlyingKind(kind);
     this.variant = variant;
     this.hp = data.hp;
     this.maxHp = data.hp;
@@ -93,7 +94,6 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
 
     if (isChapterEnemy(kind)) {
       const { scale, width, height } = CHAPTER_ART[kind];
-      this.flying = CHAPTER_ENEMIES[kind].flying;
       this.setScale(scale).setSize(width, height)
         .setOffset((FRAME_WIDTH - width) / 2, (FRAME_HEIGHT - height) / 2 + (this.flying ? 0 : 6));
       this.play(`${texPrefix}-move`);
@@ -168,7 +168,6 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
         if (variant === 0) applyEntityVisual(this, folder, 'move', scale, bodySize, bodySize, offset, offset);
         else this.setScale(scale).setSize(bodySize, bodySize).setOffset(offset, offset);
         this.play(`${texPrefix}-move`);
-        this.flying = true;
         break;
       }
       case 'river_crab':
@@ -203,7 +202,6 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
       case 'castle_bat':
         applyEntityVisual(this, 'bat', 'move', 0.45, 20, 20, 22, 22);
         this.play('ebt-move');
-        this.flying = true;
         break;
       case 'castle_rat':
         applyEntityVisual(this, 'castle_rat', 'move', 0.45, 38, 16, 18, 35);
@@ -218,7 +216,6 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
         const bodyCenterY = kind === 'scorpion' || kind === 'boss_scorpion' || kind === 'scarab' ? 48 : 60;
         applyEntityVisual(this, kind, 'move', scale, width, height, 48 - width / 2, bodyCenterY - height / 2);
         this.play(`${texPrefix}-move`);
-        this.flying = kind === 'sun_mote';
         break;
       }
     }
@@ -252,6 +249,15 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     if (kind === 'bat') return Phaser.Math.Between(0, RIVER_BAT_COUNT - 1);
     if (kind === 'dragonfly') return Phaser.Math.Between(0, RIVER_DRAGONFLY_COUNT - 1);
     return kind === 'castle_rat' ? Phaser.Math.Between(0, CASTLE_RAT_COUNT - 1) : 0;
+  }
+
+  static initialTexture(kind: EnemyKind, variant = 0) {
+    return `${Enemy.texPrefix(kind, variant)}_${kind === 'toad' ? 'idle0' : 'move0'}`;
+  }
+
+  static isFlyingKind(kind: EnemyKind) {
+    if (isChapterEnemy(kind)) return CHAPTER_ENEMIES[kind].flying;
+    return kind in RIVER_FLIER_ART || kind === 'castle_bat' || kind === 'sun_mote';
   }
 
   static texPrefix(kind: EnemyKind, variant = 0): string {

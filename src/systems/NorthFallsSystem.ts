@@ -14,42 +14,7 @@ import { drawNorthFalls } from '../assets/art/northFalls';
 const GROUND = 'north_falls_ground';
 const WATER = 'north_falls_water';
 
-const OTTER = 'river_otter', SALAMANDER = 'giant_salamander';
-const GROUPS = [
-  [
-    [OTTER, SALAMANDER],
-    [OTTER, OTTER],
-    [OTTER, OTTER, SALAMANDER],
-    [SALAMANDER, OTTER, OTTER],
-    [OTTER, OTTER],
-    [OTTER, SALAMANDER, OTTER, SALAMANDER],
-    [SALAMANDER, OTTER],
-    [OTTER, OTTER, OTTER],
-    [OTTER, SALAMANDER, OTTER],
-    [SALAMANDER, OTTER, OTTER],
-    [OTTER, SALAMANDER, OTTER, OTTER, SALAMANDER],
-  ],
-  [
-    [SALAMANDER, OTTER, OTTER],
-    [OTTER, OTTER],
-    [OTTER, SALAMANDER, OTTER],
-    [SALAMANDER, OTTER, OTTER, SALAMANDER],
-    [OTTER, SALAMANDER, OTTER],
-    [SALAMANDER, SALAMANDER],
-    [OTTER, OTTER, SALAMANDER, OTTER, OTTER],
-    [SALAMANDER, OTTER, OTTER],
-    [OTTER, SALAMANDER, OTTER, SALAMANDER],
-    [OTTER, OTTER],
-    [OTTER, SALAMANDER, OTTER],
-    [SALAMANDER, OTTER, OTTER, SALAMANDER],
-    [OTTER, OTTER, SALAMANDER],
-    [SALAMANDER, OTTER, SALAMANDER, OTTER, OTTER],
-  ],
-] as const;
-
 export class NorthFallsSystem {
-  private wave = -1;
-  private group = 0;
   private floatingCoins = new WeakMap<Coin, NorthFallsLoot>();
   private swimmers = new Map<Enemy, NorthFallsCurrent>();
   private foundationHints!: Phaser.GameObjects.Graphics;
@@ -129,19 +94,8 @@ export class NorthFallsSystem {
     this.surface.refresh();
   }
 
-  nextGroup() {
-    const { waveState, levelWaveSize } = this.scene;
-    if (this.wave !== waveState.wave) {
-      this.wave = waveState.wave;
-      this.group = 0;
-    }
-    const groups = GROUPS[this.wave];
-    if (this.group >= groups.length || waveState.waveSpawned / levelWaveSize < .89 * this.group / groups.length) return;
-    return groups[this.group++];
-  }
-
-  enterCurrent(enemy: Enemy, slot: number) {
-    const route = new NorthFallsCurrent((this.group + slot) % 3, this.scene.vTime + slot * 310);
+  enterCurrent(enemy: Enemy, slot: number, lane: number) {
+    const route = new NorthFallsCurrent((lane + slot) % 3, this.scene.vTime + slot * 310);
     this.swimmers.set(enemy, route);
     enemy.once('destroy', () => this.swimmers.delete(enemy));
     enemy.shadow?.setVisible(false);

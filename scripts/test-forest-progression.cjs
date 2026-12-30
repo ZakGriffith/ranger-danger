@@ -371,35 +371,43 @@ function finalWave(levelId, live = 0) {
   return scene;
 }
 
-test('wave openings spawn one regular group on time and give packs a fresh cooldown', () => {
+const { CampaignPackState } = load('src/state/CampaignPackState.ts');
+const { campaignPacks } = load('src/state/campaignPacks.ts');
+
+test('Wendigo announces each opening pack before the break ends and never sends an extra burst', () => {
   const scene = finalWave(19);
   const wave = scene.waveState;
   wave.reset();
   wave.startInitialBuildPhase(10000);
-  Object.assign(scene, { spawnTimer: 0, spawnInterval: 2600, rampTimer: 0, nextRunnerPack: 0 });
+  scene.levelWaveSize = 120;
   const events = [];
-  scene.spawn.spawnEnemy = () => events.push('group');
-  scene.spawn.spawnRunnerPack = () => events.push('pack');
-  const tick = time => { scene.vTime = time; scene.spawn.updateSpawning(time, 16); };
+  scene.spawn.releasePack = pack => {
+    events.push(pack);
+    pack.members.forEach(() => wave.recordSpawn());
+  };
+  scene.spawn.spawnRunnerPack = () => assert.fail('unannounced pack');
+  const tick = time => scene.spawn.updateSpawning(time, 16);
+  tick(0);
+  tick(5000);
+  const first = scene.spawn.incomingPack;
   tick(9999);
   assert.deepEqual(events, []);
   tick(10000);
   tick(10016);
-  assert.deepEqual(events, ['group']);
-  assert.equal(wave.waveSpawned, 1);
+  assert.deepEqual(events, [first]);
+  assert.equal(wave.waveSpawned, first.members.length);
+  assert.ok(first.members.includes('spider'));
 
-  scene.nextRunnerPack = 12000;
-  scene.spawnTimer = 9000;
   wave.enterWaveBreak(11000, 15000);
+  tick(11000);
+  tick(21000);
+  const second = scene.spawn.incomingPack;
   tick(25999);
-  assert.deepEqual(events, ['group']);
+  assert.equal(wave.waveSpawned, 0);
   tick(26000);
   tick(26016);
-  assert.deepEqual(events, ['group', 'group']);
-  assert.equal(wave.waveSpawned, 1);
-  assert.equal(scene.nextRunnerPack, 34000);
-  tick(34000);
-  assert.deepEqual(events, ['group', 'group', 'pack']);
+  assert.deepEqual(events, [first, second]);
+  assert.equal(wave.waveSpawned, second.members.length);
 });
 
 test('first groups start just beyond each camera edge, then return to the normal radius', () => {
@@ -492,9 +500,8 @@ test('Meadow announces packs during breaks and releases on schedule even with no
 });
 
 test('Meadow suspends packs in training and respects both wave quotas on every difficulty', () => {
-  const { MeadowPackState } = load('src/state/MeadowPackState.ts');
   for (const quota of [100, 125, 150]) {
-    const packs = new MeadowPackState(), state = new WaveState();
+    const packs = new CampaignPackState(1), state = new WaveState();
     state.suspendInitialBuildPhase();
     packs.advance(50000, state, quota);
     assert.equal(packs.incoming, undefined);
@@ -548,6 +555,25 @@ test('each species spreads over the same 30° arc off camera when the Ranger mov
       assert.ok(Math.abs(x) > 540 || Math.abs(y) > 320);
       assert.ok(points.slice(0, i).every(p => Math.hypot(p.x - x, p.y - y) >= 24));
     });
+  }
+});
+
+test('tile-aligned walkers use different offscreen cells inside the advertised arc', () => {
+  const { packApproach } = load('src/systems/packApproach.ts');
+  const view = { left: -540, top: -320, right: 540, bottom: 320 };
+  const origin = { x: 23, y: -12 };
+  const groups = [{ kind: 'woolly_mammoth', count: 4 }, { kind: 'frost_lynx', count: 9 }];
+  for (let degrees = 0; degrees < 360; degrees += 5) {
+    const angle = degrees * Math.PI / 180;
+    const points = packApproach(origin, view, { angle, groups }, () => false, () => 32);
+    assert.equal(new Set(points.map(p => p.x + ',' + p.y)).size, 13);
+    for (const { x, y } of points) {
+      assert.ok(Math.abs(x) > 540 || Math.abs(y) > 320);
+      assert.equal(Math.abs(x % 32), 16);
+      assert.equal(Math.abs(y % 32), 16);
+      const diff = Math.atan2(y - origin.y, x - origin.x) - angle;
+      assert.ok(Math.cos(diff) >= Math.cos(Math.PI / 12));
+    }
   }
 });
 
@@ -696,70 +722,131 @@ test('mammoths and knights pay a gold coin without changing existing drops', () 
   }
 });
 
-test('Ice and Lava formations share the wave quota, switch flanks and leave collection time', () => {
-  const { FrontierWaveState } = load('src/state/FrontierWaveState.ts');
+test('every campaign pack is announced once with accurate portraits, on a fixed clock with no kills', () => {
+  for (const level of LEVELS) for (const size of [1, 1.25, 1.5]) {
+    const quota = Math.round(level.waveSize * size);
+    const waves = level.id === 5 ? 4 : level.waveCount ?? 2;
+    const w = new WaveState();
+    const state = new CampaignPackState(level.id, route => ({ ...route, x: 0, y: 0 }));
+    let time = 0;
+    w.startInitialBuildPhase(10000);
+    for (let wave = 0; wave < waves; wave++) {
+      let seen, warnedAt, packs = 0;
+      const start = Math.max(w.waveBreakUntil, w.waveStartAt);
+      for (let tick = 0; tick < 4000 && w.waveSpawned < quota; tick++, time += 100) {
+        const released = state.advance(time, w, quota);
+        if (state.incoming && !seen) {
+          seen = state.incoming;
+          warnedAt = time;
+        }
+        if (!released) continue;
+        if (!packs) assert.equal(time, start);
+        assert.equal(released, seen);
+        assert.equal(time - warnedAt, 5000);
+        assert.ok(released.groups.length > 0 && released.groups.length <= 3);
+        assert.ok(released.members.length > 0);
+        for (const { kind, count } of released.groups) {
+          assert.equal(count, released.members.filter(k => k === kind).length);
+        }
+        assert.equal(released.groups.reduce((n, g) => n + g.count, 0), released.members.length);
+        released.members.forEach(() => w.recordSpawn());
+        packs++;
+        seen = undefined;
+      }
+      assert.equal(w.waveSpawned, quota, level.name);
+      assert.equal(w.waveKills, 0);
+      assert.equal(state.advance(time + 20000, w, quota), undefined);
+      assert.equal(state.incoming, undefined);
+      w.enterWaveBreak(time, 15000);
+    }
+  }
+});
+
+test('authored packs retain their routes, roster, and counts across difficulty sizes', () => {
+  for (const size of [1, 1.25, 1.5]) for (const wave of [0, 1]) {
+    const plans = id => campaignPacks(id, wave, Math.round(LEVELS.find(l => l.id === id).waveSize * size));
+    const special = (id, type) => plans(id).filter(p => p.route?.type === type);
+    const bridge = special(20, 'bridge');
+    assert.equal(bridge.length, wave ? 7 : 5);
+    assert.equal(bridge[0].route.bank, wave);
+    assert.equal(bridge.flatMap(p => p.members).length, wave ? 15 : 10);
+    assert.ok(bridge.every(p => p.members.every(k => ['river_crab', 'wild_boar', 'mink'].includes(k))));
+    const falls = special(21, 'falls');
+    assert.equal(falls.length, wave ? 14 : 11);
+    assert.equal(falls.flatMap(p => p.members).length, wave ? 46 : 32);
+    assert.ok(falls.every((p, i) => p.route.lane === (i + 1) % 3));
+    assert.ok(falls.every(p => p.members.every(k => ['river_otter', 'giant_salamander'].includes(k))));
+    assert.equal(plans(22)[0].route.type, 'alley');
+    assert.ok(plans(22).every(p => !p.members.includes('sun_jackal') || p.route.type === 'alley'));
+    assert.equal(plans(18).flatMap(p => p.members).filter(k => k === 'stone_guardian').length, wave ? 6 : 4);
+    assert.ok(plans(4).some(p => p.members.includes('dragonfly')));
+  }
+});
+
+test('Ice and Lava formations switch flanks and preserve the collection break after each assault', () => {
   for (const level of LEVELS.filter(l => FRONTIER[l.id])) {
     const plan = FRONTIER[level.id];
     assert.equal(!!plan.assaults, ['ice', 'lava'].includes(level.chapter));
     if (!plan.assaults) continue;
-    for (const [size, interval] of [[1, 1], [1.25, .85], [1.5, .7]]) {
+    for (const size of [1, 1.25, 1.5]) {
       const quota = Math.round(level.waveSize * size);
-      const state = new FrontierWaveState(plan.assaults, quota, level.minInterval * interval, level.rampFactor);
+      const state = new CampaignPackState(level.id);
+      const w = new WaveState();
       let time = 0;
+      w.startInitialBuildPhase(10000);
       for (let wave = 0; wave < level.waveCount; wave++) {
-        let previous, lastTime = time, recoveries = 0, previousBearing;
+        let lastTime, previousBearing, gap;
         const kinds = [];
-        for (let i = 0; i < quota; i++) {
-          const resting = state.recovering;
-          let slot = state.next(wave, i, time);
-          if (!i) assert.ok(slot, 'first spawn on wave start');
-          while (!slot && time - lastTime < 11000) slot = state.next(wave, i, time += 25);
-          assert.ok(slot, level.name);
-          if (resting) {
-            assert.ok(time - lastTime >= 5800);
-            assert.equal(slot.formation, undefined);
-            recoveries++;
+        for (let tick = 0; tick < 4000 && w.waveSpawned < quota; tick++, time += 100) {
+          const pack = state.advance(time, w, quota);
+          if (!pack) continue;
+          if (gap) {
+            assert.ok(time - lastTime >= gap);
+            assert.equal(state.recovering, false);
+            gap = 0;
           }
-          const group = slot.formation;
-          if (group && !previous) {
-            if (previousBearing !== undefined) assert.ok(Math.abs(group.angle - previousBearing) > 1);
-            previousBearing = group.angle;
-            kinds.push(group.kind);
+          if (state.recovering) {
+            assert.equal(pack.groups.length, 1);
+            if (previousBearing !== undefined) assert.ok(Math.abs(pack.angle - previousBearing) > 1);
+            previousBearing = pack.angle;
+            const { kind, count } = pack.groups[0];
+            const heavy = kind === 'woolly_mammoth' || kind === 'basalt_knight';
+            assert.equal(count, heavy ? 2 + Math.min(2, Math.floor(wave / 2)) : 4 + Math.min(3, wave));
+            gap = heavy ? 9500 : 5800;
+            kinds.push(kind);
           }
-          if (group && previous) {
-            assert.equal(group.kind, previous.kind);
-            assert.ok(Math.abs(group.angle - previous.angle) < .22);
-          }
-          previous = group;
           lastTime = time;
+          pack.members.forEach(() => w.recordSpawn());
         }
         assert.deepEqual(kinds, Array.from(plan.assaults, (_, i) => plan.assaults[(i + wave) % plan.assaults.length]));
-        assert.equal(recoveries, kinds.length);
         assert.equal(state.recovering, false);
-        assert.equal(state.next(wave, quota, time + 20000), undefined);
-        time += 15000;
+        w.enterWaveBreak(time, 15000);
       }
     }
   }
 });
 
-test('scripted wave releases no extra packs after a long frame or during build breaks', () => {
-  const { FrontierWaveState } = load('src/state/FrontierWaveState.ts');
+test('a long frame never releases a surprise pack or catches up during the next break', () => {
   const scene = finalWave(11);
   const w = scene.waveState;
   w.reset();
   w.startInitialBuildPhase(10000);
   scene.levelWaveSize = 112;
-  scene.frontier = { encounters: new FrontierWaveState(FRONTIER[11].assaults, 112, 230, .85) };
   const releases = [];
-  scene.spawn.spawnEnemy = formation => releases.push(formation?.kind);
-  scene.spawn.spawnRunnerPack = () => assert.fail('unexpected pack');
-  for (const time of [9999, 10000, 10016, 20000, 20016]) scene.spawn.updateSpawning(time, 16);
-  assert.equal(w.waveSpawned, 2);
-  w.enterWaveBreak(21000, 15000);
-  scene.spawn.updateSpawning(35999, 16);
+  scene.spawn.releasePack = pack => {
+    releases.push(pack);
+    pack.members.forEach(() => w.recordSpawn());
+  };
+  const tick = t => scene.spawn.updateSpawning(t, 16);
+  for (const time of [0, 5000, 10000, 10016, 30000, 30016, 34999]) tick(time);
+  assert.equal(releases.length, 1);
+  const pending = scene.spawn.incomingPack;
+  tick(35000);
+  assert.equal(releases[1], pending);
+  w.enterWaveBreak(36000, 15000);
+  for (const time of [36000, 46000, 50999]) tick(time);
   assert.equal(w.waveSpawned, 0);
-  scene.spawn.updateSpawning(36000, 16);
-  assert.equal(w.waveSpawned, 1);
+  tick(51000);
+  assert.equal(w.waveSpawned, releases[2].members.length);
   assert.equal(releases.length, 3);
 });
