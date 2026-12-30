@@ -11,6 +11,7 @@ import { ensureChapterArt } from '../assets/art/chapterEnemies/textures';
 import { ensureFrontierBoss } from '../assets/art/frontier/bosses';
 import { frontierBlock, frostVents, type Site } from '../terrain/frontier/layout';
 import { landmarkCanvas, FEET } from '../assets/art/frontier/landmarks';
+import { createVentPainter } from '../assets/art/frontier/frost';
 import { paintStrike } from '../assets/art/frontier/strike';
 import { gridGet, gridSet } from './Pathfinding';
 
@@ -22,6 +23,7 @@ export class FrontierSystem {
   private cue?: Phaser.GameObjects.Graphics;
   private ground?: Phaser.GameObjects.Graphics;
   private readonly sources = new Map<string, { x: number; y: number }[]>();
+  private readonly paintVent?: (strike: FrontierStrikeState) => void;
   private chilledUntil = 0;
 
   get speedMultiplier() { return this.scene.vTime < this.chilledUntil ? .7 : 1; }
@@ -37,6 +39,7 @@ export class FrontierSystem {
     if (plan.boss && scene.biome !== 'infected') ensureFrontierBoss(scene, scene.biome);
     if (plan.strike) {
       this.strike = new FrontierStrikeState(plan.strike);
+      if (plan.strike === 'vent') this.paintVent = createVentPainter(scene);
       this.ground = scene.add.graphics().setDepth(4).setName('frontier-ground-effect');
       this.cue = scene.add.graphics().setDepth(1600).setName('frontier-strike');
     }
@@ -153,6 +156,7 @@ export class FrontierSystem {
     if (awaitingMatriarch || time < w.waveStartAt || time < w.waveBreakUntil || w.bossCountdownUntil > time ||
       s.endState.winDelayUntil > 0 || (s.levelId === 17 && w.wave < 2)) {
       this.strike.reset();
+      this.paintVent?.(this.strike);
       this.cue!.clear();
       this.ground!.clear();
       return;
@@ -161,6 +165,7 @@ export class FrontierSystem {
     const { x, y } = (s.player.body as Phaser.Physics.Arcade.Body).center;
     const source = kind === 'vent' || kind === 'wave' ? this.nearestSource : undefined;
     const hit = this.strike.advance(delta, s.timeMult, x, y, source);
+    this.paintVent?.(this.strike);
     paintStrike(this.cue!, this.ground!, this.strike);
     if (hit) {
       const hp = s.player.hp;

@@ -1,7 +1,6 @@
 import { GROUND_ASPECT } from '../../../state/groundImpact';
 import type Phaser from 'phaser';
 import { desertHash as hash } from '../desertNoise';
-import type { GroundContext } from '../groundSurface';
 import { STRIKES, type FrontierStrikeState } from '../../../state/FrontierStrikeState';
 import { paintCountdownRing } from '../impactWarning';
 
@@ -9,12 +8,11 @@ type Graphics = Phaser.GameObjects.Graphics;
 const TAU = Math.PI * 2;
 const INK = 0x153759;
 
-export function paintVent(c: GroundContext, x: number, y: number) {
-  // The same vent can be painted again when its chunk streams back in.
+export function paintVent(c: CanvasRenderingContext2D, x: number, y: number, progress: number) {
+  // Keep every branch fixed as the fracture spreads out from the vent.
   let seed = 0;
   const rand = () => hash(x, y, ++seed);
   c.save();
-  c.translate(x, y);
   c.scale(1, GROUND_ASPECT);
   c.rotate((rand() - .5) * 2.6);
   const gap = 2.7 + rand() * 1.7;
@@ -60,7 +58,7 @@ export function paintVent(c: GroundContext, x: number, y: number) {
   c.fillStyle = '#2c5279cb'; c.fill(forks);
   c.lineWidth = 3; c.stroke(seam);
   c.fillStyle = '#24517c'; c.fill(seam);
-  c.clip(seam);
+  c.save(); c.clip(seam);
   c.translate(0, 1.6);
   c.fillStyle = '#102f55'; c.fill(seam);
   c.translate(0, 1.4);
@@ -68,6 +66,35 @@ export function paintVent(c: GroundContext, x: number, y: number) {
   glow.addColorStop(0, '#7dffff'); glow.addColorStop(1, '#25c2ee00');
   c.fillStyle = glow; c.fill(seam);
   c.restore();
+
+  const reach = 58 * progress;
+  const mask = c.createRadialGradient(0, 0, Math.max(0, reach - 9), 0, 0, reach + 1);
+  mask.addColorStop(0, '#fff');
+  mask.addColorStop(1, '#fff0');
+  c.globalCompositeOperation = 'destination-in';
+  c.fillStyle = mask;
+  c.fillRect(-60, -60, 120, 120);
+  c.restore();
+}
+
+export function createVentPainter(scene: Phaser.Scene) {
+  const texture = scene.textures.createCanvas('ice-cavern-vent', 208, 144)!;
+  const image = scene.add.image(0, 0, texture).setScale(.5).setDepth(3).setVisible(false);
+  image.once('destroy', () => texture.destroy());
+  const c = texture.context;
+  c.translate(104, 72);
+  c.scale(2, 2);
+  return (strike: FrontierStrikeState) => {
+    const { phase, progress, x, y } = strike;
+    image.setVisible(phase !== 'rest');
+    if (phase === 'rest') return;
+    image.setPosition(x, y).setAlpha(phase === 'impact' ? 1 - progress : Math.min(1, progress * 4));
+    if (phase === 'warning') {
+      c.clearRect(-52, -36, 104, 72);
+      paintVent(c, x, y, progress);
+      texture.refresh();
+    }
+  };
 }
 
 function shard(g: Graphics, x: number, y: number, h: number, lean: number) {
@@ -100,9 +127,9 @@ function mist(g: Graphics, r: number, p: number, erupt: boolean) {
     const t = erupt ? p : (p * 1.7 + i * .381) % 1;
     const a = i * 2.4, reach = erupt ? r * Math.sqrt(t) : 12 * t;
     const x = Math.cos(a) * reach, y = Math.sin(a) * reach * GROUND_ASPECT - t * (erupt ? 20 : 29);
-    const size = (erupt ? 16 : 6) * (.6 + .6 * t);
-    g.fillStyle(i % 2 ? 0xf4ffff : 0xa6eafa, (1 - t) * (erupt ? .68 : .22 + .26 * p)).fillCircle(x, y, size);
-    g.fillStyle(0xffffff, 1 - t).fillCircle(x + 3, y - size, 1.5);
+    const size = (erupt ? 16 : 6 * p) * (.6 + .6 * t);
+    g.fillStyle(i % 2 ? 0xf4ffff : 0xa6eafa, (1 - t) * (erupt ? .68 : .48 * p)).fillCircle(x, y, size);
+    g.fillStyle(0xffffff, (1 - t) * (erupt ? 1 : p)).fillCircle(x + 3, y - size, 1.5);
   }
 }
 

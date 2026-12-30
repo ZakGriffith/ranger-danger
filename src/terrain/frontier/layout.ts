@@ -95,7 +95,6 @@ export function frontierBlock(id: number, cx: number, cy: number): Site[] {
   return sites;
 }
 
-// Both the ground painter and combat use the same walkable vents.
 export function frostVents(cx: number, cy: number, sites: Site[]) {
   const vents: { x: number; y: number }[] = [];
   for (let i = 0; i < 9; i++) {

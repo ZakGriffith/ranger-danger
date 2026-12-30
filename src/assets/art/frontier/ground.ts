@@ -1,6 +1,5 @@
 import { CFG } from '../../../config';
-import { paintVent } from './frost';
-import { frontierBlock, frostVents, type Site, type Rift } from '../../../terrain/frontier/layout';
+import { frontierBlock, type Site, type Rift } from '../../../terrain/frontier/layout';
 import { desertHash as hash, desertNoise as noise } from '../desertNoise';
 import { groundSurface, type GroundContext } from '../groundSurface';
 
@@ -170,7 +169,7 @@ export function frontierGround(id: number, cx: number, cy: number, size: number)
   }
   if (id === 17 || id === 13) flagstones(c, x0, y0, x0 + size, y0 + size, id);
   for (let j = cy * 4 - 1; j <= cy * 4 + 4; j++)for (let i = cx * 4 - 1; i <= cx * 4 + 4; i++) {
-    if (hash(i, j, 2) < .54) continue;
+    if (id === 10 || hash(i, j, 2) < .54) continue;
     groundMarks(c, id, (i + hash(i, j, 91)) * 128, (j + hash(i, j, 40)) * 128, hash(i, j, id + 7));
   }
   for (let i = 0; i < 430; i++) {
@@ -182,9 +181,7 @@ export function frontierGround(id: number, cx: number, cy: number, size: number)
       c.fillStyle = pale + 'aa'; c.fillRect(x - 2, y - 2, 4, 1.6);
     }
   }
-  const sites = frontierBlock(id, cx, cy);
-  if (id === 10) for (const vent of frostVents(cx, cy, sites)) paintVent(c, vent.x, vent.y);
-  for (const site of sites) {
+  for (const site of frontierBlock(id, cx, cy)) {
     if (site.rift) { fissure(c, site, site.rift); continue; }
     const x = (site.x + site.w / 2) * CFG.tile, y = (site.y + site.h / 2) * CFG.tile;
     for (let j = 0; j < 23; j++) {
