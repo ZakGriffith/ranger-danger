@@ -297,22 +297,17 @@ export class SpawnSystem {
 
   private releasePack(pack: IncomingPack) {
     const s = this.scene;
-    const count = pack.groups.reduce((sum, group) => sum + group.count, 0);
-    const points = packApproach(s.player, s.cameras.main.worldView, pack.angle, count,
+    const points = packApproach(s.player, s.cameras.main.worldView, pack,
       (x, y, tx, ty) => s.pathing.bodyLineBlocked(x, y, tx, ty, 13, 13));
-    let index = 0;
-    for (const group of pack.groups) {
-      for (let i = 0; i < group.count; i++) {
-        const { x, y } = points[index++];
-        const enemy = new Enemy(s, x, y, group.kind);
-        this.applyEnemyDifficulty(enemy);
-        s.enemies.add(enemy);
-        // Arcade postUpdate would otherwise apply the new hitbox offset as movement.
-        const body = enemy.body as Phaser.Physics.Arcade.Body;
-        body.prevFrame.copy(body.position);
-        body.prev.copy(body.position);
-        s.waveState.recordSpawn();
-      }
+    for (const { x, y, kind } of points) {
+      const enemy = new Enemy(s, x, y, kind);
+      this.applyEnemyDifficulty(enemy);
+      s.enemies.add(enemy);
+      // Arcade postUpdate would otherwise apply the new hitbox offset as movement.
+      const body = enemy.body as Phaser.Physics.Arcade.Body;
+      body.prevFrame.copy(body.position);
+      body.prev.copy(body.position);
+      s.waveState.recordSpawn();
     }
   }
 

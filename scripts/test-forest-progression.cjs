@@ -522,20 +522,30 @@ test('Meadow suspends packs in training and respects both wave quotas on every d
   }
 });
 
-test('pack positions stay off camera and within 15 degrees when the Ranger moves or trees block the edge', () => {
+test('each species spreads over the same 30° arc off camera when the Ranger moves or trees block the edge', () => {
   const { packApproach } = load('src/systems/packApproach.ts');
   const view = { left: -540, top: -320, right: 540, bottom: 320 };
   const origin = { x: 36, y: -20 };
   const blocked = (x, y) => x > 540 && x < 620 && Math.abs(y) < 80;
   for (let degrees = 0; degrees < 360; degrees += 5) {
     const angle = degrees * Math.PI / 180;
-    const points = packApproach(origin, view, angle, 11, blocked);
+    const groups = [{ kind: 'snake', count: 7 }, { kind: 'badger', count: 4 }];
+    const points = packApproach(origin, view, { angle, groups }, blocked);
     assert.equal(points.length, 11);
+    for (const { kind, count } of groups) {
+      const members = points.filter(p => p.kind === kind);
+      assert.equal(members.length, count);
+      const span = Math.PI / 6;
+      members.forEach(({ x, y }, i) => {
+        const diff = Math.atan2(y - origin.y, x - origin.x) - angle;
+        const offset = Math.atan2(Math.sin(diff), Math.cos(diff));
+        assert.ok(offset >= span * (i / count - .5) - 1e-10);
+        assert.ok(offset <= span * ((i + 1) / count - .5) + 1e-10);
+      });
+    }
     points.forEach(({ x, y }, i) => {
       assert.ok(!blocked(x, y));
       assert.ok(Math.abs(x) > 540 || Math.abs(y) > 320);
-      const diff = Math.atan2(y - origin.y, x - origin.x) - angle;
-      assert.ok(Math.cos(diff) >= Math.cos(Math.PI / 24) - 1e-10);
       assert.ok(points.slice(0, i).every(p => Math.hypot(p.x - x, p.y - y) >= 24));
     });
   }

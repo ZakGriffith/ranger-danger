@@ -1258,6 +1258,7 @@ export class UIScene extends Phaser.Scene {
   private updateIndicators() {
     const game = this.scene.get('Game') as GameScene;
     if (!game || !game.cameras?.main) return;
+    this.packIndicator.update(game);
     const gameCam = game.cameras.main;
     const wv = gameCam.worldView;
     const mid = gameCam.midPoint;
