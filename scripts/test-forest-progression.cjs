@@ -117,6 +117,7 @@ test('frontier warnings stay put, allow a real second to dodge at fast speed, hi
     const state = new FrontierStrikeState(kind);
     const { rest, radius } = STRIKES[kind];
     state.advance(rest, 1, 25, 20);
+    if (kind === 'vent') state.advance(5000 * 1.25, 1.25, 25, 20);
     assert.equal(state.phase, 'warning');
     assert.equal(state.advance(3750, 3.75, 25, 20), false);
     assert.equal(state.phase, 'warning');
@@ -126,6 +127,7 @@ test('frontier warnings stay put, allow a real second to dodge at fast speed, hi
     state.advance(1500, 1, 0, 0);
     assert.equal(state.phase, 'rest');
     state.advance(rest, 1, 0, 0);
+    if (kind === 'vent') state.advance(5000 * 1.25, 1.25, 0, 0);
     assert.equal(state.advance(2110, 1, 0, 0), true);
     assert.equal(state.advance(1, 1, 0, 0), false);
     state.reset();
@@ -140,7 +142,31 @@ test('each ice mission has its own hazard and fixed vents do not track the Range
   assert.equal(vent.phase, 'rest');
   vent.advance(16, 1, 20, 20, () => ({ x: 50, y: 50 }));
   assert.deepEqual([vent.x, vent.y], [50, 50]);
+  assert.equal(vent.phase, 'cracking');
+  vent.advance(6250, 1.25, 50, 90);
+  assert.equal(vent.phase, 'warning');
   assert.equal(vent.advance(2100, 1, 50, 90), false);
+  assert.equal(vent.phase, 'impact');
+});
+
+test('ice cracks grow for five seconds at normal speed before the targeting ring, without delaying damage', () => {
+  const vent = new FrontierStrikeState('vent');
+  const { paintStrike } = load('src/assets/art/frontier/strike.ts');
+  const blank = { clear() { return this; }, setPosition() { return this; } };
+  const step = ms => vent.advance(ms * 1.25, 1.25, 50, 50);
+  step(6600);
+  assert.equal(vent.phase, 'cracking');
+  assert.equal(step(2500), false);
+  assert.equal(vent.progress, .5);
+  paintStrike(blank, blank, vent);
+  assert.equal(step(2499), false);
+  assert.equal(vent.phase, 'cracking');
+  assert.equal(step(1), false);
+  assert.equal(vent.phase, 'warning');
+  assert.equal(vent.progress, 0);
+  assert.equal(step(1679), false);
+  assert.equal(step(1), true);
+  assert.equal(vent.phase, 'impact');
 });
 
 test('a frost wave stays on its marked heading, hits once across a skipped frame and can be sidestepped', () => {

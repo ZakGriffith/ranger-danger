@@ -88,10 +88,10 @@ export function createVentPainter(scene: Phaser.Scene) {
     const { phase, progress, x, y } = strike;
     image.setVisible(phase !== 'rest');
     if (phase === 'rest') return;
-    image.setPosition(x, y).setAlpha(phase === 'impact' ? 1 - progress : Math.min(1, progress * 4));
-    if (phase === 'warning') {
+    image.setPosition(x, y).setAlpha(phase === 'impact' ? 1 - progress : 1);
+    if (phase === 'cracking') {
       c.clearRect(-52, -36, 104, 72);
-      paintVent(c, x, y, progress);
+      paintVent(c, x, y, .1 + .9 * progress);
       texture.refresh();
     }
   };

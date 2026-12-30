@@ -9,7 +9,7 @@ export function paintStrike(g: Phaser.GameObjects.Graphics, ground: Phaser.GameO
   const { radius: r, color } = STRIKES[kind];
   g.clear().setPosition(x, y);
   ground.clear().setPosition(x, y);
-  if (strike.phase === 'rest') return;
+  if (strike.phase === 'rest' || strike.phase === 'cracking') return;
   if (kind === 'wave') return paintFrostWave(g, strike);
   paintFrost(ground, strike);
   if (strike.phase === 'warning') {
