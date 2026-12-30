@@ -5,6 +5,7 @@ import { CFG } from '../config';
 import { SFX } from '../audio/sfx';
 import type { CoinTier } from '../assets/art/coins';
 import { Coin } from '../entities/Coin';
+import { NorthFallsNet } from '../terrain/northFalls';
 import type { GameScene } from '../scenes/GameScene';
 
 /**
@@ -25,6 +26,7 @@ export class CoinSystem {
 
   drop(x: number, y: number, tier: CoinTier) {
     if (this.scene.frontier) ({ x, y } = this.scene.frontier.coinLanding(x, y));
+    if (this.scene.riverNet instanceof NorthFallsNet) ({ x, y } = this.scene.riverNet.coinLanding(x, y));
     const coin = new Coin(this.scene, x, y, tier);
     this.scene.coins.add(coin);
     this.scene.northFalls?.catchCoin(coin);

@@ -9,12 +9,13 @@ type WaterPose = SwimmerPose & (
   { stage: 'upstream' | 'drop' | 'splash' } | { stage: 'pool' | 'land'; drift: number }
 );
 
-export const NORTH_FALLS_SWIM_SPEED = 108;
+export const NORTH_FALLS_SWIM_SPEED = 81;
+const LANE_MERGE_DISTANCE = 114;
 const lanes = [422, 511, 551] as const;
 export const NORTH_FALLS_ENTRY = { x: lanes[1], y: -8 };
 const LIP = 1100;
 const IMPACT = LIP + 720;
-const SURFACE = IMPACT + 320;
+const SURFACE = IMPACT + 64;
 const POOL_CENTER = 502;
 const MAX_FLIGHT_MS = 1450;
 const PREDICTION_STEP_MS = 25;
@@ -82,13 +83,18 @@ export class NorthFallsCurrent {
     if (drift === offset) return { drift, stage: 'land', ...to, tilt: 0, immersion: 0 };
     const t = drift / (landingPoint(drift < 0 ? 0 : 1).x - POOL_CENTER);
     const arc = drift < 0 ? 15 : -14;
-    const spread = Math.max(0, 1 - (elapsed - SURFACE) / 1050);
+    // Merge the three lanes at swimming speed, even when crossing to the far bank.
+    const swimmingMs = elapsed - SURFACE;
+    const traveled = swimmingMs * NORTH_FALLS_SWIM_SPEED / 1000;
+    const spread = Math.max(0, 1 - traveled / LANE_MERGE_DISTANCE);
+    // Resurface in the foam, then ease out into the pool without a jump downstream.
+    const foam = Math.max(0, 1 - swimmingMs / 240) ** 2;
     return {
       stage: 'pool', drift,
       x: POOL_CENTER + drift + (this.baseX - POOL_CENTER) * spread,
-      y: 332 + 68 * t + arc * Math.sin(Math.PI * t) + 1.6 * Math.sin(elapsed / 100),
+      y: 332 - 24 * foam + 68 * t + arc * Math.sin(Math.PI * t) + 1.6 * Math.sin(elapsed / 100),
       tilt: .04 * Math.sin(elapsed / 110),
-      immersion: Math.min(.73, (1 - t) * 5),
+      immersion: Math.min(.48 - .2 * foam, (1 - t) * 5),
     };
   }
 }

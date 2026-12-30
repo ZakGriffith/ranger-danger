@@ -35,9 +35,29 @@ function waterDepth(x: number, y: number): number {
 }
 
 export function inNorthFallsCurrent(x: number, y: number): boolean {
-  // The entire northern cliff is impassable, including the tower spires.
-  return y < 10 * CFG.tile || (y < FORD_TOP && waterDepth(x, y) > 0);
+  // The grass at the foot of each cliff extends above the first walkable row.
+  // Only the waterfall itself feeds the pool from above.
+  if (y < 320) {
+    const flare = Math.max(0, (y - 150) / 6);
+    return x >= 400 - flare && x <= 600 + flare;
+  }
+  return y < FORD_TOP && waterDepth(x, y) > 5;
 }
+
+// North Falls has a painted canopy rather than trees generated from the grid.
+// Each band follows the visible edge, including the pines below the ford.
+const clearingBands: readonly [number, number, number, number][] = [
+  // first row, last row, west edge, east edge (inclusive)
+  [10, 10, 5, 27],
+  [11, 15, 3, 28],
+  [16, 18, 3, 27],
+  [19, 20, 4, 27],
+  [21, 22, 5, 27],
+  [23, 23, 5, 26],
+  [24, 24, 4, 26],
+  [25, 25, 5, 20],
+  [26, 26, 12, 18],
+];
 
 const boulders = [
   [4, 15], [27, 16], [7, 19], [22, 18], [13, 18], [14, 18],
@@ -48,14 +68,14 @@ export class NorthFallsNet extends RiverNet {
   constructor() {
     super(-NORTH_FALLS_ID);
     this.tiles.fill(RIVER_TILE_WOODS);
-    for (let row = 10; row <= 26; row++) {
-      const y = (row + .5) * CFG.tile;
-      const left = row < 11 ? 5 : row < 13 ? 3 : row < 20 ? 2 : 4;
-      const right = row === 10 ? 27 : row < 13 ? 29 : 28;
-      for (let col = left; col <= right; col++) {
-        if (row >= 25 && (col < 5 || col === 6 || col >= 24)) continue;
-        const x = (col + .5) * CFG.tile;
-        this.setTile(col, row, waterDepth(x, y) > -5 ? RIVER_TILE_WATER : RIVER_TILE_LAND);
+    for (const [first, last, left, right] of clearingBands) {
+      for (let row = first; row <= last; row++) {
+        const y = (row + .5) * CFG.tile;
+        for (let col = left; col <= right; col++) {
+          if (row >= 24 && (col === 6 || col === 7)) continue;
+          const x = (col + .5) * CFG.tile;
+          this.setTile(col, row, waterDepth(x, y) > -5 ? RIVER_TILE_WATER : RIVER_TILE_LAND);
+        }
       }
     }
     for (let row = FORD_ROW - 1; row <= FORD_ROW + 1; row++) {
@@ -69,6 +89,29 @@ export class NorthFallsNet extends RiverNet {
       }
     }
     for (const [x, y] of boulders) this.setTile(x, y, RIVER_TILE_ROCK);
+  }
+
+  coinLanding(x: number, y: number) {
+    if (inNorthFallsCurrent(x, y) || this.isBankTile(Math.floor(x / CFG.tile), Math.floor(y / CFG.tile))) return { x, y };
+
+    // Fliers can die beyond pickup range in the woods or above the cliffs.
+    // Leave collectible shoreline drops alone, including the edge of the ford.
+    let distance = Infinity;
+    let landing = { x, y };
+    for (const [first, last, left, right] of clearingBands) {
+      for (let row = first; row <= last; row++) for (let col = left; col <= right; col++) {
+        const kind = this.tileKind(col, row);
+        if (kind !== RIVER_TILE_LAND && kind !== RIVER_TILE_BRIDGE) continue;
+        const px = (col + .5) * CFG.tile, py = (row + .5) * CFG.tile;
+        const d = Math.hypot(px - x, py - y);
+        if (d < CFG.coin.magnetRange - 8) return { x, y };
+        if (d < distance) {
+          distance = d;
+          landing = { x: px, y: py };
+        }
+      }
+    }
+    return landing;
   }
 
   isFoundation(tx: number, ty: number): boolean {

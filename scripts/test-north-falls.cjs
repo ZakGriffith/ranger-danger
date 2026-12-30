@@ -15,7 +15,7 @@ const { NORTH_FALLS_FOUNDATIONS, northFallsFoundationAt } = require('../src/terr
 const { NORTH_FALLS_ID, LEVELS } = require('../src/levels.ts');
 const { NorthFallsNet, NORTH_FALLS_FORD, NORTH_FALLS_SHORES, NORTH_FALLS_START } = require('../src/terrain/northFalls.ts');
 const { NorthFallsCurrent, northFallsBank, landingPoint } = require('../src/terrain/northFallsCurrent.ts');
-const { RIVER_TILE_BRIDGE, RIVER_TILE_LAND, RIVER_TILE_ROCK } = require('../src/assets/art/riverGeometry.ts');
+const { RIVER_TILE_BRIDGE, RIVER_TILE_LAND, RIVER_TILE_ROCK, RIVER_TILE_WOODS } = require('../src/assets/art/riverGeometry.ts');
 const { PathingSystem } = require('../src/systems/PathingSystem.ts');
 const { findPath, gridSet } = require('../src/systems/Pathfinding.ts');
 
@@ -39,6 +39,19 @@ test('North Falls starts on land with two reachable shorelines and a traversable
   for (let x = 15; x <= 20; x++) assert.equal(net.tileKind(x, 22), RIVER_TILE_BRIDGE);
   assert.ok(path.riverRoutesOpen(net, 6, 12, 2), 'a tower can still be built on the open bank');
   for (const [x, y] of NORTH_FALLS_SHORES) assert.ok(!path.riverRoutesOpen(net, x, y, 1));
+});
+
+test('the painted pines block walking and building while the adjoining grass stays reachable', () => {
+  const { net, grid } = fixture();
+  for (const [x, y] of [[2, 18], [2, 19], [3, 19], [4, 22], [29, 11], [28, 20], [27, 24],
+    [6, 24], [7, 25], [9, 26], [22, 26]]) {
+    assert.equal(net.tileKind(x, y), RIVER_TILE_WOODS);
+    assert.equal(net.isBankTile(x, y), false);
+  }
+  for (const [x, y] of [[3, 18], [4, 19], [5, 22], [28, 11], [27, 20], [7, 23], [9, 25]]) {
+    assert.ok(net.isBankTile(x, y));
+    assert.ok(findPath(grid, 10, 14, x, y).length);
+  }
 });
 
 test('one open square is enough and the last wall or tower is rejected', () => {
@@ -73,7 +86,7 @@ for (let lane = 0; lane < 3; lane++) {
         if (pose.stage === 'land') break;
       }
       assert.deepEqual([...stages], ['upstream', 'drop', 'splash', 'pool', 'land']);
-      assert.ok(submerged >= 300 && submerged <= 340);
+      assert.equal(submerged, 64);
       assert.deepEqual({ x: last.x, y: last.y }, landingPoint(northFallsBank(destination)));
     }
   });
@@ -119,6 +132,23 @@ test('basic arrow, cannon and laser towers cover every falling lane from a reach
   }
 });
 
+test('swimmers surface high in the foam and take about two simulation seconds to cross the pool', () => {
+  for (const lane of [0, 1, 2]) for (const player of [west, east]) {
+    const route = new NorthFallsCurrent(lane, 0);
+    assert.equal(route.sample(1819, 16, player).stage, 'drop');
+    const splash = route.sample(1820, 1, player);
+    assert.equal(splash.stage, 'splash');
+    const surface = route.sample(1884, 64, player);
+    assert.equal(surface.stage, 'pool');
+    assert.ok(surface.immersion < .3 && surface.y - splash.y < 10);
+    const swimming = route.sample(2884, 1000, player);
+    assert.equal(Math.abs(swimming.drift), 81);
+    assert.ok(swimming.immersion < .5);
+    assert.equal(route.sample(3684, 800, player).stage, 'pool');
+    assert.equal(route.sample(3984, 300, player).stage, 'land');
+  }
+});
+
 test('Shock Tower covers each outer lane during the drop and reaches the central lane at Tier 3', () => {
   for (const lane of [0, 1, 2]) {
     const route = new NorthFallsCurrent(lane, 0);
@@ -142,7 +172,8 @@ test('cannon prediction follows the plunge without advancing swimmers or aiming 
   assert.equal(atImpact.stage, 'drop');
   assert.deepEqual(hit, { x: atImpact.x, y: atImpact.y });
   assert.equal(route.intercept(1750, west, () => 400), null);
-  assert.equal(route.intercept(1900, west, () => 0), null);
+  assert.equal(route.intercept(1860, west, () => 0), null);
+  assert.ok(route.intercept(1884, west, () => 0));
   assert.ok(route.intercept(2270, east, () => 600));
   assert.deepEqual(route.sample(2280, 16, west), expected.sample(2280, 16, west));
 });
@@ -150,12 +181,25 @@ test('cannon prediction follows the plunge without advancing swimmers or aiming 
 const { inNorthFallsCurrent, riverCenter, NORTH_FALLS_FORD_Y, NORTH_FALLS_OUTLET_Y } = require('../src/terrain/northFalls.ts');
 const { NorthFallsLoot } = require('../src/terrain/northFallsLoot.ts');
 
-test('drops over the waterfall, cliffs and plunge pool wash ashore, ordinary ground drops stay put', () => {
-  for (const [x, y] of [[511, 5], [420, 160], [672, 192], [320, 224], [555, 302], [489, 370]]) {
+test('only water catches drops, including near the cliff and pool edges', () => {
+  for (const [x, y] of [[511, 5], [420, 160], [409, 280], [585, 290], [555, 302], [489, 370]]) {
     assert.ok(inNorthFallsCurrent(x, y));
   }
-  for (const [x, y] of [[200, 385], [798, 364], [336, 400], [656, 400], [560, 720], [330, 466]]) {
+  const { net } = fixture();
+  for (const [x, y] of [[195, 308], [803, 316], [245, 319], [723, 318], [360, 403],
+    [417, 427], [488, 490], [701, 560], [200, 385], [798, 364], [336, 400], [656, 400], [560, 720], [330, 466]]) {
     assert.ok(!inNorthFallsCurrent(x, y));
+    assert.deepEqual(net.coinLanding(x, y), { x, y });
+  }
+});
+
+test('unreachable dry drops are recoverable without floating across the cliffs or woods', () => {
+  const { net } = fixture();
+  for (const [x, y] of [[672, 192], [320, 224], [-140, 550], [1000, 980]]) {
+    assert.ok(!inNorthFallsCurrent(x, y));
+    const coin = net.coinLanding(x, y);
+    assert.ok(net.isBankTile(Math.floor(coin.x / CFG.tile), Math.floor(coin.y / CFG.tile)));
+    assert.ok(!inNorthFallsCurrent(coin.x, coin.y));
   }
 });
 
@@ -169,7 +213,7 @@ test('coins tumble, splash, then drift to protected dry ground on either bank', 
       assert.equal(pose.x, origin.x);
       assert.equal(pose.y, origin.y);
       const stages = new Set();
-      for (let i = 0; i < 400; i++) {
+      for (let i = 0; i < 600; i++) {
         const next = flow.advance(16, player);
         assert.ok(Math.hypot(next.x - pose.x, next.y - pose.y) < 16);
         pose = next;
@@ -209,7 +253,7 @@ test('a floating coin turns smoothly when the Ranger changes banks and respects 
   assert.deepEqual(flow.advance(0, west), left);
   const turn = flow.advance(16, east);
   assert.ok(turn.x > left.x && turn.x - left.x < 3);
-  const result = flow.advance(4000, east);
+  const result = flow.advance(6000, east);
   assert.equal(result.stage, 'shore');
   assert.equal(result.x, landingPoint(1).x);
 });
@@ -218,7 +262,7 @@ test('even the inner edges of coin piles stay out of the plunge pool', () => {
   for (const player of [west, east]) {
     for (const x of [-12, 0, 12]) for (const y of [-9, 9]) {
       const flow = new NorthFallsLoot({ x: 514, y: 160 }, { x, y });
-      const pose = flow.advance(5000, player);
+      const pose = flow.advance(6000, player);
       assert.equal(pose.stage, 'shore');
       assert.ok(!inNorthFallsCurrent(pose.x, pose.y));
       const tile = [Math.floor(pose.x / CFG.tile), Math.floor(pose.y / CFG.tile)];
@@ -258,7 +302,7 @@ test('coins from both river edges stay in the channel and settle on walkable for
       const route = new NorthFallsLoot({ x, y }, { x: side * 12, y: side * 9 });
       let pose = route.advance(0, west);
       assert.ok(Math.abs(pose.x - x) < 1e-6);
-      for (let i = 0; i < 400 && pose.stage === 'float'; i++) {
+      for (let i = 0; i < 600 && pose.stage === 'float'; i++) {
         const next = route.advance(16, east);
         assert.ok(next.y > pose.y);
         if (next.y < top) assert.ok(inNorthFallsCurrent(next.x, next.y));
