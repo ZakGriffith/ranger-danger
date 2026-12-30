@@ -441,6 +441,7 @@ export class UIScene extends Phaser.Scene {
       if (!this.speedLocked) this.cycleSpeed();
     };
     this.input.keyboard?.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE).on('down', tryCycleSpeed);
+    this.input.keyboard?.addKey(Phaser.Input.Keyboard.KeyCodes.ESC).on('down', this.handleEscape, this);
     this.input.keyboard?.addKey(Phaser.Input.Keyboard.KeyCodes.M).on('down', () => {
       if (this.pauseMenu) this.hidePauseMenu();
       else this.showPauseMenu();
@@ -808,6 +809,18 @@ export class UIScene extends Phaser.Scene {
     return [g, text, hit];
   }
 
+  private handleEscape() {
+    if (this.pauseMenu?.name === 'controls') return this.backToPauseMenu();
+    if (this.pauseMenu) return this.hidePauseMenu();
+    if (this.upgradePanel) return this.upgradePanel.close();
+
+    const game = this.scene.get('Game') as GameScene;
+    if (!game.loadingDone || game.endState.gameOver || game.endState.dying) return;
+    if (game.selectedTower) return game.towerSelect.deselectTower();
+    if (game.buildState.kind !== 'none') return game.build.setBuild('none');
+    if (!game.physics.world.isPaused) this.showPauseMenu();
+  }
+
   private showPauseMenu() {
     if (this.pauseMenu || this.endPanel) return;
     getEvents(this.game.events).emit('ui-pause');
@@ -864,7 +877,7 @@ export class UIScene extends Phaser.Scene {
           ['Sell walls', '5, then click a wall or Shift-drag a row'],
           ['Leave build menu', 'Right-click, B, or ESC'],
           ['Cycle speed', 'Space or hotbar speed slot'],
-          ['Pause/menu', 'M or MENU button'],
+          ['Pause/menu', 'ESC, M, or MENU button'],
         ];
     const lineTop = boxY + this.p(80);
     const lineGap = this.p(this.isMobile ? 38 : 31);
@@ -881,11 +894,13 @@ export class UIScene extends Phaser.Scene {
     });
     const btnW = Math.min(this.p(170), boxW - this.p(52));
     const btnH = this.p(40);
-    items.push(...this.menuBtn(W / 2, boxY + boxH - this.p(44), btnW, btnH, 'BACK', () => {
-      this.pauseMenu?.destroy();
-      this.renderPauseMenuMain();
-    }, { primary: true }));
-    this.pauseMenu = this.add.container(0, 0, items).setDepth(1200);
+    items.push(...this.menuBtn(W / 2, boxY + boxH - this.p(44), btnW, btnH, 'BACK', () => this.backToPauseMenu(), { primary: true }));
+    this.pauseMenu = this.add.container(0, 0, items).setDepth(1200).setName('controls');
+  }
+
+  private backToPauseMenu() {
+    this.pauseMenu?.destroy();
+    this.renderPauseMenuMain();
   }
 
   private hidePauseMenu() {

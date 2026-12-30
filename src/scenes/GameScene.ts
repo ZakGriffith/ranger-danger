@@ -92,7 +92,7 @@ type GameSceneInitData = {
 };
 
 type GameKeys = Record<
-  'W' | 'A' | 'S' | 'D' | 'UP' | 'DOWN' | 'LEFT' | 'RIGHT' | 'ONE' | 'TWO' | 'THREE' | 'FOUR' | 'FIVE' | 'X' | 'ESC',
+  'W' | 'A' | 'S' | 'D' | 'UP' | 'DOWN' | 'LEFT' | 'RIGHT' | 'ONE' | 'TWO' | 'THREE' | 'FOUR' | 'FIVE' | 'X',
   Phaser.Input.Keyboard.Key
 >;
 
@@ -586,7 +586,7 @@ export class GameScene extends Phaser.Scene {
     // boss overlaps set up when boss spawns (since it's created later)
 
     // input
-    this.keys = this.input.keyboard!.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT,ONE,TWO,THREE,FOUR,FIVE,X,ESC') as GameKeys;
+    this.keys = this.input.keyboard!.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT,ONE,TWO,THREE,FOUR,FIVE,X') as GameKeys;
     this.input.keyboard!.on('keydown-ONE', () => {
       const ts = getRegistry(this.game).get('tutorialStep');
       if (ts && ts !== 'game_press_1' && ts !== 'game_place_tower') return;
@@ -603,10 +603,6 @@ export class GameScene extends Phaser.Scene {
       const ts = getRegistry(this.game).get('tutorialStep');
       if (ts && !wallToolAllowed(ts)) return;
       this.build.toggleBuild('wall');
-    });
-    this.input.keyboard!.on('keydown-ESC', () => {
-      if (this.selectedTower) this.towerSelect.deselectTower();
-      else this.build.setBuild('none');
     });
     // 'B' is a dedicated build-cancel key — handy while wall-building since
     // the wall hotkey is '5' (not adjacent to ESC). No-ops outside of
