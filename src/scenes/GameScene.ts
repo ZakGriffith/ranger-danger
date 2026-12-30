@@ -871,6 +871,7 @@ export class GameScene extends Phaser.Scene {
       wave: this.waveState.wave + 1,
       waveKills: this.waveState.waveKills,
       waveSize: this.levelWaveSize,
+      incomingPack: this.loadingDone && !this.endState.dying ? this.spawn.incomingPack : undefined,
       waveBreakUntil: this.waveState.waveBreakUntil,
       bossCountdownUntil: this.waveState.bossCountdownUntil,
       vTime: this.vTime,

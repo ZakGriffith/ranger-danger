@@ -448,6 +448,99 @@ test('Forest and Deepwood end after the last wave, without spawning another wave
   }
 });
 
+test('Meadow announces packs during breaks and releases on schedule even with no kills', () => {
+  const scene = finalWave(1);
+  scene.levelWaveSize = 100;
+  const wave = scene.waveState, spawn = scene.spawn;
+  wave.reset();
+  wave.startInitialBuildPhase(10000);
+  const tick = t => spawn.updateSpawning(t, 16);
+  const arrivals = [];
+  spawn.releasePack = pack => {
+    arrivals.push(pack);
+    for (const group of pack.groups) for (let i = 0; i < group.count; i++) wave.recordSpawn();
+  };
+  tick(0);
+  tick(4999);
+  assert.equal(spawn.incomingPack, undefined);
+  tick(5000);
+  const first = spawn.incomingPack;
+  assert.equal(first.groups.map(g => g.kind + g.count).join(','), 'snake4,badger2');
+  tick(9999);
+  assert.equal(wave.waveSpawned, 0);
+  tick(10000);
+  assert.equal(arrivals[0], first);
+  assert.equal(wave.waveSpawned, 6);
+  assert.equal(spawn.incomingPack, undefined);
+  tick(18750);
+  const second = spawn.incomingPack;
+  tick(23750);
+  assert.equal(arrivals[1], second);
+  assert.equal(wave.waveSpawned, 12);
+  assert.equal(wave.waveKills, 0);
+
+  wave.enterWaveBreak(24000, 15000);
+  tick(24001);
+  tick(33999);
+  assert.equal(spawn.incomingPack, undefined);
+  tick(34000);
+  const nextWave = spawn.incomingPack;
+  assert.ok(nextWave);
+  tick(39000);
+  assert.equal(arrivals[2], nextWave);
+  assert.equal(wave.waveSpawned, 8);
+});
+
+test('Meadow suspends packs in training and respects both wave quotas on every difficulty', () => {
+  const { MeadowPackState } = load('src/state/MeadowPackState.ts');
+  for (const quota of [100, 125, 150]) {
+    const packs = new MeadowPackState(), state = new WaveState();
+    state.suspendInitialBuildPhase();
+    packs.advance(50000, state, quota);
+    assert.equal(packs.incoming, undefined);
+    state.resumeInitialBuildPhase(50000);
+    packs.advance(50000, state, quota);
+    assert.ok(packs.incoming);
+    assert.equal(packs.advance(54999, state, quota), undefined);
+    let t = 55000;
+    for (let wave = 0; wave < 2; wave++) {
+      for (let step = 0; step < 3000 && state.waveSpawned < quota; step++, t += 100) {
+        const warning = packs.incoming;
+        const pack = packs.advance(t, state, quota);
+        if (!pack) continue;
+        assert.equal(pack, warning);
+        for (const group of pack.groups) {
+          assert.ok(group.count > 0);
+          for (let i = 0; i < group.count; i++) state.recordSpawn();
+        }
+      }
+      assert.equal(state.waveSpawned, quota);
+      assert.equal(packs.advance(t + 20000, state, quota), undefined);
+      assert.equal(packs.incoming, undefined);
+      state.enterWaveBreak(t, 15000);
+    }
+  }
+});
+
+test('pack positions stay off camera and within 15 degrees when the Ranger moves or trees block the edge', () => {
+  const { packApproach } = load('src/systems/packApproach.ts');
+  const view = { left: -540, top: -320, right: 540, bottom: 320 };
+  const origin = { x: 36, y: -20 };
+  const blocked = (x, y) => x > 540 && x < 620 && Math.abs(y) < 80;
+  for (let degrees = 0; degrees < 360; degrees += 5) {
+    const angle = degrees * Math.PI / 180;
+    const points = packApproach(origin, view, angle, 11, blocked);
+    assert.equal(points.length, 11);
+    points.forEach(({ x, y }, i) => {
+      assert.ok(!blocked(x, y));
+      assert.ok(Math.abs(x) > 540 || Math.abs(y) > 320);
+      const diff = Math.atan2(y - origin.y, x - origin.x) - angle;
+      assert.ok(Math.cos(diff) >= Math.cos(Math.PI / 24) - 1e-10);
+      assert.ok(points.slice(0, i).every(p => Math.hypot(p.x - x, p.y - y) >= 24));
+    });
+  }
+});
+
 test('Meadow keeps wave progress visible until the last enemy falls', () => {
   const scene = finalWave(1, 1);
   scene.waveState.waveKills = scene.levelWaveSize - 1;

@@ -2,6 +2,8 @@ import Phaser from 'phaser';
 import { getRegistry } from '../core/registry';
 import { getEvents } from '../core/events';
 import { CFG } from '../config';
+import { MeadowPackState, type IncomingPack } from '../state/MeadowPackState';
+import { packApproach } from './packApproach';
 import type { Formation } from '../state/FrontierWaveState';
 import { FRONTIER, frontierEnemy } from '../state/frontier';
 import { CHAPTER_ENEMIES, isChapterEnemy } from '../state/chapterEnemies';
@@ -285,7 +287,34 @@ export class SpawnSystem {
 
   private endlessFirstCorner: number | undefined = undefined;
 
-  constructor(private scene: GameScene) {}
+  private readonly meadow?: MeadowPackState;
+
+  constructor(private scene: GameScene) {
+    if (scene.levelId === 1 && scene.difficulty !== 'endless') this.meadow = new MeadowPackState();
+  }
+
+  get incomingPack() { return this.meadow?.incoming; }
+
+  private releasePack(pack: IncomingPack) {
+    const s = this.scene;
+    const count = pack.groups.reduce((sum, group) => sum + group.count, 0);
+    const points = packApproach(s.player, s.cameras.main.worldView, pack.angle, count,
+      (x, y, tx, ty) => s.pathing.bodyLineBlocked(x, y, tx, ty, 13, 13));
+    let index = 0;
+    for (const group of pack.groups) {
+      for (let i = 0; i < group.count; i++) {
+        const { x, y } = points[index++];
+        const enemy = new Enemy(s, x, y, group.kind);
+        this.applyEnemyDifficulty(enemy);
+        s.enemies.add(enemy);
+        // Arcade postUpdate would otherwise apply the new hitbox offset as movement.
+        const body = enemy.body as Phaser.Physics.Arcade.Body;
+        body.prevFrame.copy(body.position);
+        body.prev.copy(body.position);
+        s.waveState.recordSpawn();
+      }
+    }
+  }
 
   /** Returns (wx, wy) unchanged if the world position is on a walkable tile;
    *  otherwise spirals outward to find the nearest empty tile and returns its
@@ -613,6 +642,13 @@ export class SpawnSystem {
   updateSpawning(time: number, delta: number) {
     const scene = this.scene;
     if (DEBUG.pauseWaveSpawns || scene.endState.winDelayUntil > 0) return;
+    // Announce the opening pack during the build countdown, including between waves.
+    if (this.meadow && !scene.bossState.bossSpawned) {
+      const before = this.incomingPack;
+      const pack = this.meadow.advance(time, scene.waveState, scene.levelWaveSize);
+      if (pack) this.releasePack(pack);
+      if (before !== this.incomingPack) scene.hud.pushHud();
+    }
     // initial build phase — show countdown, don't spawn anything yet
     if (time < scene.waveState.waveStartAt) {
       if (scene.waveState.waveStartAt === Infinity) {
@@ -762,6 +798,8 @@ export class SpawnSystem {
 
     // Non-boss wave finished → start build break, advance wave counter.
     if (!isBossWave && scene.waveState.waveSpawned >= waveSize && scene.waveState.waveKills >= waveSize) {
+      // Tutorial kills can bring the counter to quota while the last pack is still alive.
+      if (this.meadow && this.liveEnemyCount() > 0) return;
       if (!isEndless && scene.biome === 'desert' && scene.desertEncounters.holdWaveEnd()) return;
       // Endless mode awards per-wave XP with a soft cap. Award BEFORE
       // enterWaveBreak() so we know which wave was just cleared (the
@@ -782,6 +820,7 @@ export class SpawnSystem {
     // Active wave — clear countdown text, wave bar shows progress
     scene.hud.syncCountdown('');
 
+    if (this.meadow) return;
     const encounters = scene.frontier?.encounters;
     if (encounters) {
       const slot = encounters.next(scene.waveState.wave, scene.waveState.waveSpawned, time);

@@ -1,6 +1,7 @@
 import type Phaser from 'phaser';
 import type { ViewportInfo } from '../viewport';
 import type { Biome } from '../levels';
+import type { IncomingPack } from '../state/MeadowPackState';
 import type { BuildKind } from '../state/BuildState';
 import type { TowerKind } from '../state/towers';
 import type { GameEndState } from './registry';
@@ -28,6 +29,7 @@ export type HudState = {
   wave: number;
   waveKills: number;
   waveSize: number;
+  incomingPack?: IncomingPack;
   waveBreakUntil: number;
   bossCountdownUntil: number;
   vTime: number;

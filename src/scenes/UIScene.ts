@@ -8,6 +8,7 @@ import { DEEPWOOD_RUINS_ID, FORKS_ID, DIFFICULTY_LABELS, LEVELS, isWaveOnlyLevel
 import { SFX } from '../audio/sfx';
 import { VirtualJoystick } from '../ui/VirtualJoystick';
 import { drawRewardTally, tallyHeight } from '../ui/RewardTally';
+import { PackIndicator } from '../ui/PackIndicator';
 import { TowerUnlockBanner } from '../ui/TowerUnlockBanner';
 import { BANNER_W } from '../assets/art/towerBanner';
 import { UpgradePanel } from '../ui/UpgradePanel';
@@ -42,6 +43,7 @@ export class UIScene extends Phaser.Scene {
   hpBarGfx!: Phaser.GameObjects.Graphics;
   private xpBarGfx!: Phaser.GameObjects.Graphics;
   private towerUnlock!: TowerUnlockBanner;
+  private packIndicator!: PackIndicator;
   private introToasts!: Phaser.GameObjects.Container;
   private xpTooltip!: CharacterXpTooltip;
   private hpBarX = 0; private hpBarY = 0; private hpBarW = 0; private hpBarH = 0;
@@ -519,6 +521,7 @@ export class UIScene extends Phaser.Scene {
     this.waveBarH = this.p(7);
     this.waveBarGfx = this.add.graphics();
     this.introToasts = this.add.container(0, 0).setDepth(951);
+    this.packIndicator = new PackIndicator(this, this.sf);
     this.towerUnlock = new TowerUnlockBanner(this, this.scene.get('Game') as GameScene,
       Math.min(this.sf, (W - this.p(16)) / BANNER_W), barY + this.p(15));
     getEvents(this.game.events).on('tower-tier-unlocked', this.towerUnlock.enqueue);
@@ -983,6 +986,7 @@ export class UIScene extends Phaser.Scene {
   }
 
   updateHud(s: HudState) {
+    this.packIndicator.show(s.incomingPack);
     this.nameText.setText((s.name ?? 'Ranger').toUpperCase());
     this.healthValueText.setText(`${Math.ceil(Math.max(0, s.hp))} / ${s.maxHp}`);
     this.updateCharacterProgress();
@@ -1459,6 +1463,7 @@ export class UIScene extends Phaser.Scene {
   showEnd(s: GameEndState) {
     this.towerUnlock.clear();
     if (this.endPanel) return;
+    this.packIndicator.show();
     if (s.runStats && this.difficulty === 'endless') {
       this.showEndlessEnd(s, s.runStats);
       return;
